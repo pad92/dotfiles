@@ -20,3 +20,9 @@ argument_specs:
       gpu_i915_guc_supported:
         type: bool
         description: Whether the Intel GPU is known to support enable_guc values 1 to 3.
+      gpu_nvidia_runtime_d3:
+        type: bool
+        description: >-
+          On a detected hybrid laptop with 09_nvidia_modern, enable NVIDIA
+          fine-grained runtime D3 and stop nvidia-persistenced. False removes
+          the module option and leaves the daemon as it is.

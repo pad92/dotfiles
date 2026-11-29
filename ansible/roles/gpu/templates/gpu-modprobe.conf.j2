@@ -1,3 +1,6 @@
 # Managed by dotfiles. Local changes will be overwritten.
 options nvidia NVreg_InitializeSystemMemoryAllocations=1
+{% if gpu_nvidia_rtd3_enabled %}
+{{ gpu_nvidia_rtd3_option }}
+{% endif %}
 options nvidia_drm modeset=1

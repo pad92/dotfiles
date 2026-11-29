@@ -46,6 +46,12 @@
     - ansible_facts['os_family'] == 'Archlinux'
     - packages_selected_groups is defined
 
+- name: Configure NVIDIA runtime D3 on modern hybrid laptops
+  ansible.builtin.import_tasks: runtime_d3.yml
+  when:
+    - ansible_facts['os_family'] == 'Archlinux'
+    - packages_selected_groups is defined
+
 - name: Remove GPU module options written under earlier names
   ansible.builtin.file:
     path: '{{ item }}'
