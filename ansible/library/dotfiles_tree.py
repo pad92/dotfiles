@@ -70,7 +70,9 @@ def tracked_paths(root: str) -> set[str]:
 
 def sha1(path: str) -> str:
     # The stat module's default checksum, which the manifest is compared with.
-    digest = hashlib.sha1(usedforsecurity=False)
+    # A content checksum, not a security control: usedforsecurity=False says
+    # so, but the GitLab SAST rule flags every SHA-1 call.
+    digest = hashlib.sha1(usedforsecurity=False)  # nosemgrep
     with open(path, "rb") as source:
         for block in iter(lambda: source.read(1 << 16), b""):
             digest.update(block)

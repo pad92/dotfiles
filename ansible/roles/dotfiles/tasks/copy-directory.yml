@@ -1,4 +1,7 @@
 ---
+# kics-scan disable=88841d5c-d22d-4b7e-a6a0-89ca50e44b9f
+# KICS "Risky File Permissions": mode: preserve is deliberate. The files come
+# from this repository, and their mode (the scripts' executable bit) is kept.
 # Copies one directory of files/home, given as dotfiles_copy:
 #   src      path under files/home;
 #   dest     path under the home directory;

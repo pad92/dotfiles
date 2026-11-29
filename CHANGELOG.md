@@ -288,6 +288,13 @@ Release history and changes planned for the next version.
 
 ### Fixed
 
+- **SAST findings**: `scripts/ci/gen_pages.py` checks its configuration
+  without `assert`, which `python -O` drops: `_expect()` returns the checked
+  value, and the two internal invariants raise. The remaining GitLab SAST
+  findings are false positives, each annotated with its reason: SHA-1 content
+  checksums already marked `usedforsecurity=False`, the `steam-optimize`
+  launch of the Steam command, `mode: preserve` on the copies of repository
+  files, and a global `no_log` in `ansible.cfg`.
 - **Ansible**:
   - Missing official packages go to pacman again instead of yay.
   - No more `junk after the JSON data` or `PluginLoader` warnings.

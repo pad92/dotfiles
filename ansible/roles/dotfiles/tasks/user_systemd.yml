@@ -1,4 +1,7 @@
 ---
+# kics-scan disable=88841d5c-d22d-4b7e-a6a0-89ca50e44b9f
+# KICS "Risky File Permissions": mode: preserve is deliberate. The files come
+# from this repository, and their mode (the scripts' executable bit) is kept.
 - name: Validate the hypridle switch
   ansible.builtin.assert:
     that: dotfiles_hypridle_enabled is boolean
