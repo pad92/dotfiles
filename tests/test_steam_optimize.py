@@ -1,5 +1,8 @@
+import importlib.machinery
 import json
 import os
+import shutil
+import types
 import re
 import runpy
 import tempfile
@@ -50,7 +53,7 @@ class SteamOptimizeTests(unittest.TestCase):
         self.script = runpy.run_path(str(SCRIPT_PATH), run_name="steam_optimize")
 
     def test_arch_launch_does_not_require_cachyos_game_performance(self):
-        launch = self.script["build_launch_command"](["game", "--fullscreen"], None)
+        launch = self.script["build_launch_command"](["game", "--fullscreen"], [])
 
         self.assertEqual(
             launch,
@@ -66,10 +69,215 @@ class SteamOptimizeTests(unittest.TestCase):
 
     def test_cachyos_launch_uses_game_performance(self):
         launch = self.script["build_launch_command"](
-            ["game"], "/usr/bin/game-performance"
+            ["game"], ["/usr/bin/game-performance"]
         )
 
         self.assertEqual(launch[4:], ["/usr/bin/game-performance", "game"])
+
+    def fake_power_system(self, ppd_active=True, offered=("performance", "balanced")):
+        """subprocess.run for systemctl and powerprofilesctl, with its calls."""
+        calls = []
+
+        def run(cmd, **kwargs):
+            calls.append(cmd)
+            if cmd[0] == "systemctl":
+                return SimpleNamespace(returncode=0 if ppd_active else 3, stdout="")
+            if cmd[0] == "powerprofilesctl":
+                # The real layout: the first profile line is indented too.
+                listing = "".join(
+                    f"{'*' if name == 'balanced' else ' '} {name}:\n"
+                    "    CpuDriver:\tintel_pstate\n\n"
+                    for name in offered
+                )
+                return SimpleNamespace(returncode=0, stdout=listing)
+            raise AssertionError(f"unexpected command {cmd}")
+
+        return run, calls
+
+    def power_hold(self, game_performance=None, **system):
+        run, calls = self.fake_power_system(**system)
+        with (
+            mock.patch("subprocess.run", side_effect=run),
+            mock.patch("shutil.which", return_value="/usr/bin/powerprofilesctl"),
+        ):
+            hold = self.script["power_profile_hold"](game_performance)
+        return hold, calls
+
+    def test_power_profile_is_held_for_the_game_and_released_by_the_daemon(self):
+        hold, _ = self.power_hold()
+
+        self.assertEqual(
+            hold,
+            [
+                "powerprofilesctl",
+                "launch",
+                "--profile",
+                "performance",
+                "--reason",
+                "Steam game running",
+                "--appid",
+                "steam-optimize",
+                "--",
+            ],
+        )
+
+    # Without the "--", powerprofilesctl would take the game's own options
+    # (-p, --appid) as its own. Parsed as powerprofilesctl main() does.
+    @unittest.skipUnless(
+        shutil.which("powerprofilesctl"), "requires power-profiles-daemon"
+    )
+    def test_powerprofilesctl_passes_the_game_command_through_untouched(self):
+        loader = importlib.machinery.SourceFileLoader(
+            "powerprofilesctl", shutil.which("powerprofilesctl")
+        )
+        ppd = types.ModuleType(loader.name)
+        loader.exec_module(ppd)
+        hold, _ = self.power_hold()
+        game = ["gamescope", "-W", "2560", "-p", "--", "proton", "--appid", "42"]
+        argv = hold[1:] + game
+
+        args, unknown = ppd.get_parser().parse_known_args(argv)
+        if ppd.check_unknown_args(argv, unknown, args.command):
+            args.arguments += unknown
+            unknown = []
+
+        self.assertEqual(unknown, [])
+        self.assertEqual((args.command, args.profile), ("launch", "performance"))
+        self.assertEqual(args.appid, "steam-optimize")
+        self.assertEqual(args.arguments, game)
+
+    def test_game_performance_already_holds_the_profile(self):
+        hold, calls = self.power_hold("/usr/bin/game-performance")
+
+        self.assertEqual(hold, ["/usr/bin/game-performance"])
+        self.assertEqual(calls, [])
+
+    # powerprofilesctl would start the daemon through D-Bus activation, and
+    # the launch would fail if it could not: the game must start regardless.
+    def test_a_stopped_daemon_is_left_alone(self):
+        hold, calls = self.power_hold(ppd_active=False)
+
+        self.assertEqual(hold, [])
+        self.assertNotIn("powerprofilesctl", [cmd[0] for cmd in calls])
+
+    def test_no_hold_without_a_performance_profile(self):
+        hold, _ = self.power_hold(offered=("balanced", "power-saver"))
+
+        self.assertEqual(hold, [])
+
+    def fake_lact(self, current="Adaptive", profiles=None, fail_set=False):
+        """subprocess.run for lact cli, recording the profiles it sets."""
+        state = {"profile": current, "sets": [], "logged": []}
+        profiles = profiles or ["Auto", "Adaptive", "PreferMaximumPerformance"]
+
+        def run(cmd, **kwargs):
+            if cmd[0] in ("logger", "notify-send"):
+                state["logged"].append(cmd[-1])
+                return SimpleNamespace(returncode=0, stdout="")
+            self.assertEqual(cmd[:3], ["lact", "cli", "profile"])
+            if cmd[3] == "list":
+                return SimpleNamespace(returncode=0, stdout="\n".join(profiles))
+            if cmd[3] == "get":
+                return SimpleNamespace(returncode=0, stdout=state["profile"] + "\n")
+            state["sets"].append(cmd[4])
+            if fail_set:
+                return SimpleNamespace(returncode=1, stdout="")
+            state["profile"] = cmd[4]
+            return SimpleNamespace(returncode=0, stdout="")
+
+        return run, state
+
+    def play_with_lact(self, chosen_while_playing=None, ends=1, **lact):
+        """Apply the GPU profile at launch, then end the session."""
+        run, state = self.fake_lact(**lact)
+        with (
+            mock.patch("subprocess.run", side_effect=run),
+            mock.patch("shutil.which", return_value="/usr/bin/lact"),
+            mock.patch.dict(os.environ, {}, clear=True),
+        ):
+            self.script["apply_gpu_profile"]()
+            during = state["profile"]
+            if chosen_while_playing:
+                state["profile"] = chosen_while_playing
+            for _ in range(ends):
+                restored = self.script["hyprland_end"]()
+        return during, state, restored
+
+    def test_gpu_profile_is_raised_for_the_game_then_set_back(self):
+        during, state, restored = self.play_with_lact(current="Adaptive")
+
+        self.assertEqual(during, "PreferMaximumPerformance")
+        self.assertEqual(state["profile"], "Adaptive")
+        self.assertEqual(state["sets"], ["PreferMaximumPerformance", "Adaptive"])
+        self.assertTrue(restored)
+
+    def test_an_already_active_gpu_profile_is_left_alone(self):
+        _, state, restored = self.play_with_lact(current="PreferMaximumPerformance")
+
+        self.assertEqual(state["sets"], [])
+        self.assertTrue(restored)
+
+    def test_gpu_profile_is_unchanged_without_the_lact_profile(self):
+        _, state, _ = self.play_with_lact(profiles=["Auto", "Adaptive"])
+
+        self.assertEqual(state["sets"], [])
+        self.assertTrue(
+            any("PreferMaximumPerformance missing" in m for m in state["logged"])
+        )
+
+    # The Waybar click during the game wins over the profile from before it.
+    def test_a_gpu_profile_chosen_while_playing_is_kept(self):
+        _, state, _ = self.play_with_lact(
+            current="Auto", chosen_while_playing="Adaptive"
+        )
+
+        self.assertEqual(state["profile"], "Adaptive")
+        self.assertEqual(state["sets"], ["PreferMaximumPerformance"])
+
+    # hyprland_end() runs from the finally block and may run again from atexit.
+    def test_the_gpu_profile_is_restored_once(self):
+        _, state, _ = self.play_with_lact(current="Auto", ends=2)
+
+        self.assertEqual(state["sets"], ["PreferMaximumPerformance", "Auto"])
+
+    def test_a_failed_gpu_restore_is_reported_apart_from_hyprland(self):
+        run, state = self.fake_lact(current="Auto")
+        fail = {"set": False}
+
+        def failing_restore(cmd, **kwargs):
+            if cmd[:4] == ["lact", "cli", "profile", "set"] and fail["set"]:
+                return SimpleNamespace(returncode=1, stdout="")
+            return run(cmd, **kwargs)
+
+        with (
+            mock.patch("subprocess.run", side_effect=failing_restore),
+            mock.patch("shutil.which", return_value="/usr/bin/lact"),
+            mock.patch.dict(os.environ, {}, clear=True),
+        ):
+            self.script["apply_gpu_profile"]()
+            fail["set"] = True
+            self.assertTrue(self.script["hyprland_end"]())
+        # runpy returns a copy of the globals; the functions keep the real ones.
+        state_now = self.script["hyprland_end"].__globals__
+        self.assertTrue(state_now["_gpu_profile_restore_failed"])
+        self.assertTrue(
+            any("Failed to restore the LACT profile Auto" in m for m in state["logged"])
+        )
+
+    # LACT lists its unprofiled settings as "Default", which cannot be set back.
+    def test_unprofiled_lact_settings_are_left_alone(self):
+        _, state, _ = self.play_with_lact(
+            current="Default",
+            profiles=["Default", "Auto", "Adaptive", "PreferMaximumPerformance"],
+        )
+
+        self.assertEqual(state["sets"], [])
+
+    def test_a_failed_gpu_switch_is_not_restored(self):
+        _, state, restored = self.play_with_lact(fail_set=True)
+
+        self.assertEqual(state["sets"], ["PreferMaximumPerformance"])
+        self.assertTrue(restored)
 
     def test_active_localconfig_converts_steam_id_to_account_id(self):
         account_id = 1234

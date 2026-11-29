@@ -101,6 +101,16 @@ Release history and changes planned for the next version.
 
 ### Changed
 
+- **Waybar power profiles**: one `custom/power-profile` module replaces
+  `custom/lact-profile` and the native `power-profiles-daemon` module. A click
+  switches one power mode: the next power-profiles-daemon profile and its
+  linked LACT GPU profile (`power-saver` and `Adaptive`, `balanced` and
+  `Auto`, `performance` and `PreferMaximumPerformance`). `steam-optimize` holds the
+  `performance` profile with `powerprofilesctl launch` when CachyOS
+  `game-performance` is missing, sets LACT to `PreferMaximumPerformance`
+  while a game runs, then sets the previous LACT profile back unless another
+  one was chosen during the game. The next deployment removes the former
+  `~/.config/waybar/modules/lact-profile`, unless it was edited.
 - **CPU power**: power-profiles-daemon replaces auto-cpufreq on every
   workstation. The new `27_power_profiles` group (in
   `packages_workstation_groups`) installs `power-profiles-daemon` and
