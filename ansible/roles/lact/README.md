@@ -20,8 +20,11 @@ and NVIDIA GPUs that LACT reports.
 | `lact_profiles`        | See below.              | AMD profiles: `performance_level: auto` for `Auto` and `Adaptive`, `high` for `PreferMaximumPerformance`. |
 | `lact_nvidia_profiles` | See below.              | NVIDIA profiles: each sets `power_mizer_mode` to the profile name.                                        |
 
-The profile names match LACT's NVIDIA PowerMizer modes, and the Waybar
-`lact-profile` module deployed by `dotfiles` cycles through them. The defaults
+The profile names match LACT's NVIDIA PowerMizer modes. The Waybar
+`power-profile` module deployed by `dotfiles` links them to the
+power-profiles-daemon profiles (`power-saver` to `Adaptive`, `balanced` to
+`Auto`, `performance` to `PreferMaximumPerformance`), and `steam-optimize`
+selects `PreferMaximumPerformance` while a game runs. The defaults
 set no fan control, so the fan curves stay as they are.
 
 ## Behavior

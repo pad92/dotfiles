@@ -416,7 +416,7 @@ printf 'PASS: hypr-screenshot Fastfetch anonymised\n'
 wb_out="$TEST_DIR/waybar.json"
 (render_waybar_config "$wb_out") 2>/dev/null || fail "the repository Waybar config was rejected"
 wb_right=$(jq -r '."modules-right"[]' "$wb_out")
-for leak in custom/vpn custom/lact-profile power-profiles-daemon custom/headsetcontrol; do
+for leak in custom/vpn custom/power-profile custom/headsetcontrol; do
     grep -qx -- "$leak" <<<"$wb_right" && fail "Waybar module '$leak' reaches the picture"
 done
 for fixed in cpu memory pulseaudio bluetooth; do

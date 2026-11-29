@@ -279,10 +279,6 @@ they print, since Waybar reads their tooltip as Pango markup.
 `tests/test_waybar_tooltips.py` checks the layout, that each format string uses
 known placeholders, and that no French label remains.
 
-The `power-profiles-daemon` module shows the active profile (`power-saver`
-underlined green, `performance` orange) and switches to the next one on a
-click. Waybar hides it when power-profiles-daemon does not answer on D-Bus.
-
 A `temperature#<name>` module appears only when
 `dotfiles_waybar_temperature_sensors` has a sensor of that name. Each sensor
 takes `name`, `label`, `hwmon_path`, `input_filename` and an optional
@@ -299,13 +295,39 @@ dotfiles_waybar_temperature_sensors:
 Use the device path that contains the `hwmonN` directory, because the number
 changes between boots.
 
-The `custom/lact-profile` module refreshes every 30 seconds. Its tooltip shows
-the active LACT profile, the state of power-profiles-daemon with its profile,
-and the state of ananicy-cpp. A click cycles the LACT profiles `Auto`,
-`Adaptive` and `PreferMaximumPerformance`, which the
-[lact](../lact/README.md) role creates. When one of them is missing, the module
-shows `GPU profiles?`, lists them, and drops the click hint. The module is
-hidden when LACT does not answer.
+The `custom/power-profile` module switches one power mode, the CPU and the GPU
+together. A click moves power-profiles-daemon to its next profile and sets the
+LACT profile linked to it, which the [lact](../lact/README.md) role creates:
+
+| power-profiles-daemon | LACT                       |
+| :-------------------- | :------------------------- |
+| `power-saver`         | `Adaptive`                 |
+| `balanced`            | `Auto`                     |
+| `performance`         | `PreferMaximumPerformance` |
+
+The module shows the icon of the power profile, underlined green for
+`power-saver` and orange for `performance`. It refreshes every 30 seconds, and
+at once after a click, which sends it `SIGRTMIN+10`. Its tooltip shows both
+profiles, flags a LACT profile changed elsewhere (the next click links the pair
+again), and shows the state of power-profiles-daemon and ananicy-cpp. A failed
+click shows a notification.
+
+- power-profiles-daemon is only queried while it runs: `powerprofilesctl` would
+  otherwise start it through D-Bus activation. While it runs it leads, and a
+  failed query stops the click rather than moving LACT alone. Stopped, the
+  click cycles the LACT profiles alone, in the same order.
+- When a LACT profile is missing, the module shows `GPU profiles?`, lists them,
+  and leaves LACT alone.
+- The module is hidden when neither daemon answers.
+
+`steam-optimize` switches both for the length of a game: it holds the
+`performance` profile with `powerprofilesctl launch` (or CachyOS
+`game-performance`), which power-profiles-daemon releases when the game
+exits, and sets LACT to `PreferMaximumPerformance`, then back to the previous
+profile. A profile chosen during the game is kept: LACT is only set back while
+it still runs `PreferMaximumPerformance`, and a click drops the ppd hold (the
+game's exit code then reads 1, a limit of `powerprofilesctl launch`). LACT
+running without a profile (`Default`) is left alone.
 
 ## Handlers
 
