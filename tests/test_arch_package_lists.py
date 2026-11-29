@@ -80,7 +80,8 @@ OBS_PROFILE_SHARED_PACKAGES = {
     "xdg-desktop-portal-hyprland",
 }
 PROHIBITED_PACKAGE_NAMES = {
-    # Conflicts with the power-profiles-daemon selected for gaming.
+    # Conflicts with power-profiles-daemon (27_power_profiles); make clean
+    # reports it while it is still installed.
     "auto-cpufreq",
     "hunspell-fr",
     "lib32-libvdpau",
@@ -156,13 +157,7 @@ class ArchPackageGroupTests(unittest.TestCase):
 
     def test_steam_contains_the_complete_gaming_stack(self):
         steam = set(self.groups["21_steam"])
-        self.assertTrue(
-            {
-                "ananicy-cpp",
-                "power-profiles-daemon",
-                "python-gobject",
-            }.issubset(steam)
-        )
+        self.assertIn("ananicy-cpp", steam)
         self.assertTrue(
             {
                 "cachyos-ananicy-rules",
@@ -172,8 +167,32 @@ class ArchPackageGroupTests(unittest.TestCase):
         )
         self.assertNotIn("gamemode", steam)
         for name, packages in self.groups.items():
-            if name != "21_steam":
+            if name != "27_power_profiles":
                 self.assertNotIn("power-profiles-daemon", packages)
+
+    def test_power_profiles_group_installs_what_gaming_and_cpu_power_need(self):
+        power = set(self.groups["27_power_profiles"])
+        self.assertEqual(power, {"power-profiles-daemon", "python-gobject"})
+        cpu_power = yaml.safe_load(
+            (
+                Path(__file__).parents[1] / "ansible/roles/cpu_power/defaults/main.yml"
+            ).read_text()
+        )
+        self.assertEqual(cpu_power["cpu_power_ppd_group"], "27_power_profiles")
+        workstation = yaml.safe_load(
+            (
+                Path(__file__).parents[1] / "ansible/group_vars/all/packages.yml"
+            ).read_text()
+        )["packages_workstation_groups"]
+        self.assertIn("27_power_profiles", workstation)
+        # gaming checks these packages; every one must come from a group a
+        # Steam host selects, or its check could never pass.
+        required = yaml.safe_load(
+            (
+                Path(__file__).parents[1] / "ansible/roles/packages/defaults/main.yml"
+            ).read_text()
+        )["packages_gaming_required_packages"]
+        self.assertTrue(set(required) <= set(self.groups["21_steam"]) | power)
 
     def default_group_packages(self):
         default_groups = yaml.safe_load(PACKAGE_VARS.read_text(encoding="utf-8"))[

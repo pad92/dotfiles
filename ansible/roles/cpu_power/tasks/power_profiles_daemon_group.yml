@@ -1,0 +1,29 @@
+---
+# The packages role installs cpu_power_ppd_group before this role runs.
+- name: Read installed services
+  ansible.builtin.service_facts:
+
+# Check mode skips package installation, so the unit may legitimately be
+# absent there; report it instead of failing the simulation.
+- name: Report that a real run would install power-profiles-daemon
+  ansible.builtin.debug:
+    msg: >-
+      power-profiles-daemon is not simulated because it is not installed yet;
+      the {{ cpu_power_ppd_group }} package group installs it.
+  when:
+    - ansible_check_mode
+    - "'power-profiles-daemon.service' not in ansible_facts.services"
+
+- name: Require power-profiles-daemon
+  ansible.builtin.assert:
+    that:
+      - "'power-profiles-daemon.service' in ansible_facts.services"
+    fail_msg: >-
+      power-profiles-daemon is not installed. Install the
+      {{ cpu_power_ppd_group }} package group first: run with
+      --tags packages,cpu_power.
+  when: not ansible_check_mode
+
+- name: Make power-profiles-daemon the only CPU power manager
+  ansible.builtin.include_tasks: power_profiles_daemon.yml
+  when: "'power-profiles-daemon.service' in ansible_facts.services"

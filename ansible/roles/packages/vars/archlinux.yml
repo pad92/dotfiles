@@ -286,8 +286,6 @@ packages_family_groups:
       - gamescope
       - ludusavi
       - mangohud
-      - power-profiles-daemon
-      - python-gobject
       # Steam config parser for the steam-optimize installer.
       - python-vdf
       - steam
@@ -330,3 +328,8 @@ packages_family_groups:
     # LADSPA plugins of the voice effect microphones (audio role).
     26_voice_effects:
       - swh-plugins
+    # power-profiles-daemon as the only CPU power manager (cpu_power role);
+    # python-gobject runs powerprofilesctl. Gaming needs it too.
+    27_power_profiles:
+      - power-profiles-daemon
+      - python-gobject

@@ -1,8 +1,15 @@
 ---
+gpu_nvidia_modprobe_conf: /etc/modprobe.d/nvidia.conf
+# Fine-grained runtime D3. Written to nvidia.conf on modern hybrid laptops, and
+# read back from it to keep the current choice when detection is incomplete.
+gpu_nvidia_rtd3_option: options nvidia NVreg_DynamicPowerManagement=0x02
+# Persistence keeps the GPU initialized, which prevents runtime D3.
+gpu_nvidia_persistenced_unit: nvidia-persistenced.service
+
 # Kernel module option files: written when `enabled` is true, removed otherwise.
 gpu_modprobe_files:
   - src: gpu-modprobe.conf.j2
-    dest: /etc/modprobe.d/nvidia.conf
+    dest: '{{ gpu_nvidia_modprobe_conf }}'
     enabled: >-
       {{ packages_selected_groups | default([])
          | intersect(['09_nvidia_legacy', '09_nvidia_modern'])

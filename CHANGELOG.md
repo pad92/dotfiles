@@ -101,6 +101,26 @@ Release history and changes planned for the next version.
 
 ### Changed
 
+- **CPU power**: power-profiles-daemon replaces auto-cpufreq on every
+  workstation. The new `27_power_profiles` group (in
+  `packages_workstation_groups`) installs `power-profiles-daemon` and
+  `python-gobject`, which leave `21_steam`. The `cpu_power` role then asks
+  before it stops, disables and uninstalls any other CPU power manager
+  (`cpu_power_ppd_conflict_action`: `ask`, `remove` or `fail`) and enables
+  power-profiles-daemon, on Intel as on AMD. The gaming role reuses these
+  tasks. Check mode reports a conflict instead of failing, and a package that a
+  selected group lists is never uninstalled. `make clean` reports an
+  `auto-cpufreq.service` still installed, with what removes it, and removes
+  the `.wants` links it left dangling. Waybar shows the active profile with
+  its native `power-profiles-daemon` module; a click switches to the next
+  one.
+- **NVIDIA runtime D3**: on a detected hybrid laptop with `09_nvidia_modern`,
+  the `gpu` role writes `NVreg_DynamicPowerManagement=0x02` (fine-grained
+  runtime D3) to `/etc/modprobe.d/nvidia.conf` and stops and disables
+  `nvidia-persistenced.service`. The driver default left runtime D3
+  "Disabled by default" on an RTX A2000 Mobile, which idled at about 7 W.
+  `gpu_nvidia_runtime_d3: false` opts out. Reboot to apply; the initramfs is
+  regenerated.
 - **Upgrade notes**:
   - Each target needs an SSH server, an entry in `ansible/inventory.yml` and
     its settings in `ansible/host_vars/<hostname>.yml`. `host_vars/localhost.yml`,

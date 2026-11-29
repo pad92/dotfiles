@@ -238,6 +238,123 @@ class BackupTests(HomeTestCase):
         self.assertTrue(repaired.is_symlink())
 
 
+class RetiredServiceTests(HomeTestCase):
+    """auto-cpufreq, replaced by power-profiles-daemon: reported, not removed."""
+
+    UNIT = "auto-cpufreq.service"
+    # Absolute link targets are read under the system root. A directory that
+    # no real host has keeps the fixture independent of the machine.
+    GONE = Path("/usr/lib/dotfiles-fixture") / UNIT
+
+    def setUp(self):
+        super().setUp()
+        self.system = self.root / "system"
+        self.units = self.system / "etc/systemd/system"
+        self.units.mkdir(parents=True)
+
+    def package_unit(self, directory="usr/lib/systemd/system") -> Path:
+        path = self.system / directory / self.UNIT
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("[Service]\n")
+        return Path("/") / directory / self.UNIT
+
+    def enablement_link(self, target: Path, wants="multi-user.target.wants") -> Path:
+        link = self.units / wants / self.UNIT
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(target)
+        return link
+
+    def plan(self):
+        plan = clean.Plan()
+        clean.retired_system_services(self.system, plan)
+        return plan
+
+    def test_an_enabled_service_is_reported_with_the_deployment_that_disables_it(
+        self,
+    ):
+        link = self.enablement_link(self.package_unit())
+
+        plan = self.plan()
+
+        self.assertEqual(plan.paths, [])
+        self.assertEqual(len(plan.kept), 1)
+        self.assertIn(f"{self.UNIT}: still enabled", plan.kept[0])
+        self.assertIn("make deploy TAGS=packages,cpu_power BECOME_PASS=1", plan.kept[0])
+        self.assertTrue(link.is_symlink())
+
+    # The deployment only handles an active or enabled manager: pointing at it
+    # for a disabled one would repeat the same advice forever.
+    def test_a_disabled_service_points_at_its_package_not_the_deployment(self):
+        self.package_unit("usr/local/lib/systemd/system")
+
+        kept = self.plan().kept
+
+        self.assertEqual(len(kept), 1)
+        self.assertIn("installed but not enabled", kept[0])
+        self.assertIn("pacman -Qo", kept[0])
+        self.assertNotIn("make deploy", kept[0])
+
+    def test_a_local_unit_file_counts_as_installed(self):
+        (self.units / self.UNIT).write_text("[Service]\n")
+
+        self.assertIn("installed but not enabled", self.plan().kept[0])
+
+    def test_a_mask_is_neither_an_installation_nor_a_leftover(self):
+        (self.units / self.UNIT).symlink_to("/dev/null")
+
+        plan = self.plan()
+
+        self.assertEqual((plan.paths, plan.kept), ([], []))
+
+    def test_dangling_links_of_a_removed_service_are_removed_without_confirmation(
+        self,
+    ):
+        wants = self.enablement_link(self.GONE)
+        requires = self.enablement_link(self.GONE, wants="sleep.target.requires")
+        other = self.units / "multi-user.target.wants/other.service"
+        other.symlink_to("/usr/lib/dotfiles-fixture/other.service")
+
+        plan = self.plan()
+
+        self.assertEqual(sorted(plan.paths), sorted([wants, requires]))
+        self.assertFalse(plan.needs_confirmation())
+        clean.apply(plan, self.home)
+        self.assertFalse(os.path.lexists(wants))
+        self.assertFalse(os.path.lexists(requires))
+        self.assertTrue(other.is_symlink())
+
+    def test_a_link_to_a_unit_elsewhere_in_the_system_root_is_kept(self):
+        elsewhere = self.system / "opt/units" / self.UNIT
+        elsewhere.parent.mkdir(parents=True)
+        elsewhere.write_text("[Service]\n")
+        link = self.enablement_link(Path("/opt/units") / self.UNIT)
+
+        plan = self.plan()
+
+        self.assertEqual((plan.paths, plan.kept), ([], []))
+        self.assertTrue(link.is_symlink())
+
+    def test_an_unwritable_dangling_link_is_reported_for_root(self):
+        link = self.enablement_link(self.GONE)
+
+        with patch.object(clean.os, "access", return_value=False):
+            plan = self.plan()
+
+        self.assertEqual(plan.paths, [])
+        self.assertIn(f"{link}: dangling link", plan.kept[0])
+        self.assertIn("run clean as root", plan.kept[0])
+
+    def test_build_plan_looks_under_the_given_system_root(self):
+        self.enablement_link(self.package_unit())
+        repository = self.root / "empty"
+        repository.mkdir()
+        subprocess.run(["git", "init", "-q", str(repository)], check=True)
+
+        plan = clean.build_plan(self.home, self.config(), repository, self.system)
+
+        self.assertTrue(any("still enabled" in line for line in plan.kept))
+
+
 class ObsoleteFileTests(HomeTestCase):
     SHIPPED = b"context.properties = {}\n"
     RELATIVE = "pipewire/pipewire.conf.d/10-realtime.conf"

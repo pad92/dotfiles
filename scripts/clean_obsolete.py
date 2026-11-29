@@ -20,6 +20,10 @@ These leftovers are removed:
   reported, like the deployment does;
 - in the repository, Python tool caches and untracked broken links, outside
   nested Git checkouts and Python virtual environments;
+- the enablement links (.wants, .requires) that a retired system service
+  left dangling in /etc/systemd/system once its package was removed. Such a
+  service that is still installed is only reported, with the deployment that
+  removes it: uninstalling a package is the job of the roles, not of clean;
 - the obsolete launchers (.desktop files) of ~/.local/share/applications and
   ~/.config/autostart: their TryExec or program is gone, the command is no
   longer installed, their WINEPREFIX is deleted or their Steam game is
@@ -88,6 +92,20 @@ STEAM_DIRECTORIES = (
     ".steam/steam",
     ".var/app/com.valvesoftware.Steam/.local/share/Steam",
 )
+# System services the repository replaced, mapped to what replaces them.
+RETIRED_SYSTEM_SERVICES = {
+    "auto-cpufreq.service": "power-profiles-daemon (27_power_profiles) replaces it",
+}
+# The deployment that stops and disables an enabled retired service, then
+# uninstalls the package that owns its unit file, if any.
+RETIRED_SERVICE_DEPLOY = "make deploy TAGS=packages,cpu_power BECOME_PASS=1"
+# Relative to the system root: where packages and the administrator put unit
+# files. LOCAL_UNIT_DIRECTORY also holds the links systemctl enable writes.
+PACKAGE_UNIT_DIRECTORIES = (
+    Path("usr/lib/systemd/system"),
+    Path("usr/local/lib/systemd/system"),
+)
+LOCAL_UNIT_DIRECTORY = Path("etc/systemd/system")
 # String escapes of desktop entry values, decoded before Exec is split.
 DESKTOP_ESCAPE = re.compile(r"\\(.)")
 DESKTOP_ESCAPES = {"s": " ", "n": "\n", "t": "\t", "r": "\r", "\\": "\\"}
@@ -621,6 +639,63 @@ def system_backup_leftovers(system_root: Path, plan: Plan) -> None:
             plan.kept.append(f"{backup}: not writable, run clean as root to remove it")
 
 
+def installed_unit_file(system_root: Path, unit: str) -> Path | None:
+    """The unit file of a package or of the administrator; a mask is none."""
+    for directory in PACKAGE_UNIT_DIRECTORIES:
+        if (system_root / directory / unit).is_file():
+            return system_root / directory / unit
+    local = system_root / LOCAL_UNIT_DIRECTORY / unit
+    if local.is_file() and not local.is_symlink():
+        return local
+    return None
+
+
+def link_target_exists(system_root: Path, link: Path) -> bool:
+    """Whether a link resolves, reading an absolute target under system_root."""
+    target = Path(os.readlink(link))
+    if target.is_absolute():
+        target = system_root / target.relative_to("/")
+    else:
+        target = link.parent / target
+    return os.path.lexists(target)
+
+
+def retired_system_services(system_root: Path, plan: Plan) -> None:
+    """Report retired services still installed; list their dangling links."""
+    local_units = system_root / LOCAL_UNIT_DIRECTORY
+    for unit, replacement in sorted(RETIRED_SYSTEM_SERVICES.items()):
+        links = sorted(
+            path
+            for pattern in (f"*.wants/{unit}", f"*.requires/{unit}")
+            for path in local_units.glob(pattern)
+            if path.is_symlink()
+        )
+        dangling = [link for link in links if not link_target_exists(system_root, link)]
+        unit_file = installed_unit_file(system_root, unit)
+        if unit_file is not None:
+            if len(dangling) < len(links):
+                plan.kept.append(
+                    f"{unit}: still enabled, {replacement}; "
+                    f"{RETIRED_SERVICE_DEPLOY} stops and disables it, and "
+                    f"uninstalls the package that owns {unit_file}, if any"
+                )
+            else:
+                plan.kept.append(
+                    f"{unit}: installed but not enabled, {replacement}; "
+                    f"remove the package that owns {unit_file} "
+                    f"(pacman -Qo {unit_file}), or the file if none does"
+                )
+            continue
+        for link in dangling:
+            if os.access(link.parent, os.W_OK):
+                plan.paths.append(link)
+            else:
+                plan.kept.append(
+                    f"{link}: dangling link of the removed {unit}, "
+                    "run clean as root to remove it"
+                )
+
+
 def build_plan(
     root: Path,
     configuration: dict,
@@ -630,6 +705,7 @@ def build_plan(
     plan = Plan()
     plan.backups.extend(managed.find_backups(root, configuration))
     system_backup_leftovers(system_root, plan)
+    retired_system_services(system_root, plan)
     plan.paths.extend(home_broken_links(root, configuration))
     role_obsolete_files(configuration, plan)
     obsolete_launchers(root, configuration, system_root, plan)

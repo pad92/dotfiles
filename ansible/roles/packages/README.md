@@ -64,8 +64,10 @@ owns `/usr/lib/modules/<kernel>/vmlinuz`.
 ### Gaming packages
 
 On Arch Linux and CachyOS, `21_steam` selects Steam, Gamescope, MangoHud,
-Discord, Ludusavi, `ananicy-cpp`, `power-profiles-daemon`, `python-gobject` and
-`python-vdf` (for the `steam-optimize --install` configurator). On CachyOS it
+Discord, Ludusavi, `ananicy-cpp` and `python-vdf` (for the
+`steam-optimize --install` configurator). The `gaming` role also needs
+`power-profiles-daemon` and `python-gobject`, from `27_power_profiles`, which
+every workstation selects. On CachyOS it
 also selects Proton CachyOS SLR, `cachyos-ananicy-rules` and
 `cachyos-settings`, which provides `game-performance`. These packages are added
 only when the facts identify CachyOS. The role checks that the configured

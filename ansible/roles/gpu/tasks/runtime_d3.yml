@@ -1,0 +1,47 @@
+---
+# Runs after runtime_pm.yml, whose detection result it reads, and before the
+# module options, whose template reads gpu_nvidia_rtd3_enabled. On incomplete
+# detection nvidia.conf keeps its current runtime D3 choice, as the udev rule
+# of runtime_pm.yml does.
+- name: Inspect the NVIDIA module options kept on incomplete detection
+  ansible.builtin.stat:
+    path: '{{ gpu_nvidia_modprobe_conf }}'
+  register: gpu_nvidia_modprobe_stat
+  when:
+    - gpu_hybrid_laptop_detection.stdout | trim == 'unknown'
+    - "'09_nvidia_modern' in packages_selected_groups"
+    - gpu_nvidia_runtime_d3 | bool
+
+- name: Read the NVIDIA module options kept on incomplete detection
+  ansible.builtin.slurp:
+    src: '{{ gpu_nvidia_modprobe_conf }}'
+  register: gpu_nvidia_modprobe_current
+  when: gpu_nvidia_modprobe_stat.stat.exists | default(false)
+
+- name: Decide NVIDIA fine-grained runtime D3
+  ansible.builtin.set_fact:
+    gpu_nvidia_rtd3_eligible: '{{ gpu_rtd3_detected }}'
+    gpu_nvidia_rtd3_enabled: '{{ gpu_rtd3_detected or gpu_rtd3_kept }}'
+  vars:
+    gpu_rtd3_detected: >-
+      {{ gpu_nvidia_runtime_d3 | bool
+         and gpu_hybrid_laptop_detection.stdout | trim == 'true'
+         and '09_nvidia_modern' in packages_selected_groups }}
+    gpu_rtd3_kept: >-
+      {{ gpu_nvidia_rtd3_option in
+         (gpu_nvidia_modprobe_current.content | default('') | b64decode).splitlines()
+         | map('trim') | list }}
+
+- name: Stop the NVIDIA persistence daemon on modern hybrid laptops
+  when: gpu_nvidia_rtd3_eligible
+  block:
+    - name: Read installed services for the NVIDIA persistence daemon
+      ansible.builtin.service_facts:
+
+    # Disabled, not masked: it can still be started by hand when needed.
+    - name: Stop and disable the NVIDIA persistence daemon
+      ansible.builtin.systemd_service:
+        name: '{{ gpu_nvidia_persistenced_unit }}'
+        state: stopped
+        enabled: false
+      when: gpu_nvidia_persistenced_unit in ansible_facts.services

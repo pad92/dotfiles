@@ -191,7 +191,7 @@ class HostTemplateTests(unittest.TestCase):
         modules = waybar["modules-right"]
         self.assertEqual(
             modules[modules.index("temperature#gpu") + 1 :][:3],
-            ["backlight", "battery", "custom/lact-profile"],
+            ["backlight", "battery", "power-profiles-daemon"],
         )
         self.assertEqual(
             temperature["temperature#gpu"]["input-filename"], "temp12_input"

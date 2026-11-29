@@ -279,6 +279,10 @@ they print, since Waybar reads their tooltip as Pango markup.
 `tests/test_waybar_tooltips.py` checks the layout, that each format string uses
 known placeholders, and that no French label remains.
 
+The `power-profiles-daemon` module shows the active profile (`power-saver`
+underlined green, `performance` orange) and switches to the next one on a
+click. Waybar hides it when power-profiles-daemon does not answer on D-Bus.
+
 A `temperature#<name>` module appears only when
 `dotfiles_waybar_temperature_sensors` has a sensor of that name. Each sensor
 takes `name`, `label`, `hwmon_path`, `input_filename` and an optional

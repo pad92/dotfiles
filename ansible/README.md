@@ -221,6 +221,15 @@ files the roles manage, as listed in `SYSTEM_MANAGED_FILES` of
 `sudo make clean CLEAN_ROOT=$HOME` to remove them. A plain run keeps and
 reports them.
 
+Under `/etc/systemd/system`, it removes the `.wants` and `.requires` links that a
+retired service left dangling after its package went, today
+`auto-cpufreq.service`. While that service is still installed, it only reports
+it. Enabled, it points at `make deploy TAGS=packages,cpu_power BECOME_PASS=1`,
+which stops and disables it and uninstalls the package that owns it. Installed
+but not enabled, the deployment leaves it alone, so `make clean` names its unit
+file for `pacman -Qo`. Uninstalling a package is the job of the roles, not of
+`make clean`.
+
 In the repository, it removes:
 
 - The Git metadata of the retired submodules (Vundle, tpm, dotbot and the Zsh
@@ -277,7 +286,7 @@ their tags, `when` conditions and `become` setting.
 | [`dns`](roles/dns/README.md)                           | Make systemd-resolved the only resolver, for the host and Docker.                           |
 | [`vpn`](roles/vpn/README.md)                           | Configure the openfortivpn SAML VPN from the Ansible Vault.                                 |
 | [`gpu`](roles/gpu/README.md)                           | Configure the NVIDIA and i915 kernel modules and hybrid runtime PM.                         |
-| [`cpu_power`](roles/cpu_power/README.md)               | Apply the AMD EPP and X3D settings and read which power manager runs.                       |
+| [`cpu_power`](roles/cpu_power/README.md)               | Make power-profiles-daemon the only CPU power manager, apply the AMD EPP and X3D settings.  |
 | [`time_sync`](roles/time_sync/README.md)               | Enable systemd-timesyncd when no other NTP client is enabled or running.                    |
 | [`power_save`](roles/power_save/README.md)             | Write audio (and opt-in Wi-Fi) power-saving module options on a portable machine.           |
 | [`iwlwifi`](roles/iwlwifi/README.md)                   | Write the Intel Wi-Fi module options a host lists in `/etc/modprobe.d/iwlwifi.conf`.        |

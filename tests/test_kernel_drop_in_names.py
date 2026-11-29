@@ -58,7 +58,9 @@ def managed_paths(role):
                         path = (
                             item.get("dest", path) if isinstance(item, dict) else path
                         )
-                    elif variable:
+                        # An item may name its dest by a role variable too.
+                        variable = VARIABLE.match(path)
+                    if variable:
                         path = variables.get(variable.group(1), path)
                     if path.startswith(DROP_IN_DIRS):
                         paths.add(path)

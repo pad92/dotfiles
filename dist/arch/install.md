@@ -501,16 +501,12 @@ explains.
 
 ## Auto CPUfreq
 
-No package group installs auto-cpufreq, and the roles assume
-`power-profiles-daemon` instead. With the `21_steam` group, the
-[`gaming` role](../../ansible/roles/gaming/README.md) offers to remove
-auto-cpufreq (`gaming_power_manager_conflict_action`), and the
-[`cpu_power` role](../../ansible/roles/cpu_power/README.md) leaves the AMD
-energy preference alone while it runs. If you install it anyway:
-
-```sh
-sudo systemctl enable --now auto-cpufreq
-```
+Not supported: every workstation selects `27_power_profiles`, and the
+[`cpu_power` role](../../ansible/roles/cpu_power/README.md) makes
+power-profiles-daemon the only CPU power manager. When auto-cpufreq is active
+or enabled, it asks before it stops, disables and uninstalls it
+(`cpu_power_ppd_conflict_action`). `make clean` reports an auto-cpufreq that
+is still installed.
 
 ## Firewall
 

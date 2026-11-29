@@ -3,8 +3,8 @@ galaxy_info:
   role_name: cpu_power
   author: pad
   description: >-
-    Applies the AMD P-State energy preference and X3D mode, and restores them
-    at boot.
+    Makes power-profiles-daemon the only CPU power manager when selected, and
+    applies the AMD P-State energy preference and X3D mode.
   license: Unlicense
   min_ansible_version: '2.21'
   platforms:

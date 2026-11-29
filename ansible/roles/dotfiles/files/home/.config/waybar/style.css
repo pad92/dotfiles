@@ -123,6 +123,7 @@ window#waybar {
 #pulseaudio,
 #custom-recording,
 #custom-lact-profile,
+#power-profiles-daemon,
 #custom-headsetcontrol,
 #custom-vpn,
 #tray,
@@ -136,6 +137,14 @@ window#waybar {
 
 #custom-lact-profile {
   font-size: 12px;
+}
+
+#power-profiles-daemon.performance {
+  border-bottom: 3px solid @peach;
+}
+
+#power-profiles-daemon.power-saver {
+  border-bottom: 3px solid @green;
 }
 
 #custom-vpn.connected {
