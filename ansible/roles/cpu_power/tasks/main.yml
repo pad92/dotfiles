@@ -1,6 +1,13 @@
 ---
-# Only AMD CPUs have controls managed here. power_manager_facts.yml is also
-# included by the gaming role to find the CPU power managers in use.
+# power-profiles-daemon first: the AMD EPP tasks below leave EPP alone while
+# it is enabled, so they must see it enabled on the run that selects it.
+# power_manager_facts.yml is also included by the gaming role to find the CPU
+# power managers in use.
+- name: Select power-profiles-daemon as the CPU power manager
+  ansible.builtin.include_tasks: power_profiles_daemon_group.yml
+  when: cpu_power_ppd_group in (packages_selected_groups | default([]))
+
+# Only AMD CPUs have controls managed here.
 - name: Configure supported AMD CPU controls
   ansible.builtin.import_tasks: amd_cpu_performance.yml
   when: "'AuthenticAMD' in (ansible_facts['processor'] | default([]))"

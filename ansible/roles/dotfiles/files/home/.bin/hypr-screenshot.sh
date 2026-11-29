@@ -343,7 +343,8 @@ WAYBAR_FIXED=(cpu:12 memory:34 pulseaudio:50 bluetooth:on)
 # and D-Bus session bus), kept as they are.
 WAYBAR_SHOWN=(custom/recording tray)
 # Modules about hardware or connections of the real machine, left out.
-WAYBAR_DROPPED=(custom/vpn custom/lact-profile custom/headsetcontrol)
+WAYBAR_DROPPED=(custom/vpn custom/lact-profile power-profiles-daemon
+    custom/headsetcontrol)
 
 # waybar_fixed_overrides INCLUDE... - the JSON object that replaces the format
 # strings of the WAYBAR_FIXED modules, built from their definitions in the

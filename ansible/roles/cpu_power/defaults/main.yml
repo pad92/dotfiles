@@ -11,3 +11,10 @@ cpu_power_managers:
   - tuned-ppd.service
   - cpupower.service
   - system76-power.service
+# Package group that makes power-profiles-daemon the CPU power manager. When a
+# host selects it, the role stops, disables and uninstalls the other managers
+# of cpu_power_managers, then enables power-profiles-daemon.
+cpu_power_ppd_group: 27_power_profiles
+# What to do with another CPU power manager found active or enabled: ask,
+# remove (stop, disable, uninstall) or fail.
+cpu_power_ppd_conflict_action: ask

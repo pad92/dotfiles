@@ -8,7 +8,7 @@ power-profiles-daemon as the only CPU power manager.
 - Arch Linux or CachyOS, with `21_steam` selected. `site.yml` runs the role
   only then.
 - The packages of `packages_gaming_required_packages` (`packages` role)
-  installed. The role checks them and does not install them: a missing package
+  installed: `21_steam` and `27_power_profiles` provide them. The role checks them and does not install them: a missing package
   fails the run, and check mode only reports it.
 - Privilege escalation (`become: true`).
 
@@ -27,17 +27,19 @@ External variable:
 
 ## CPU power manager
 
-The role reads which CPU power managers are active or enabled with the
-`power_manager_facts` tasks of the [cpu_power](../cpu_power/README.md) role.
-When one other than power-profiles-daemon is found, `ask` prompts `[y/N]`.
+The role runs the `power_profiles_daemon` tasks of the
+[cpu_power](../cpu_power/README.md) role with
+`gaming_power_manager_conflict_action`. They read which CPU power managers are
+active or enabled. When one other than power-profiles-daemon is found, `ask`
+prompts `[y/N]`.
 Answering yes, or setting `remove`, stops and disables the units and uninstalls
 the packages that own their unit files (`pacman -Qqo`). A unit that no package
 owns is only stopped and disabled. Declining, or `fail`, ends the run on the
 "Require a single CPU power manager" check. Check mode never removes anything.
 
-Once the check passes, the role removes a systemd mask on
-`power-profiles-daemon.service`, then enables and starts it with
-`ananicy-cpp`. A running `ananicy-cpp` is restarted only when a package of
+Once the check passes, the tasks remove a systemd mask on
+`power-profiles-daemon.service`, then enable and start it. The role then
+enables and starts `ananicy-cpp`. A running `ananicy-cpp` is restarted only when a package of
 `gaming_ananicy_rule_packages` changed in this run.
 
 ## sched-ext schedulers

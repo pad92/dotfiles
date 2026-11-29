@@ -101,6 +101,19 @@ Release history and changes planned for the next version.
 
 ### Changed
 
+- **CPU power**: power-profiles-daemon replaces auto-cpufreq on every
+  workstation. The new `27_power_profiles` group (in
+  `packages_workstation_groups`) installs `power-profiles-daemon` and
+  `python-gobject`, which leave `21_steam`. The `cpu_power` role then asks
+  before it stops, disables and uninstalls any other CPU power manager
+  (`cpu_power_ppd_conflict_action`: `ask`, `remove` or `fail`) and enables
+  power-profiles-daemon, on Intel as on AMD. The gaming role reuses these
+  tasks. Check mode reports a conflict instead of failing, and a package that a
+  selected group lists is never uninstalled. `make clean` reports an
+  `auto-cpufreq.service` still installed, with what removes it, and removes
+  the `.wants` links it left dangling. Waybar shows the active profile with
+  its native `power-profiles-daemon` module; a click switches to the next
+  one.
 - **Upgrade notes**:
   - Each target needs an SSH server, an entry in `ansible/inventory.yml` and
     its settings in `ansible/host_vars/<hostname>.yml`. `host_vars/localhost.yml`,

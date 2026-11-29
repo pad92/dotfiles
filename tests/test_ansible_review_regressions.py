@@ -320,7 +320,7 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
             ],
             expect_success=False,
         )
-        self.assertIn("Install the complete 21_steam group", output)
+        self.assertIn("Install the complete 21_steam and 27_power_profiles", output)
 
     def run_amd_persistence(self, **extra_vars):
         destination = self.work / "tmpfiles.d/dotfiles-amd-cpu.conf"
@@ -968,18 +968,19 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
         self.assertIn("unit file is missing: fwupd-refresh.timer", output)
 
     def test_conflicting_power_managers_are_removed_only_when_accepted(self):
-        tasks = yaml.safe_load((ROLES / "gaming/tasks/main.yml").read_text())
-        block = next(task for task in tasks if "block" in task)["block"]
-        decide = next(t for t in block if t["name"].startswith("Decide whether"))
+        tasks = yaml.safe_load(
+            (ROLES / "cpu_power/tasks/power_profiles_daemon.yml").read_text()
+        )
+        decide = next(t for t in tasks if t["name"].startswith("Decide whether"))
         conflict = ["auto-cpufreq.service"]
 
         def decision(action, answer=None, conflicts=conflict, check=False):
             facts = {
-                "gaming_conflicting_power_managers": conflicts,
-                "gaming_power_manager_conflict_action": action,
+                "cpu_power_conflicting_managers": conflicts,
+                "cpu_power_ppd_conflict_action": action,
             }
             if answer is not None:
-                facts["gaming_power_manager_prompt"] = {"user_input": answer}
+                facts["cpu_power_manager_prompt"] = {"user_input": answer}
             output = self.run_play(
                 [
                     {
@@ -991,7 +992,7 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
                             decide,
                             {
                                 "ansible.builtin.debug": {
-                                    "msg": "REMOVE={{ gaming_remove_power_managers"
+                                    "msg": "REMOVE={{ cpu_power_remove_managers"
                                     " | bool }}"
                                 },
                                 "check_mode": False,
@@ -1017,6 +1018,236 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
                 self.assertEqual(decision(*arguments), expected)
         self.assertFalse(decision("remove", conflicts=[]))
         self.assertFalse(decision("remove", check=True))
+
+    def test_power_profiles_daemon_is_selected_only_by_its_package_group(self):
+        tasks = yaml.safe_load((ROLES / "cpu_power/tasks/main.yml").read_text())
+        task = next(t for t in tasks if "power-profiles-daemon" in t["name"])
+        defaults = yaml.safe_load((ROLES / "cpu_power/defaults/main.yml").read_text())
+
+        def selected(groups):
+            facts = {"cpu_power_ppd_group": defaults["cpu_power_ppd_group"]}
+            if groups is not None:
+                facts["packages_selected_groups"] = groups
+            output = self.run_play(
+                [
+                    {
+                        "hosts": "localhost",
+                        "connection": "local",
+                        "gather_facts": False,
+                        "vars": facts,
+                        "tasks": [
+                            {
+                                "when": task["when"],
+                                "ansible.builtin.debug": {"msg": "PPD SELECTED"},
+                            }
+                        ],
+                    }
+                ]
+            )
+            return "PPD SELECTED" in output
+
+        self.assertTrue(selected(["01_base", "27_power_profiles"]))
+        self.assertFalse(selected(["01_base", "21_steam"]))
+        self.assertFalse(selected(None))
+
+    def run_ppd_group_tasks(self, services, check=False):
+        """power_profiles_daemon_group.yml with the services given as facts."""
+        tasks = yaml.safe_load(
+            (ROLES / "cpu_power/tasks/power_profiles_daemon_group.yml").read_text()
+        )
+        tasks = [t for t in tasks if "ansible.builtin.service_facts" not in t]
+        include = next(t for t in tasks if "ansible.builtin.include_tasks" in t)
+        include.pop("ansible.builtin.include_tasks")
+        include["ansible.builtin.debug"] = {"msg": "PPD CONFIGURED"}
+        return self.run_play(
+            [
+                {
+                    "hosts": "localhost",
+                    "connection": "local",
+                    "gather_facts": False,
+                    "vars": {
+                        "cpu_power_ppd_group": "27_power_profiles",
+                        "ansible_facts": {"services": services},
+                    },
+                    "tasks": tasks,
+                }
+            ],
+            *(["--check"] if check else []),
+            expect_success=check or bool(services),
+        )
+
+    def test_power_profiles_daemon_must_be_installed_before_it_is_selected(self):
+        installed = {"power-profiles-daemon.service": {"status": "disabled"}}
+
+        self.assertIn("PPD CONFIGURED", self.run_ppd_group_tasks(installed))
+        missing = self.run_ppd_group_tasks({})
+        self.assertIn("power-profiles-daemon is not installed", missing)
+        self.assertNotIn("PPD CONFIGURED", missing)
+        simulated = self.run_ppd_group_tasks({}, check=True)
+        self.assertIn("not simulated", simulated)
+        self.assertNotIn("PPD CONFIGURED", simulated)
+
+    def test_another_enabled_power_manager_fails_the_ppd_selection(self):
+        tasks = yaml.safe_load(
+            (ROLES / "cpu_power/tasks/power_profiles_daemon.yml").read_text()
+        )
+        require = next(t for t in tasks if t["name"].startswith("Require a single"))
+        defaults = yaml.safe_load((ROLES / "cpu_power/defaults/main.yml").read_text())
+
+        def run(active, expect_success):
+            return self.run_play(
+                [
+                    {
+                        "hosts": "localhost",
+                        "connection": "local",
+                        "gather_facts": False,
+                        "vars": {
+                            "cpu_power_managers": defaults["cpu_power_managers"],
+                            "cpu_power_active_managers": active,
+                        },
+                        "tasks": [require],
+                    }
+                ],
+                expect_success=expect_success,
+            )
+
+        run(["power-profiles-daemon.service"], expect_success=True)
+        output = run(
+            ["power-profiles-daemon.service", "auto-cpufreq.service"],
+            expect_success=False,
+        )
+        self.assertIn("auto-cpufreq.service is active or enabled", output)
+
+    def run_ppd_tasks(self, active, check=False, **extra_vars):
+        """power_profiles_daemon.yml with systemctl and pacman stood in.
+
+        The unit files of the managers in `active` are under /usr/lib, except
+        tlp.service, a local unit that no package owns.
+        """
+
+        def stand_in(task):
+            name = task.get("name", "")
+            if "ansible.builtin.import_tasks" in task:
+                after = name.endswith("after removal")
+                return {
+                    "name": name,
+                    "ansible.builtin.set_fact": {
+                        "cpu_power_active_managers": (
+                            ["power-profiles-daemon.service"] if after else active
+                        )
+                    },
+                }
+            if name.startswith("Find the unit files"):
+                task["ansible.builtin.command"]["argv"] = [
+                    "sh",
+                    "-c",
+                    (
+                        'case "$1" in tlp.service) d=/etc;; *) d=/usr/lib;; esac;'
+                        ' printf "%s/systemd/system/%s" "$d" "$1"'
+                    ),
+                    "sh",
+                    "{{ item }}",
+                ]
+            elif name.startswith("Find the packages"):
+                task["ansible.builtin.command"]["argv"] = [
+                    "sh",
+                    "-c",
+                    'case "$1" in /usr/*) basename "$1" .service;; *) exit 1;; esac',
+                    "sh",
+                    "{{ item }}",
+                ]
+            elif "ansible.builtin.systemd_service" in task:
+                del task["ansible.builtin.systemd_service"]
+                task["ansible.builtin.debug"] = {
+                    "msg": "SYSTEMD " + name + " {{ item | default('') }}"
+                }
+            elif "community.general.pacman" in task:
+                del task["community.general.pacman"]
+                task["ansible.builtin.debug"] = {
+                    "msg": "UNINSTALL {{ cpu_power_manager_packages | sort }}"
+                }
+            for key in ("block", "rescue", "always"):
+                if key in task:
+                    task[key] = [stand_in(child) for child in task[key]]
+            return task
+
+        tasks = yaml.safe_load(
+            (ROLES / "cpu_power/tasks/power_profiles_daemon.yml").read_text()
+        )
+        defaults = yaml.safe_load((ROLES / "cpu_power/defaults/main.yml").read_text())
+        return self.run_play(
+            [
+                {
+                    "hosts": "localhost",
+                    "connection": "local",
+                    "gather_facts": False,
+                    "vars": {
+                        "cpu_power_managers": defaults["cpu_power_managers"],
+                        "cpu_power_ppd_conflict_action": "remove",
+                        "ansible_facts": {"os_family": "Archlinux"},
+                        **extra_vars,
+                    },
+                    "tasks": [stand_in(task) for task in tasks],
+                }
+            ],
+            *(["--check"] if check else []),
+        )
+
+    def test_removal_stops_every_conflict_and_uninstalls_only_unwanted_owners(self):
+        output = self.run_ppd_tasks(
+            [
+                "power-profiles-daemon.service",
+                "auto-cpufreq.service",
+                "cpupower.service",
+                "tlp.service",
+            ],
+            # cpupower is listed by a selected group: removing it would only
+            # be undone by the next packages run.
+            packages_desired=["cpupower"],
+        )
+        # A local unit without a package is stopped and disabled all the same.
+        for unit in ("auto-cpufreq.service", "cpupower.service", "tlp.service"):
+            self.assertIn(
+                f"SYSTEMD Stop and disable conflicting CPU power managers {unit}",
+                output,
+            )
+        self.assertNotIn(
+            "SYSTEMD Stop and disable conflicting CPU power managers"
+            " power-profiles-daemon",
+            output,
+        )
+        self.assertIn("UNINSTALL ['auto-cpufreq']", output)
+        self.assertIn("SYSTEMD Enable power-profiles-daemon", output)
+
+    def test_check_mode_reports_a_conflict_instead_of_failing(self):
+        output = self.run_ppd_tasks(
+            ["auto-cpufreq.service"],
+            check=True,
+            cpu_power_ppd_conflict_action="ask",
+        )
+        self.assertIn("auto-cpufreq.service would control CPU power alongside", output)
+        self.assertIn("A real run would ask before removing them", output)
+        self.assertNotIn("UNINSTALL", output)
+        self.assertNotIn("SYSTEMD Stop and disable conflicting", output)
+
+    # The gaming role names its own setting; a rename on either side would
+    # silently fall back to the cpu_power default (ask).
+    def test_gaming_passes_its_conflict_action_to_cpu_power(self):
+        tasks = yaml.safe_load((ROLES / "gaming/tasks/main.yml").read_text())
+        block = next(task for task in tasks if "block" in task)["block"]
+        include = next(t for t in block if "ansible.builtin.include_role" in t)
+        self.assertEqual(
+            include["ansible.builtin.include_role"],
+            {"name": "cpu_power", "tasks_from": "power_profiles_daemon"},
+        )
+        self.assertEqual(
+            include["vars"]["cpu_power_ppd_conflict_action"],
+            "{{ gaming_power_manager_conflict_action }}",
+        )
+        spec = yaml.safe_load((ROLES / "cpu_power/meta/argument_specs.yml").read_text())
+        self.assertIn(
+            "cpu_power_ppd_conflict_action", spec["argument_specs"]["main"]["options"]
+        )
 
     def test_ananicy_restarts_only_when_its_rules_package_changed(self):
         tasks = yaml.safe_load((ROLES / "gaming/tasks/main.yml").read_text())

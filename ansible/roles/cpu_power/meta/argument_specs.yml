@@ -1,7 +1,9 @@
 ---
 argument_specs:
   main:
-    short_description: Set the AMD P-State EPP preference and the AMD X3D CCD mode.
+    short_description: >-
+      Make power-profiles-daemon the only CPU power manager when selected, and
+      set the AMD P-State EPP preference and the AMD X3D CCD mode.
     options:
       cpu_power_amd_pstate_epp:
         type: str
@@ -22,3 +24,15 @@ argument_specs:
         description: >-
           systemd units of CPU power managers that own EPP while they are
           active or enabled.
+      cpu_power_ppd_group:
+        type: str
+        description: >-
+          Package group whose selection makes power-profiles-daemon the only
+          CPU power manager.
+      cpu_power_ppd_conflict_action:
+        type: str
+        choices: [ask, remove, fail]
+        description: >-
+          What to do when another CPU power manager is active or enabled with
+          power-profiles-daemon selected: ask, remove it (stop, disable,
+          uninstall) or fail.

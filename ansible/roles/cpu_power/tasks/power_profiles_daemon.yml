@@ -1,0 +1,134 @@
+---
+# Makes power-profiles-daemon the only CPU power manager: the others of
+# cpu_power_managers are stopped, disabled and uninstalled once accepted, then
+# power-profiles-daemon is unmasked, enabled and started. Used by this role
+# for cpu_power_ppd_group and by the gaming role. The caller checks that
+# power-profiles-daemon is installed. cpu_power_ppd_conflict_action decides
+# what happens to another manager: ask, remove or fail.
+- name: Read CPU power manager states
+  ansible.builtin.import_tasks: power_manager_facts.yml
+
+- name: List CPU power managers that conflict with power-profiles-daemon
+  ansible.builtin.set_fact:
+    cpu_power_conflicting_managers: >-
+      {{ cpu_power_active_managers
+         | reject('equalto', 'power-profiles-daemon.service') | list }}
+
+- name: Ask before removing conflicting CPU power managers
+  ansible.builtin.pause:
+    prompt: >-
+      {{ cpu_power_conflicting_managers | join(', ') }} would control CPU
+      power alongside power-profiles-daemon. Stop, disable and uninstall
+      them? [y/N]
+  register: cpu_power_manager_prompt
+  when:
+    - cpu_power_conflicting_managers | length > 0
+    - cpu_power_ppd_conflict_action == 'ask'
+    - not ansible_check_mode
+
+- name: Decide whether to remove conflicting CPU power managers
+  ansible.builtin.set_fact:
+    cpu_power_remove_managers: >-
+      {{ cpu_power_conflicting_managers | length > 0
+         and not ansible_check_mode
+         and (cpu_power_ppd_conflict_action == 'remove'
+              or (cpu_power_ppd_conflict_action == 'ask'
+                  and cpu_power_manager_prompt.user_input | default('')
+                      | trim | lower in ['y', 'yes'])) }}
+
+- name: Remove conflicting CPU power managers
+  when: cpu_power_remove_managers | bool
+  block:
+    - name: Find the unit files of conflicting CPU power managers
+      ansible.builtin.command:
+        argv:
+          - systemctl
+          - show
+          - --property=FragmentPath
+          - --value
+          - --
+          - '{{ item }}'
+      loop: '{{ cpu_power_conflicting_managers }}'
+      register: cpu_power_manager_units
+      changed_when: false
+
+    # A unit file that no package owns (local unit) is only stopped and
+    # disabled; pacman -Qqo exits 1 for it.
+    - name: Find the packages that own conflicting CPU power managers
+      ansible.builtin.command:
+        argv: [pacman, -Qqo, --, '{{ item }}']
+      loop: >-
+        {{ cpu_power_manager_units.results
+           | map(attribute='stdout') | map('trim') | select | list }}
+      register: cpu_power_manager_owners
+      changed_when: false
+      failed_when: cpu_power_manager_owners.rc not in [0, 1]
+      when: ansible_facts.get('os_family', '') == 'Archlinux'
+
+    # Disabled before the package goes, so no .wants link is left dangling.
+    - name: Stop and disable conflicting CPU power managers
+      ansible.builtin.systemd_service:
+        name: '{{ item }}'
+        state: stopped
+        enabled: false
+      loop: '{{ cpu_power_conflicting_managers }}'
+
+    # A package that a selected group lists, or that is protected, stays:
+    # removing it would only be undone by the next run of the packages role.
+    - name: Select the conflicting CPU power manager packages to uninstall
+      ansible.builtin.set_fact:
+        cpu_power_manager_packages: >-
+          {{ cpu_power_manager_owners.results | default([])
+             | selectattr('rc', 'defined') | selectattr('rc', 'equalto', 0)
+             | map(attribute='stdout') | map('trim') | unique
+             | difference(packages_desired | default([])
+                          + packages_protected | default([]))
+             | list }}
+
+    - name: Uninstall conflicting CPU power manager packages
+      community.general.pacman:
+        name: '{{ cpu_power_manager_packages }}'
+        state: absent
+      when: cpu_power_manager_packages | length > 0
+
+    - name: Read CPU power manager states after removal
+      ansible.builtin.import_tasks: power_manager_facts.yml
+
+# Check mode never removes anything, so a conflict is reported there instead
+# of stopping the simulation of the roles that follow.
+- name: Report CPU power managers that a real run would handle
+  ansible.builtin.debug:
+    msg: >-
+      {{ cpu_power_conflicting_managers | join(', ') }} would control CPU power
+      alongside power-profiles-daemon. A real run would
+      {{ 'ask before removing' if cpu_power_ppd_conflict_action == 'ask'
+         else 'remove' if cpu_power_ppd_conflict_action == 'remove'
+         else 'fail on' }} them.
+  when:
+    - ansible_check_mode
+    - cpu_power_conflicting_managers | length > 0
+
+- name: Require a single CPU power manager
+  ansible.builtin.assert:
+    that:
+      - item not in cpu_power_active_managers
+    fail_msg: >-
+      {{ item }} is active or enabled. Stop and disable it before selecting
+      power-profiles-daemon; both would control CPU power. Rerun and answer
+      yes, or set cpu_power_ppd_conflict_action=remove
+      (gaming_power_manager_conflict_action=remove for the gaming role).
+  loop: >-
+    {{ cpu_power_managers |
+       reject('equalto', 'power-profiles-daemon.service') | list }}
+  when: not ansible_check_mode
+
+- name: Unmask power-profiles-daemon
+  ansible.builtin.systemd_service:
+    name: power-profiles-daemon.service
+    masked: false
+
+- name: Enable power-profiles-daemon
+  ansible.builtin.systemd_service:
+    name: power-profiles-daemon.service
+    enabled: true
+    state: started

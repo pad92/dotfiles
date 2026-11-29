@@ -1,28 +1,59 @@
 # cpu_power
 
-Applies the AMD P-State energy preference (EPP) and the X3D CCD mode, and
-restores them at boot.
+Makes power-profiles-daemon the only CPU power manager on the hosts that select
+it. On AMD CPUs, applies the P-State energy preference (EPP) and the X3D CCD
+mode, and restores them at boot.
 
 ## Requirements
 
-- An AMD CPU: the role runs only when the processor facts contain
-  `AuthenticAMD`. EPP also needs AMD P-State in active mode.
+- power-profiles-daemon: `cpu_power_ppd_group` (`27_power_profiles`) selected,
+  so that the `packages` role installs it first. Any CPU vendor.
+- EPP and X3D: an AMD CPU, found by `AuthenticAMD` in the processor facts. EPP
+  also needs AMD P-State in active mode.
 - Privilege escalation (`become: true`).
 
 ## Role Variables
 
-| Variable                      | Default                                 | Description                                                                                       |
-| :---------------------------- | :-------------------------------------- | :------------------------------------------------------------------------------------------------ |
-| `cpu_power_amd_pstate_epp`    | `balance_performance`                   | `performance`, `balance_performance`, `balance_power` or `power`. `null` disables EPP management. |
-| `cpu_power_amd_x3d_mode`      | `null`                                  | `frequency` or `cache`. `null` leaves the X3D mode unchanged.                                     |
-| `cpu_power_amd_tmpfiles_path` | `/etc/tmpfiles.d/dotfiles-amd-cpu.conf` | Boot-time copy of the applied settings.                                                           |
-| `cpu_power_managers`          | See below.                              | Power managers that own EPP while they are active or enabled.                                     |
+| Variable                        | Default                                 | Description                                                                                           |
+| :------------------------------ | :-------------------------------------- | :---------------------------------------------------------------------------------------------------- |
+| `cpu_power_amd_pstate_epp`      | `balance_performance`                   | `performance`, `balance_performance`, `balance_power` or `power`. `null` disables EPP management.     |
+| `cpu_power_amd_x3d_mode`        | `null`                                  | `frequency` or `cache`. `null` leaves the X3D mode unchanged.                                         |
+| `cpu_power_amd_tmpfiles_path`   | `/etc/tmpfiles.d/dotfiles-amd-cpu.conf` | Boot-time copy of the applied settings.                                                               |
+| `cpu_power_managers`            | See below.                              | Power managers that own EPP while they are active or enabled.                                         |
+| `cpu_power_ppd_group`           | `27_power_profiles`                     | Package group whose selection makes power-profiles-daemon the only CPU power manager.                 |
+| `cpu_power_ppd_conflict_action` | `ask`                                   | Another CPU power manager is active or enabled: `ask`, `remove` (stop, disable, uninstall) or `fail`. |
 
 `cpu_power_managers` defaults to `power-profiles-daemon.service`,
 `auto-cpufreq.service`, `tlp.service`, `tuned.service`, `tuned-ppd.service`,
 `cpupower.service` and `system76-power.service`.
 
 Any other value of the first two variables fails the run before a change.
+
+## power-profiles-daemon
+
+When `packages_selected_groups` holds `cpu_power_ppd_group`, the role requires
+`power-profiles-daemon.service` (check mode only reports it missing), then
+reads which managers of `cpu_power_managers` are active or enabled. Another
+one, such as `auto-cpufreq.service`, is handled by
+`cpu_power_ppd_conflict_action`: `ask` prompts `[y/N]`, and yes or `remove`
+stops and disables it, then uninstalls the package that owns its unit file
+(`pacman -Qqo`). A unit that no package owns is only stopped and disabled.
+Declining, or `fail`, ends the run on the "Require a single CPU power manager"
+check. Check mode never removes anything: it reports the conflict and goes
+on. A package that `packages_desired` or `packages_protected` lists is stopped
+and disabled but not uninstalled, since the `packages` role would install it
+again. The role then unmasks, enables and starts power-profiles-daemon. It
+runs before the AMD tasks, which therefore leave EPP alone from the first run.
+
+On an Intel CPU, power-profiles-daemon sets the `intel_pstate` energy
+preference of each profile; `powerprofilesctl set power-saver` is the
+battery-saving mode. `make clean` reports an `auto-cpufreq.service` that is
+still installed, and removes the enablement links it left dangling; see
+[Cleaning up](../../README.md#cleaning-up).
+
+These tasks live in `tasks/power_profiles_daemon.yml`; the
+[gaming](../gaming/README.md) role runs them with its own
+`gaming_power_manager_conflict_action`.
 
 ## EPP
 
@@ -37,8 +68,8 @@ guides the balance between performance and energy. Both the governor and the
 value must be available on the policy. If a step fails, the role restores the
 original governor and EPP of that policy, then fails.
 
-On a host with `21_steam`, the [gaming](../gaming/README.md) role enables
-power-profiles-daemon, so this role never sets EPP there.
+On a host with `27_power_profiles` or `21_steam`, power-profiles-daemon is
+enabled, so this role never sets EPP there.
 
 ## X3D mode
 

@@ -233,15 +233,17 @@ option has no spectrum and uses the `awww` sources; see the
 
 Select the `21_steam` group, then run
 `make deploy TAGS=packages,gaming BECOME_PASS=1`. The
-group installs `ananicy-cpp` and `power-profiles-daemon` instead of GameMode.
-Ansible enables both services and stops if another known CPU power manager is
+group installs `ananicy-cpp` instead of GameMode, and `27_power_profiles`, which
+every workstation selects, installs `power-profiles-daemon`. Ansible enables both services and stops if another known CPU power manager is
 active or enabled. On CachyOS it also adds the CachyOS Ananicy rules, Proton,
 and `cachyos-settings`, which provides `game-performance`. `steam-optimize`
 works without `game-performance` and sets shader-cache limits for AMD and
 NVIDIA.
 
-The `cpu_power` tag sets the AMD P-State energy preference on supported
-CPUs; see [AMD options](./ansible/roles/cpu_power/README.md).
+The `cpu_power` tag makes power-profiles-daemon the only CPU power manager on
+hosts that select `27_power_profiles` (it replaces auto-cpufreq), and sets the
+AMD P-State energy preference on supported CPUs without a power manager; see
+[cpu_power](./ansible/roles/cpu_power/README.md).
 
 The `lact` tag manages `/etc/lact/config.yaml` with the GPU identifiers
 reported by the running LACT daemon. It keeps existing profiles and fan curves,

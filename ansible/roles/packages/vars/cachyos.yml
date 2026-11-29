@@ -9,9 +9,7 @@ packages_distribution_family_group_overrides:
       - gamescope
       - ludusavi
       - mangohud
-      - power-profiles-daemon
       - proton-cachyos-slr
-      - python-gobject
       - python-vdf
       - steam
 
