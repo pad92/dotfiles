@@ -147,10 +147,27 @@ class SteamOptimizeTests(unittest.TestCase):
         self.assertEqual(args.arguments, game)
 
     def test_game_performance_already_holds_the_profile(self):
-        hold, calls = self.power_hold("/usr/bin/game-performance")
+        hold, _ = self.power_hold("/usr/bin/game-performance")
 
         self.assertEqual(hold, ["/usr/bin/game-performance"])
-        self.assertEqual(calls, [])
+
+    # game-performance only runs the game when the profile is missing, and its
+    # own powerprofilesctl call would start a stopped daemon: skip it, so the
+    # launch log does not claim a hold that never happens.
+    def test_game_performance_is_skipped_without_a_performance_profile(self):
+        hold, _ = self.power_hold(
+            "/usr/bin/game-performance", offered=("balanced", "power-saver")
+        )
+        self.assertEqual(hold, [])
+        hold, calls = self.power_hold("/usr/bin/game-performance", ppd_active=False)
+        self.assertEqual(hold, [])
+        self.assertNotIn("powerprofilesctl", [cmd[0] for cmd in calls])
+
+    # Without powerprofilesctl, game-performance falls back to tlpctl.
+    def test_game_performance_is_kept_without_powerprofilesctl(self):
+        with mock.patch("shutil.which", return_value=None):
+            hold = self.script["power_profile_hold"]("/usr/bin/game-performance")
+        self.assertEqual(hold, ["/usr/bin/game-performance"])
 
     # powerprofilesctl would start the daemon through D-Bus activation, and
     # the launch would fail if it could not: the game must start regardless.

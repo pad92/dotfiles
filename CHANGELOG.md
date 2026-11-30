@@ -358,9 +358,12 @@ Release history and changes planned for the next version.
   hashes.
 - **Scripts**: `hypr-screenshot.sh` no longer runs the autostart in the live
   session.
-- **Steam Optimize**: `workspace:N` finds the right monitor, `python-vdf` and
-  `razer-cli` are installed, and BattlEye profiles only set
-  `PROTON_BATTLEYE_RUNTIME`.
+- **Steam Optimize**:
+  - `workspace:N` finds the right monitor, `python-vdf` and `razer-cli` are
+    installed, and BattlEye profiles only set `PROTON_BATTLEYE_RUNTIME`.
+  - Without a power-profiles-daemon that offers `performance`, the launch no
+    longer goes through `game-performance` nor reports a `performance` hold it
+    does not get; the summary says the game runs with the current profile.
 - **SwayOSD**: the libinput backend is enabled, so the Caps Lock pop-up
   appears.
 - **Teams audio under load**: `rtkit` replaces `realtime-privileges`, and
