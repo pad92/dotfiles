@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+"""Show and cycle one power mode in Waybar: the CPU and the GPU together.
+
+A click moves power-profiles-daemon to its next profile and sets LACT to the
+GPU profile linked to it (LINKED_GPU_PROFILES). Without power-profiles-daemon
+the click cycles the LACT profiles alone, in the same order.
+"""
+
+import argparse
+import contextlib
+import html
+import json
+import re
+import subprocess
+import sys
+
+# power-profiles-daemon profiles in cycling order, from the most frugal.
+POWER_PROFILES = ("power-saver", "balanced", "performance")
+# Nerd Font glyphs: nf-md-leaf, nf-md-scale_balance, nf-md-speedometer.
+POWER_ICONS = {
+    "power-saver": "\U000f032a",
+    "balanced": "\U000f05d1",
+    "performance": "\U000f04c5",
+}
+# A profile line of `powerprofilesctl list`; `*` marks the active one. The
+# indent is optional: query() strips the first line of the output.
+POWER_PROFILE_LINE = re.compile(r"^[* ]? ?([a-z-]+):$")
+# LACT profile (NVIDIA PowerMizer mode) for each power profile, from the most
+# frugal: Adaptive lowers the clocks as soon as the GPU idles, Auto lets the
+# driver choose, PreferMaximumPerformance keeps them high. steam-optimize
+# selects the last pair while a game runs.
+LINKED_GPU_PROFILES = {
+    "power-saver": "Adaptive",
+    "balanced": "Auto",
+    "performance": "PreferMaximumPerformance",
+}
+GPU_PROFILES = tuple(LINKED_GPU_PROFILES.values())
+# Waybar refreshes the module on SIGRTMIN+<signal>, as set in system.json: a
+# click then shows its result without waiting for the 30-second interval.
+WAYBAR_SIGNAL = 10
+GPU_ICONS = {"Auto": "", "Adaptive": "", "PreferMaximumPerformance": ""}
+
+
+def query(arguments: list[str]) -> str:
+    return subprocess.run(
+        arguments, capture_output=True, text=True, timeout=2, check=True
+    ).stdout.strip()
+
+
+def error_detail(error: Exception) -> str:
+    if isinstance(error, subprocess.CalledProcessError) and error.stderr:
+        return error.stderr.strip()
+    return str(error)
+
+
+def service_properties(service: str) -> dict[str, str]:
+    return dict(
+        line.split("=", 1)
+        for line in query(
+            [
+                "systemctl",
+                "show",
+                f"{service}.service",
+                "--property=LoadState,ActiveState,SubState",
+            ]
+        ).splitlines()
+        if "=" in line
+    )
+
+
+def service_status(service: str) -> str:
+    try:
+        properties = service_properties(service)
+    except (OSError, subprocess.SubprocessError) as error:
+        return f"{service}: cannot read state\n{error_detail(error)}"
+    if properties.get("LoadState") == "not-found":
+        return f"{service}: not installed"
+    active = properties.get("ActiveState", "unknown")
+    substate = properties.get("SubState", "unknown")
+    return f"{service}: {active} ({substate})"
+
+
+def power_profiles() -> list[str]:
+    """Profiles power-profiles-daemon offers, in cycling order."""
+    offered = {
+        match.group(1)
+        for line in query(["powerprofilesctl", "list"]).splitlines()
+        if (match := POWER_PROFILE_LINE.match(line))
+    }
+    return [profile for profile in POWER_PROFILES if profile in offered]
+
+
+def ppd_running() -> bool:
+    """Whether power-profiles-daemon runs.
+
+    powerprofilesctl would start a stopped daemon through D-Bus activation,
+    so it is only asked once the service runs.
+    """
+    try:
+        properties = service_properties("power-profiles-daemon")
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return properties.get("ActiveState") == "active"
+
+
+def power_state() -> tuple[str, list[str]] | None:
+    """The active power profile and the offered ones, or None without ppd."""
+    if not ppd_running():
+        return None
+    try:
+        profile = query(["powerprofilesctl", "get"])
+        offered = power_profiles()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return (profile, offered) if profile else None
+
+
+def gpu_state() -> tuple[str, list[str]] | None:
+    """The active LACT profile and the available ones, or None without LACT."""
+    try:
+        available = query(["lact", "cli", "profile", "list"]).splitlines()
+        profile = query(["lact", "cli", "profile", "get"])
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return profile, available
+
+
+def status() -> dict[str, str]:
+    power = power_state()
+    gpu = gpu_state()
+    if power is None and gpu is None:
+        return {"text": ""}
+    lines = []
+    clickable = False
+    if power is not None:
+        profile, offered = power
+        text = POWER_ICONS.get(profile, "?")
+        css_class = profile if profile in POWER_ICONS else "unknown"
+        lines.append(f"Power profile: {profile}")
+        clickable = len(offered) > 1
+    else:
+        text, css_class = "", "unavailable"
+        lines.append("Power profile: unavailable")
+    if gpu is not None:
+        profile, available = gpu
+        line = f"GPU profile (LACT): {profile or 'none'}"
+        if not set(GPU_PROFILES).issubset(available):
+            # cycle() leaves LACT alone without these profiles.
+            text = " ".join(part for part in (text, "GPU profiles?") if part)
+            lines.append(line)
+            lines.append("Required LACT profiles: " + ", ".join(GPU_PROFILES))
+        elif power is None:
+            text = GPU_ICONS.get(profile, "?")
+            lines.append(line)
+            clickable = True
+        else:
+            linked = LINKED_GPU_PROFILES.get(power[0])
+            if linked and profile != linked:
+                line += f" (not linked: {power[0]} goes with {linked})"
+            lines.append(line)
+    tooltip = "\n".join(lines)
+    tooltip += "\n\n" + "\n".join(
+        service_status(service) for service in ("power-profiles-daemon", "ananicy-cpp")
+    )
+    if clickable:
+        tooltip += "\nclick: next power mode"
+    return {
+        "text": html.escape(text),
+        "tooltip": html.escape(tooltip),
+        "class": css_class,
+    }
+
+
+def next_in(profiles: list[str] | tuple[str, ...], current: str) -> str:
+    index = profiles.index(current) + 1 if current in profiles else 0
+    return profiles[index % len(profiles)]
+
+
+def lact_profiles_present() -> bool:
+    try:
+        available = query(["lact", "cli", "profile", "list"]).splitlines()
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return set(GPU_PROFILES).issubset(available)
+
+
+def cycle() -> None:
+    """Move to the next power mode: the ppd profile, then the linked GPU one.
+
+    While power-profiles-daemon runs it leads, and a failed query stops the
+    click rather than moving LACT alone, which would break the pair. Only a
+    stopped daemon leaves the click to LACT.
+    """
+    with_lact = lact_profiles_present()
+    if ppd_running():
+        current = query(["powerprofilesctl", "get"])
+        offered = power_profiles()
+        if len(offered) < 2:
+            raise ValueError("power-profiles-daemon offers a single profile")
+        target = next_in(offered, current)
+        query(["powerprofilesctl", "set", target])
+        gpu_target = LINKED_GPU_PROFILES.get(target)
+    elif with_lact:
+        current = query(["lact", "cli", "profile", "get"])
+        gpu_target = next_in(GPU_PROFILES, current)
+    else:
+        raise ValueError("neither power-profiles-daemon nor LACT can switch")
+    if with_lact and gpu_target:
+        query(["lact", "cli", "profile", "set", gpu_target])
+
+
+def refresh_waybar() -> None:
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        subprocess.run(
+            ["pkill", f"-RTMIN+{WAYBAR_SIGNAL}", "-x", "waybar"],
+            check=False,
+            timeout=2,
+        )
+
+
+def notify_failure(message: str) -> None:
+    """Waybar drops the output of on-click: show the error as a notification."""
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        subprocess.run(
+            ["notify-send", "--app-name=power-profile", "Power mode", message],
+            check=False,
+            timeout=2,
+        )
+
+
+ACTIONS = {"cycle": cycle}
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "action", choices=["status", *ACTIONS], nargs="?", default="status"
+    )
+    action = parser.parse_args().action
+    if action == "status":
+        print(json.dumps(status(), ensure_ascii=False))
+    else:
+        try:
+            ACTIONS[action]()
+        except (OSError, subprocess.SubprocessError, ValueError) as error:
+            print(f"power-profile: {error_detail(error)}", file=sys.stderr)
+            notify_failure(error_detail(error))
+            sys.exit(1)
+        finally:
+            # Also after a half-applied click, so the tooltip shows the state.
+            refresh_waybar()

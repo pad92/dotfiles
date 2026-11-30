@@ -252,10 +252,8 @@ dotfiles_waybar_modules_right:
   - memory
   - temperature#gpu
   - '{{ dotfiles_waybar_portable_modules if dotfiles_is_portable | bool else [] }}'
-  # Shows and cycles the power-profiles-daemon profile (27_power_profiles).
-  # Waybar hides it when the daemon does not answer on D-Bus.
-  - power-profiles-daemon
-  - custom/lact-profile
+  # One power mode: the power-profiles-daemon and LACT GPU profiles together.
+  - custom/power-profile
   - custom/headsetcontrol
   - tray
 dotfiles_waybar_portable_modules:

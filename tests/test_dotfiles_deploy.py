@@ -178,7 +178,7 @@ class DotfilesDeployTests(unittest.TestCase):
         # only the Waybar file this test relies on: one executable in a
         # subdirectory.
         waybar = source / ".config/waybar"
-        kept = {"modules/lact-profile"}
+        kept = {"modules/power-profile"}
         for path in sorted(waybar.rglob("*"), reverse=True):
             relative = path.relative_to(waybar).as_posix()
             if path.is_dir():
@@ -271,7 +271,7 @@ class DotfilesDeployTests(unittest.TestCase):
         self.assertEqual((home / ".config/sample-app/alias").read_text(), "original\n")
         self.assertTrue((home / ".config/empty-root").is_dir())
         self.assertTrue(
-            os.access(home / ".config/waybar/modules/lact-profile", os.X_OK)
+            os.access(home / ".config/waybar/modules/power-profile", os.X_OK)
         )
         target = home / ".config/sample-app/config"
         self.assertTrue(target.exists(), output)

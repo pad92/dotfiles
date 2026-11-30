@@ -21,11 +21,12 @@
     "hide-empty-text": true,
     "tooltip": true
   },
-  "custom/lact-profile": {
-    "exec": "$HOME/.config/waybar/modules/lact-profile status",
-    "on-click": "$HOME/.config/waybar/modules/lact-profile cycle",
+  "custom/power-profile": {
+    "exec": "$HOME/.config/waybar/modules/power-profile status",
+    "on-click": "$HOME/.config/waybar/modules/power-profile cycle",
     "return-type": "json",
     "interval": 30,
+    "signal": 10,
     "hide-empty-text": true,
     "tooltip": true
   },
@@ -58,17 +59,6 @@
     "format": "{icon}",
     "format-icons": ["", "", "", "", "", "", "", "", ""],
     "tooltip-format": "Brightness: {percent}%"
-  },
-  "power-profiles-daemon": {
-    "format": "{icon}",
-    "tooltip-format": "Power profile: {profile}\ndriver: {driver}\nclick: next profile",
-    "tooltip": true,
-    "format-icons": {
-      "default": "󰗑",
-      "performance": "󰓅",
-      "balanced": "󰗑",
-      "power-saver": "󰌪"
-    }
   },
   "tray": {
     "spacing": 5

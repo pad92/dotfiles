@@ -122,8 +122,7 @@ window#waybar {
 #backlight,
 #pulseaudio,
 #custom-recording,
-#custom-lact-profile,
-#power-profiles-daemon,
+#custom-power-profile,
 #custom-headsetcontrol,
 #custom-vpn,
 #tray,
@@ -135,15 +134,15 @@ window#waybar {
   background-color: @base;
 }
 
-#custom-lact-profile {
+#custom-power-profile {
   font-size: 12px;
 }
 
-#power-profiles-daemon.performance {
+#custom-power-profile.performance {
   border-bottom: 3px solid @peach;
 }
 
-#power-profiles-daemon.power-saver {
+#custom-power-profile.power-saver {
   border-bottom: 3px solid @green;
 }
 

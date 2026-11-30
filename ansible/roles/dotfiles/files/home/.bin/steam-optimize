@@ -198,8 +198,19 @@ _EXCLUDED_GAME_NAME_PARTS = (
 MOUSE_DPI_MIN = 100
 MOUSE_DPI_MAX = 50000
 
+# Profiles a game runs with. power-profiles-daemon releases its hold when the
+# game exits; the LACT profile is set back in hyprland_end().
+GAME_POWER_PROFILE = "performance"
+GAME_GPU_PROFILE = "PreferMaximumPerformance"
+
 _dpi_changed = False
 _original_mouse_dpi = None
+_gpu_profile_changed = False
+_original_gpu_profile = None
+_gpu_profile_restore_failed = False
+# LACT lists its unprofiled settings as "Default"; setting it back by name is
+# not a documented command, so a game started from it leaves LACT alone.
+LACT_DEFAULT_PROFILE = "Default"
 _mako_dnd_added = False
 _hdr_monitor = None
 
@@ -217,18 +228,97 @@ def run_silent(cmd):
         return False
 
 
-def build_launch_command(
-    game_command: list[str], game_performance: str | None
-) -> list[str]:
-    """Build an inhibited launch, using CachyOS game-performance when present."""
+def build_launch_command(game_command: list[str], power_hold: list[str]) -> list[str]:
+    """Build an inhibited launch, wrapped in the power profile hold if any."""
     return [
         "systemd-inhibit",
         "--what=idle",
         "--who=steam-optimize",
         "--why=Steam game running",
-        *([game_performance] if game_performance else []),
+        *power_hold,
         *game_command,
     ]
+
+
+def command_output(cmd: list[str]) -> str | None:
+    """Return the stdout of a successful command, or None."""
+    try:
+        result = subprocess.run(
+            cmd, capture_output=True, text=True, check=False, timeout=5
+        )
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        return None
+    return result.stdout if result.returncode == 0 else None
+
+
+def power_profile_hold(game_performance: str | None) -> list[str]:
+    """Return the wrapper that holds GAME_POWER_PROFILE while the game runs.
+
+    CachyOS game-performance holds it already. Otherwise powerprofilesctl
+    launch holds it, and power-profiles-daemon releases the hold when the game
+    exits, even after a crash, which restores the previous profile. A stopped
+    daemon is left alone: powerprofilesctl would start it through D-Bus
+    activation, and the launch would fail if it could not.
+
+    Two limits come from powerprofilesctl launch itself: a profile set during
+    the game (the Waybar click) drops the hold, so releasing it at the end
+    fails and the game exit code reads 1; and if the daemon stops between
+    this check and the launch, the game does not start.
+    """
+    if game_performance:
+        return [game_performance]
+    if not shutil.which("powerprofilesctl") or not run_silent(
+        ["systemctl", "is-active", "--quiet", "power-profiles-daemon.service"]
+    ):
+        return []
+    listing = command_output(["powerprofilesctl", "list"])
+    if listing is None or not re.search(
+        rf"^[* ] {re.escape(GAME_POWER_PROFILE)}:$", listing, re.MULTILINE
+    ):
+        return []
+    return [
+        "powerprofilesctl",
+        "launch",
+        "--profile",
+        GAME_POWER_PROFILE,
+        "--reason",
+        "Steam game running",
+        "--appid",
+        "steam-optimize",
+        "--",
+    ]
+
+
+def apply_gpu_profile() -> None:
+    """Switch LACT to GAME_GPU_PROFILE, remembering the current one.
+
+    hyprland_end() sets the remembered profile back. Without LACT, or without
+    the profile the lact role creates, the GPU is left as it is.
+    """
+    global _gpu_profile_changed, _original_gpu_profile
+    if not shutil.which("lact"):
+        return
+    available = command_output(["lact", "cli", "profile", "list"])
+    current = command_output(["lact", "cli", "profile", "get"])
+    if available is None or current is None:
+        log_warn("LACT does not answer; GPU profile left unchanged")
+        return
+    current = current.strip()
+    if GAME_GPU_PROFILE not in available.split():
+        log_warn(f"LACT profile {GAME_GPU_PROFILE} missing; GPU profile unchanged")
+        return
+    if current == GAME_GPU_PROFILE:
+        collector.gpu_profile = f"{GAME_GPU_PROFILE} (already active)"
+        return
+    if current == LACT_DEFAULT_PROFILE or not current:
+        log_info_silent("LACT runs without a profile; GPU profile left unchanged")
+        return
+    if run_silent(["lact", "cli", "profile", "set", GAME_GPU_PROFILE]):
+        _original_gpu_profile = current
+        _gpu_profile_changed = True
+        collector.gpu_profile = f"{GAME_GPU_PROFILE} (was {current or 'none'})"
+    else:
+        log_warn(f"Failed to set the LACT profile {GAME_GPU_PROFILE}")
 
 
 def get_current_mouse_dpi():
@@ -309,6 +399,8 @@ class NotificationCollector:
         self.gamescope: str | None = None
         self.mangohud = False
         self.mouse_dpi: int | None = None
+        self.power: str | None = None
+        self.gpu_profile: str | None = None
         self.warnings: list[str] = []
         self.errors: list[str] = []
 
@@ -341,6 +433,10 @@ class NotificationCollector:
             bullets.append("  • HUD: MangoHud (horizontal top bar)")
         if self.mouse_dpi:
             bullets.append(f"  • Mouse: {self.mouse_dpi} DPI")
+        if self.power:
+            bullets.append(f"  • Power profile: {self.power}")
+        if self.gpu_profile:
+            bullets.append(f"  • GPU profile: {self.gpu_profile}")
 
         lines.extend(bullets)
 
@@ -727,7 +823,33 @@ def hyprland_start():
         collector.hyprland = "Optimized (DND active, rendering tweaks failed)"
 
 
+def restore_gpu_profile() -> None:
+    """Set the LACT profile back, unless it was changed during the game.
+
+    A profile other than GAME_GPU_PROFILE at the end was chosen while playing
+    (the Waybar click): it is kept.
+    """
+    global _gpu_profile_changed, _gpu_profile_restore_failed
+    if not _gpu_profile_changed:
+        return
+    _gpu_profile_changed = False
+    current = command_output(["lact", "cli", "profile", "get"])
+    if current is not None and current.strip() != GAME_GPU_PROFILE:
+        log_info_silent(
+            f"Keeping the LACT profile {current.strip()} set during the game"
+        )
+        return
+    if not run_silent(["lact", "cli", "profile", "set", _original_gpu_profile]):
+        _gpu_profile_restore_failed = True
+        log_msg(
+            "ERROR",
+            f"Failed to restore the LACT profile {_original_gpu_profile}",
+            notify=False,
+        )
+
+
 def hyprland_end():
+    restore_gpu_profile()
     success = True
     if _dpi_changed:
         if _original_mouse_dpi is None:
@@ -1680,11 +1802,15 @@ def main():
         collector.gamescope = "Disabled"
 
     game_performance = shutil.which("game-performance")
+    power_hold = power_profile_hold(game_performance)
     if game_performance:
         log_info_silent(f"Launching through {game_performance}")
+        collector.power = f"{GAME_POWER_PROFILE} (game-performance)"
+    elif power_hold:
+        collector.power = f"{GAME_POWER_PROFILE} while the game runs"
     else:
         log_warn(
-            "game-performance not found; launching without a CachyOS performance profile"
+            "No power-profiles-daemon profile hold; launching with the current profile"
         )
 
     _game_proc = None
@@ -1705,11 +1831,12 @@ def main():
     signal.signal(signal.SIGHUP, _signal_handler)
 
     # Only once hyprland_end() is registered, so its hyprctl reload always
-    # brings the monitor back to SDR.
+    # brings the monitor back to SDR and the LACT profile is set back.
     if _hdr_monitor is not None:
         enable_monitor_hdr(_hdr_monitor)
+    apply_gpu_profile()
 
-    launch_command = build_launch_command(cmd, game_performance)
+    launch_command = build_launch_command(cmd, power_hold)
     log_info_silent(f"Launching: {' '.join(launch_command[4:])}")
     hyprland_start()
 
@@ -1760,6 +1887,10 @@ def main():
                 end_lines.append("  • Hyprland configuration restored")
             else:
                 end_lines.append("  ⚠️ Hyprland configuration restore failed")
+        if _gpu_profile_restore_failed:
+            end_lines.append(
+                f"  • LACT profile {_original_gpu_profile} could not be restored"
+            )
 
         log_info("\n".join(end_lines))
 
