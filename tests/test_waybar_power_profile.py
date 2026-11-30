@@ -3,6 +3,7 @@
 import json
 import runpy
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -103,7 +104,10 @@ class PowerProfileStatusTests(unittest.TestCase):
         self.assertEqual(tooltip[0], "Power profile: balanced")
         self.assertIn("GPU profile (LACT): Auto", tooltip)
         self.assertIn("power-profiles-daemon: active (running)", tooltip)
-        self.assertEqual(tooltip[-1], "click: next power mode")
+        self.assertEqual(
+            tooltip[-2:],
+            ["click: next power mode", "scroll up/down: more/less power"],
+        )
         self.assertNotIn("right-click", result["tooltip"])
 
     def test_profile_sets_the_css_class(self):
@@ -251,15 +255,115 @@ class PowerModeClickTests(unittest.TestCase):
             run("cycle", system)
         self.assertEqual((system.power, system.gpu), ("performance", "Auto"))
 
+    def test_click_fails_when_nothing_can_switch(self):
+        with self.assertRaises(ValueError):
+            run("cycle", FakeSystem(ppd_active=False, lact=False))
+
+
+class PowerModeScrollTests(unittest.TestCase):
+    def test_scroll_moves_one_step_and_stops_at_either_end(self):
+        for action, current, expected in [
+            ("up", "power-saver", "balanced"),
+            ("up", "balanced", "performance"),
+            ("up", "performance", "performance"),
+            ("down", "performance", "balanced"),
+            ("down", "balanced", "power-saver"),
+            ("down", "power-saver", "power-saver"),
+        ]:
+            with self.subTest(action=action, current=current):
+                system = FakeSystem(power=current, gpu=LINKED[current])
+                run(action, system)
+                self.assertEqual(
+                    (system.power, system.gpu), (expected, LINKED[expected])
+                )
+
+    def test_scroll_past_an_end_runs_no_switch(self):
+        system = FakeSystem(power="performance", gpu=LINKED["performance"])
+        run("up", system)
+        self.assertNotIn(
+            "set", [call[1] for call in system.calls if call[0] == "powerprofilesctl"]
+        )
+        self.assertNotIn(
+            ["lact", "cli", "profile", "set"], [c[:4] for c in system.calls]
+        )
+
+    def test_scroll_moves_lact_alone_without_wrapping(self):
+        for action, current, expected in [
+            ("up", "PreferMaximumPerformance", "PreferMaximumPerformance"),
+            ("down", "Adaptive", "Adaptive"),
+            ("up", "Adaptive", "Auto"),
+            ("down", "Default", "Adaptive"),
+        ]:
+            with self.subTest(action=action, current=current):
+                system = FakeSystem(ppd_active=False, gpu=current)
+                run(action, system)
+                self.assertEqual(system.gpu, expected)
+                self.assertNotIn("powerprofilesctl", system.programs())
+
+    def test_scroll_skips_a_profile_the_daemon_does_not_offer(self):
+        system = FakeSystem(power="power-saver", offered=("balanced", "power-saver"))
+        run("up", system)
+        run("up", system)
+        self.assertEqual((system.power, system.gpu), ("balanced", "Auto"))
+
+    def test_the_tooltip_names_the_scroll_actions(self):
+        self.assertIn("scroll up/down", run("status", FakeSystem())["tooltip"])
+
+    def test_the_module_config_scrolls_up_and_down(self):
+        config = json.loads(
+            (MODULE.parents[1] / "conf/system.json").read_text(encoding="utf-8")
+        )["custom/power-profile"]
+        self.assertTrue(config["on-scroll-up"].endswith("power-profile up"))
+        self.assertTrue(config["on-scroll-down"].endswith("power-profile down"))
+
+
+class PowerModeConfigTests(unittest.TestCase):
     def test_the_waybar_signal_matches_the_module_config(self):
         config = json.loads(
             (MODULE.parents[1] / "conf/system.json").read_text(encoding="utf-8")
         )
         self.assertEqual(config["custom/power-profile"]["signal"], API["WAYBAR_SIGNAL"])
 
-    def test_click_fails_when_nothing_can_switch(self):
-        with self.assertRaises(ValueError):
-            run("cycle", FakeSystem(ppd_active=False, lact=False))
+
+class FailureNotificationTests(unittest.TestCase):
+    """A burst of failed scroll events must show one notification, not many."""
+
+    def notify(self, runtime, ids):
+        calls = []
+
+        def notify_send(arguments, **kwargs):
+            calls.append(arguments)
+            return subprocess.CompletedProcess(arguments, 0, ids.pop(0) + "\n", "")
+
+        env = {"XDG_RUNTIME_DIR": runtime} if runtime else {}
+        with (
+            patch.dict("os.environ", env, clear=True),
+            patch("subprocess.run", side_effect=notify_send),
+        ):
+            API["notify_failure"]("boost: Invalid argument")
+        return calls[0]
+
+    def test_later_failures_replace_the_first_notification(self):
+        with tempfile.TemporaryDirectory() as runtime:
+            first = self.notify(runtime, ["17"])
+            second = self.notify(runtime, ["17"])
+            third = self.notify(runtime, ["17"])
+        self.assertFalse(any(a.startswith("--replace-id") for a in first))
+        self.assertIn("--replace-id=17", second)
+        self.assertIn("--replace-id=17", third)
+        self.assertEqual(first[-2:], ["Power mode", "boost: Invalid argument"])
+
+    def test_a_new_id_from_the_server_is_kept(self):
+        with tempfile.TemporaryDirectory() as runtime:
+            self.notify(runtime, ["17"])
+            self.notify(runtime, ["23"])
+            third = self.notify(runtime, ["23"])
+        self.assertIn("--replace-id=23", third)
+
+    def test_without_a_runtime_dir_the_notification_is_still_shown(self):
+        call = self.notify(None, ["5"])
+        self.assertEqual(call[-2:], ["Power mode", "boost: Invalid argument"])
+        self.assertFalse(any(a.startswith("--replace-id") for a in call))
 
 
 if __name__ == "__main__":

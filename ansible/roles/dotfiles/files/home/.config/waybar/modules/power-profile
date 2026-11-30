@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
-"""Show and cycle one power mode in Waybar: the CPU and the GPU together.
+"""Show and switch one power mode in Waybar: the CPU and the GPU together.
 
 A click moves power-profiles-daemon to its next profile and sets LACT to the
-GPU profile linked to it (LINKED_GPU_PROFILES). Without power-profiles-daemon
-the click cycles the LACT profiles alone, in the same order.
+GPU profile linked to it (LINKED_GPU_PROFILES). Scrolling up moves to the next
+more powerful mode and scrolling down to the next more frugal one; they stop
+at either end instead of wrapping around. Without power-profiles-daemon the
+same actions move the LACT profiles alone, in the same order.
 """
 
 import argparse
 import contextlib
+import fcntl
 import html
 import json
+import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 # power-profiles-daemon profiles in cycling order, from the most frugal.
 POWER_PROFILES = ("power-saver", "balanced", "performance")
@@ -163,7 +168,7 @@ def status() -> dict[str, str]:
         service_status(service) for service in ("power-profiles-daemon", "ananicy-cpp")
     )
     if clickable:
-        tooltip += "\nclick: next power mode"
+        tooltip += "\nclick: next power mode\nscroll up/down: more/less power"
     return {
         "text": html.escape(text),
         "tooltip": html.escape(tooltip),
@@ -171,9 +176,19 @@ def status() -> dict[str, str]:
     }
 
 
-def next_in(profiles: list[str] | tuple[str, ...], current: str) -> str:
-    index = profiles.index(current) + 1 if current in profiles else 0
-    return profiles[index % len(profiles)]
+def move_in(profiles: list[str] | tuple[str, ...], current: str, move: str) -> str:
+    """The profile `move` reaches from `current`, profiles listed frugal first.
+
+    "next" wraps around, "up" and "down" stop at either end. An unknown
+    profile moves to the most frugal one, whatever the move.
+    """
+    if current not in profiles:
+        return profiles[0]
+    index = profiles.index(current)
+    if move == "next":
+        return profiles[(index + 1) % len(profiles)]
+    step = 1 if move == "up" else -1
+    return profiles[min(max(index + step, 0), len(profiles) - 1)]
 
 
 def lact_profiles_present() -> bool:
@@ -184,12 +199,13 @@ def lact_profiles_present() -> bool:
     return set(GPU_PROFILES).issubset(available)
 
 
-def cycle() -> None:
-    """Move to the next power mode: the ppd profile, then the linked GPU one.
+def switch(move: str) -> None:
+    """Move the power mode: the ppd profile, then the linked GPU one.
 
     While power-profiles-daemon runs it leads, and a failed query stops the
-    click rather than moving LACT alone, which would break the pair. Only a
-    stopped daemon leaves the click to LACT.
+    action rather than moving LACT alone, which would break the pair. Only a
+    stopped daemon leaves the action to LACT. A scroll past either end
+    changes nothing.
     """
     with_lact = lact_profiles_present()
     if ppd_running():
@@ -197,12 +213,16 @@ def cycle() -> None:
         offered = power_profiles()
         if len(offered) < 2:
             raise ValueError("power-profiles-daemon offers a single profile")
-        target = next_in(offered, current)
+        target = move_in(offered, current, move)
+        if target == current:
+            return
         query(["powerprofilesctl", "set", target])
         gpu_target = LINKED_GPU_PROFILES.get(target)
     elif with_lact:
         current = query(["lact", "cli", "profile", "get"])
-        gpu_target = next_in(GPU_PROFILES, current)
+        gpu_target = move_in(GPU_PROFILES, current, move)
+        if gpu_target == current:
+            return
     else:
         raise ValueError("neither power-profiles-daemon nor LACT can switch")
     if with_lact and gpu_target:
@@ -218,17 +238,58 @@ def refresh_waybar() -> None:
         )
 
 
+def notification_id_file() -> Path | None:
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    return Path(runtime) / "waybar-power-profile.notification" if runtime else None
+
+
 def notify_failure(message: str) -> None:
-    """Waybar drops the output of on-click: show the error as a notification."""
-    with contextlib.suppress(OSError, subprocess.SubprocessError):
-        subprocess.run(
-            ["notify-send", "--app-name=power-profile", "Power mode", message],
-            check=False,
-            timeout=2,
-        )
+    """Waybar drops the output of on-click: show the error as a notification.
+
+    Every failure replaces the same notification, so a burst of scroll events
+    shows one error instead of one per notch. The id lives in XDG_RUNTIME_DIR,
+    and a lock on that file keeps scroll events, which Waybar runs in
+    parallel, from each opening their own notification.
+    """
+    command = ["notify-send", "--app-name=power-profile", "--print-id"]
+    id_file = notification_id_file()
+    with contextlib.ExitStack() as stack:
+        state = None
+        with contextlib.suppress(OSError):
+            if id_file is not None:
+                state = stack.enter_context(open(id_file, "a+", encoding="ascii"))
+                fcntl.flock(state, fcntl.LOCK_EX)
+                state.seek(0)
+                previous = state.read().strip()
+                if previous.isdigit():
+                    command.append(f"--replace-id={previous}")
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            shown = subprocess.run(
+                [*command, "Power mode", message],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=2,
+            ).stdout.strip()
+            if state is not None and shown.isdigit():
+                state.seek(0)
+                state.truncate()
+                state.write(shown)
 
 
-ACTIONS = {"cycle": cycle}
+def cycle() -> None:
+    switch("next")
+
+
+def up() -> None:
+    switch("up")
+
+
+def down() -> None:
+    switch("down")
+
+
+ACTIONS = {"cycle": cycle, "up": up, "down": down}
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)

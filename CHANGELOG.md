@@ -111,6 +111,11 @@ Release history and changes planned for the next version.
   while a game runs, then sets the previous LACT profile back unless another
   one was chosen during the game. The next deployment removes the former
   `~/.config/waybar/modules/lact-profile`, unless it was edited.
+  Scrolling up on the module moves to the next more powerful mode and
+  scrolling down to the next more frugal one, stopping at either end instead
+  of wrapping around like the click.
+  A failed switch replaces the previous error notification instead of
+  adding one per scroll notch.
 - **CPU power**: power-profiles-daemon replaces auto-cpufreq on every
   workstation. The new `27_power_profiles` group (in
   `packages_workstation_groups`) installs `power-profiles-daemon` and

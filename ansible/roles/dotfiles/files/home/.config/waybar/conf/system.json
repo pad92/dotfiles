@@ -24,6 +24,8 @@
   "custom/power-profile": {
     "exec": "$HOME/.config/waybar/modules/power-profile status",
     "on-click": "$HOME/.config/waybar/modules/power-profile cycle",
+    "on-scroll-up": "$HOME/.config/waybar/modules/power-profile up",
+    "on-scroll-down": "$HOME/.config/waybar/modules/power-profile down",
     "return-type": "json",
     "interval": 30,
     "signal": 10,

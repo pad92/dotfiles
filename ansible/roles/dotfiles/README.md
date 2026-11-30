@@ -297,7 +297,10 @@ changes between boots.
 
 The `custom/power-profile` module switches one power mode, the CPU and the GPU
 together. A click moves power-profiles-daemon to its next profile and sets the
-LACT profile linked to it, which the [lact](../lact/README.md) role creates:
+LACT profile linked to it, which the [lact](../lact/README.md) role creates.
+Scrolling up moves to the next more powerful mode and scrolling down to the
+next more frugal one; a scroll stops at `performance` or `power-saver` instead
+of wrapping around like the click:
 
 | power-profiles-daemon | LACT                       |
 | :-------------------- | :------------------------- |
@@ -310,12 +313,13 @@ The module shows the icon of the power profile, underlined green for
 at once after a click, which sends it `SIGRTMIN+10`. Its tooltip shows both
 profiles, flags a LACT profile changed elsewhere (the next click links the pair
 again), and shows the state of power-profiles-daemon and ananicy-cpp. A failed
-click shows a notification.
+click or scroll shows a notification; each new failure replaces it, so a burst
+of scroll events leaves a single one.
 
 - power-profiles-daemon is only queried while it runs: `powerprofilesctl` would
   otherwise start it through D-Bus activation. While it runs it leads, and a
   failed query stops the click rather than moving LACT alone. Stopped, the
-  click cycles the LACT profiles alone, in the same order.
+  click and the scroll move the LACT profiles alone, in the same order.
 - When a LACT profile is missing, the module shows `GPU profiles?`, lists them,
   and leaves LACT alone.
 - The module is hidden when neither daemon answers.
