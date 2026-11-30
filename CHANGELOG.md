@@ -324,6 +324,7 @@ Release history and changes planned for the next version.
   - The Pages jobs install Markdown and Pygments from
     `scripts/ci/pages-requirements.txt`, pinned to the Arch versions, so CI
     renders the site like the local hooks. A test fails when they drift.
+    Markdown follows the Arch package to 3.11.4.
 - **Documentation**: the DNS migration guide, the install guide and the README
   tag table match the current variables and tags.
 - **Hyprland**:
