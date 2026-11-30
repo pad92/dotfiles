@@ -260,14 +260,20 @@ def power_profile_hold(game_performance: str | None) -> list[str]:
     daemon is left alone: powerprofilesctl would start it through D-Bus
     activation, and the launch would fail if it could not.
 
+    Both need the daemon to run and to offer GAME_POWER_PROFILE. Without it,
+    game-performance would only run the game, while the launch log claimed a
+    hold, and its own `powerprofilesctl list` would start a stopped daemon, so
+    it is skipped too. Without powerprofilesctl at all, game-performance falls
+    back to tlpctl and is kept.
+
     Two limits come from powerprofilesctl launch itself: a profile set during
     the game (the Waybar click) drops the hold, so releasing it at the end
     fails and the game exit code reads 1; and if the daemon stops between
     this check and the launch, the game does not start.
     """
-    if game_performance:
-        return [game_performance]
-    if not shutil.which("powerprofilesctl") or not run_silent(
+    if not shutil.which("powerprofilesctl"):
+        return [game_performance] if game_performance else []
+    if not run_silent(
         ["systemctl", "is-active", "--quiet", "power-profiles-daemon.service"]
     ):
         return []
@@ -276,6 +282,8 @@ def power_profile_hold(game_performance: str | None) -> list[str]:
         rf"^[* ] {re.escape(GAME_POWER_PROFILE)}:$", listing, re.MULTILINE
     ):
         return []
+    if game_performance:
+        return [game_performance]
     return [
         "powerprofilesctl",
         "launch",
@@ -1803,15 +1811,17 @@ def main():
 
     game_performance = shutil.which("game-performance")
     power_hold = power_profile_hold(game_performance)
-    if game_performance:
+    if game_performance and power_hold == [game_performance]:
         log_info_silent(f"Launching through {game_performance}")
         collector.power = f"{GAME_POWER_PROFILE} (game-performance)"
     elif power_hold:
         collector.power = f"{GAME_POWER_PROFILE} while the game runs"
     else:
         log_warn(
-            "No power-profiles-daemon profile hold; launching with the current profile"
+            f"No {GAME_POWER_PROFILE} power profile hold (power-profiles-daemon "
+            "stopped or without that profile); launching with the current profile"
         )
+        collector.power = "current profile (no hold)"
 
     _game_proc = None
 

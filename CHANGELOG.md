@@ -111,6 +111,13 @@ Release history and changes planned for the next version.
   while a game runs, then sets the previous LACT profile back unless another
   one was chosen during the game. The next deployment removes the former
   `~/.config/waybar/modules/lact-profile`, unless it was edited.
+  On AMD GPUs, the `lact` role gives `Auto` the `BOOTUP_DEFAULT` power
+  profile mode, `Adaptive` the `POWER_SAVING` one and
+  `PreferMaximumPerformance` the `3D_FULL_SCREEN` one, under the `manual`
+  performance level, instead of the `auto` and `high` levels:
+  `power-saver` now lowers the GPU consumption, and games no longer hold the
+  clocks at the maximum in menus. Entries that still hold the earlier defaults
+  take the new ones and keep their fan curves.
   Scrolling up on the module moves to the next more powerful mode and
   scrolling down to the next more frugal one, stopping at either end instead
   of wrapping around like the click.
@@ -352,9 +359,12 @@ Release history and changes planned for the next version.
   hashes.
 - **Scripts**: `hypr-screenshot.sh` no longer runs the autostart in the live
   session.
-- **Steam Optimize**: `workspace:N` finds the right monitor, `python-vdf` and
-  `razer-cli` are installed, and BattlEye profiles only set
-  `PROTON_BATTLEYE_RUNTIME`.
+- **Steam Optimize**:
+  - `workspace:N` finds the right monitor, `python-vdf` and `razer-cli` are
+    installed, and BattlEye profiles only set `PROTON_BATTLEYE_RUNTIME`.
+  - Without a power-profiles-daemon that offers `performance`, the launch no
+    longer goes through `game-performance` nor reports a `performance` hold it
+    does not get; the summary says the game runs with the current profile.
 - **SwayOSD**: the libinput backend is enabled, so the Caps Lock pop-up
   appears.
 - **Teams audio under load**: `rtkit` replaces `realtime-privileges`, and

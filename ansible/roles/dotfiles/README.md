@@ -329,7 +329,9 @@ of scroll events leaves a single one.
 `performance` profile with `powerprofilesctl launch` (or CachyOS
 `game-performance`), which power-profiles-daemon releases when the game
 exits, and sets LACT to `PreferMaximumPerformance`, then back to the previous
-profile. A profile chosen during the game is kept: LACT is only set back while
+profile. Without a running power-profiles-daemon that offers `performance`,
+the game starts with the current profile and without `game-performance`,
+which would only run the game. A profile chosen during the game is kept: LACT is only set back while
 it still runs `PreferMaximumPerformance`, and a click drops the ppd hold (the
 game's exit code then reads 1, a limit of `powerprofilesctl launch`). LACT
 running without a profile (`Default`) is left alone.

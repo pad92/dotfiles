@@ -18,7 +18,96 @@ PROFILES = {
 }
 
 
+ROLE_PROFILES = yaml.safe_load(
+    (ROOT / "ansible/roles/lact/defaults/main.yml").read_text(encoding="utf-8")
+)["lact_profiles"]
+
+
 class LactConfigTests(unittest.TestCase):
+    def test_previous_amd_defaults_move_to_power_profile_modes(self):
+        fans = {
+            "fan_control_enabled": True,
+            "fan_control_settings": {"curve": {50: 0.2}},
+        }
+        existing = {
+            "version": 7,
+            "profiles": {
+                "Auto": {"gpus": {"GPU-A": {"performance_level": "auto", **fans}}},
+                "Adaptive": {"gpus": {"GPU-A": {"performance_level": "auto", **fans}}},
+                "PreferMaximumPerformance": {
+                    "gpus": {"GPU-A": {"performance_level": "high", **fans}}
+                },
+            },
+            "current_profile": "Auto",
+        }
+        result = LACT.lact_config(existing, ["GPU-A"], ["GPU-A"], ROLE_PROFILES)
+        gpus = {name: p["gpus"]["GPU-A"] for name, p in result["profiles"].items()}
+        self.assertEqual(
+            gpus["Auto"],
+            {"performance_level": "manual", "power_profile_mode_index": 0, **fans},
+        )
+        self.assertEqual(
+            gpus["Adaptive"],
+            {"performance_level": "manual", "power_profile_mode_index": 2, **fans},
+        )
+        self.assertEqual(
+            gpus["PreferMaximumPerformance"],
+            {"performance_level": "manual", "power_profile_mode_index": 1, **fans},
+        )
+        # A second run changes nothing.
+        self.assertEqual(
+            LACT.lact_config(result, ["GPU-A"], ["GPU-A"], ROLE_PROFILES), result
+        )
+
+    def test_customized_or_nvidia_entries_keep_their_settings(self):
+        existing = {
+            "version": 7,
+            "profiles": {
+                "Adaptive": {
+                    "gpus": {
+                        "GPU-A": {"performance_level": "low"},
+                        "GPU-N": {"power_mizer_mode": "Adaptive"},
+                    }
+                },
+                "PreferMaximumPerformance": {
+                    "gpus": {
+                        "GPU-A": {
+                            "performance_level": "high",
+                            "power_profile_mode_index": 5,
+                        }
+                    }
+                },
+            },
+            "current_profile": "Adaptive",
+        }
+        untouched = deepcopy(existing)
+        result = LACT.lact_config(
+            existing,
+            ["GPU-A", "GPU-N"],
+            ["GPU-A"],
+            ROLE_PROFILES,
+            ["GPU-N"],
+            {"Adaptive": {"power_mizer_mode": "Adaptive"}},
+        )
+        for name, profile in untouched["profiles"].items():
+            for gpu, settings in profile["gpus"].items():
+                self.assertEqual(result["profiles"][name]["gpus"][gpu], settings)
+
+    def test_role_defaults_use_amd_power_profile_modes(self):
+        # Auto names its mode too: LACT keeps the previous one otherwise.
+        self.assertEqual(
+            ROLE_PROFILES["Auto"],
+            {"performance_level": "manual", "power_profile_mode_index": 0},
+        )
+        self.assertEqual(
+            ROLE_PROFILES["Adaptive"],
+            {"performance_level": "manual", "power_profile_mode_index": 2},
+        )
+        self.assertEqual(
+            ROLE_PROFILES["PreferMaximumPerformance"],
+            {"performance_level": "manual", "power_profile_mode_index": 1},
+        )
+
     def test_discovery_keeps_exact_case_and_multiple_devices(self):
         self.assertEqual(
             LACT.lact_gpu_ids(
