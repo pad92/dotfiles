@@ -249,8 +249,8 @@ The `lact` tag manages `/etc/lact/config.yaml` with the GPU identifiers
 reported by the running LACT daemon. It keeps existing profiles and fan curves,
 backs up changes, and restarts `lactd` when needed. It adds `Auto`, `Adaptive`,
 and `PreferMaximumPerformance` profiles, named after LACT's PowerMizer modes,
-for detected AMD and NVIDIA GPUs. On AMD they select the `POWER_SAVING` and
-`3D_FULL_SCREEN` power profile modes. Intel GPU settings are left unchanged.
+for detected AMD and NVIDIA GPUs. On AMD they select the `BOOTUP_DEFAULT`,
+`POWER_SAVING` and `3D_FULL_SCREEN` power profile modes. Intel GPU settings are left unchanged.
 
 See the [gaming setup](./ansible/roles/gaming/README.md) for overrides and
 dependencies.

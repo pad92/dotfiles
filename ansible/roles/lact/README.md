@@ -14,17 +14,18 @@ and NVIDIA GPUs that LACT reports.
 
 ## Role Variables
 
-| Variable               | Default                 | Description                                                                   |
-| :--------------------- | :---------------------- | :---------------------------------------------------------------------------- |
-| `lact_config_path`     | `/etc/lact/config.yaml` | LACT daemon configuration. It must be a regular file, or absent.              |
-| `lact_profiles`        | See below.              | AMD profiles: a performance level, and a power profile mode except in `Auto`. |
-| `lact_nvidia_profiles` | See below.              | NVIDIA profiles: each sets `power_mizer_mode` to the profile name.            |
+| Variable               | Default                 | Description                                                            |
+| :--------------------- | :---------------------- | :--------------------------------------------------------------------- |
+| `lact_config_path`     | `/etc/lact/config.yaml` | LACT daemon configuration. It must be a regular file, or absent.       |
+| `lact_profiles`        | See below.              | AMD profiles: the `manual` performance level and a power profile mode. |
+| `lact_nvidia_profiles` | See below.              | NVIDIA profiles: each sets `power_mizer_mode` to the profile name.     |
 
-The profile names match LACT's NVIDIA PowerMizer modes. On AMD, `Adaptive`
-selects the `POWER_SAVING` power profile mode of amdgpu and
-`PreferMaximumPerformance` the `3D_FULL_SCREEN` one; both need the `manual`
-performance level, under which the GPU still picks its clocks since no clock
-is forced. `3D_FULL_SCREEN` raises the clocks under a 3D load without holding
+The profile names match LACT's NVIDIA PowerMizer modes. On AMD, `Auto`
+selects the `BOOTUP_DEFAULT` power profile mode of amdgpu, `Adaptive` the
+`POWER_SAVING` one and `PreferMaximumPerformance` the `3D_FULL_SCREEN` one.
+`Auto` names its mode too, because LACT keeps the previous mode when a profile
+sets none. The modes need the `manual` performance level, under which the GPU
+still picks its clocks since no clock is forced. `3D_FULL_SCREEN` raises the clocks under a 3D load without holding
 them at the maximum in menus and loading screens, unlike the `high` level. The
 mode indexes are the same on every amdgpu generation. The Waybar
 `power-profile` module deployed by `dotfiles` links them to the
@@ -46,8 +47,8 @@ into the existing file:
 
 - The file must be at `version: 7`, or the run fails.
 - AMD entries that still hold the earlier defaults (`performance_level: auto`
-  for `Adaptive`, `high` for `PreferMaximumPerformance`, with no power profile
-  mode) take the new ones; their fan settings are kept. Any other value is a
+  for `Auto` and `Adaptive`, `high` for `PreferMaximumPerformance`, with no
+  power profile mode) take the new ones; their fan settings are kept. Any other value is a
   user choice and stays.
 - Earlier profile names are renamed: `Balance` to `Auto`, `Silence` to
   `Adaptive`, and `Performance` or `Jeux-perf` to `PreferMaximumPerformance`.

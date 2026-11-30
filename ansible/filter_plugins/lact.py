@@ -9,6 +9,7 @@ from ansible.errors import AnsibleFilterError
 # still holds exactly this value, without a power profile mode, takes the new
 # defaults of its profile; any other value is a user choice and is kept.
 PREVIOUS_AMD_DEFAULTS = {
+    "Auto": {"performance_level": "auto"},
     "Adaptive": {"performance_level": "auto"},
     "PreferMaximumPerformance": {"performance_level": "high"},
 }

@@ -2,11 +2,13 @@
 lact_config_path: /etc/lact/config.yaml
 # Fan curves remain hardware defaults unless already customized in LACT.
 # AMD power profile modes (pp_power_profile_mode) need the manual performance
-# level; without clock masks the GPU still picks its clocks. Index 1 is
-# 3D_FULL_SCREEN and 2 is POWER_SAVING on every amdgpu generation.
+# level; without clock masks the GPU still picks its clocks. Index 0 is
+# BOOTUP_DEFAULT, 1 3D_FULL_SCREEN and 2 POWER_SAVING on every amdgpu
+# generation. Auto sets index 0 too: LACT keeps the previous mode otherwise.
 lact_profiles:
   Auto:
-    performance_level: auto
+    performance_level: manual
+    power_profile_mode_index: 0
   Adaptive:
     performance_level: manual
     power_profile_mode_index: 2

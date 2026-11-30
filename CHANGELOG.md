@@ -111,9 +111,10 @@ Release history and changes planned for the next version.
   while a game runs, then sets the previous LACT profile back unless another
   one was chosen during the game. The next deployment removes the former
   `~/.config/waybar/modules/lact-profile`, unless it was edited.
-  On AMD GPUs, the `lact` role gives `Adaptive` the `POWER_SAVING` power
-  profile mode and `PreferMaximumPerformance` the `3D_FULL_SCREEN` one, under
-  the `manual` performance level, instead of the `auto` and `high` levels:
+  On AMD GPUs, the `lact` role gives `Auto` the `BOOTUP_DEFAULT` power
+  profile mode, `Adaptive` the `POWER_SAVING` one and
+  `PreferMaximumPerformance` the `3D_FULL_SCREEN` one, under the `manual`
+  performance level, instead of the `auto` and `high` levels:
   `power-saver` now lowers the GPU consumption, and games no longer hold the
   clocks at the maximum in menus. Entries that still hold the earlier defaults
   take the new ones and keep their fan curves.

@@ -42,7 +42,10 @@ class LactConfigTests(unittest.TestCase):
         }
         result = LACT.lact_config(existing, ["GPU-A"], ["GPU-A"], ROLE_PROFILES)
         gpus = {name: p["gpus"]["GPU-A"] for name, p in result["profiles"].items()}
-        self.assertEqual(gpus["Auto"], {"performance_level": "auto", **fans})
+        self.assertEqual(
+            gpus["Auto"],
+            {"performance_level": "manual", "power_profile_mode_index": 0, **fans},
+        )
         self.assertEqual(
             gpus["Adaptive"],
             {"performance_level": "manual", "power_profile_mode_index": 2, **fans},
@@ -91,7 +94,11 @@ class LactConfigTests(unittest.TestCase):
                 self.assertEqual(result["profiles"][name]["gpus"][gpu], settings)
 
     def test_role_defaults_use_amd_power_profile_modes(self):
-        self.assertEqual(ROLE_PROFILES["Auto"], {"performance_level": "auto"})
+        # Auto names its mode too: LACT keeps the previous one otherwise.
+        self.assertEqual(
+            ROLE_PROFILES["Auto"],
+            {"performance_level": "manual", "power_profile_mode_index": 0},
+        )
         self.assertEqual(
             ROLE_PROFILES["Adaptive"],
             {"performance_level": "manual", "power_profile_mode_index": 2},
