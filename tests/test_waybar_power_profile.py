@@ -1,5 +1,6 @@
 """Exercise the Waybar power-profile module against a fake ppd and LACT."""
 
+import fcntl
 import json
 import runpy
 import subprocess
@@ -323,6 +324,40 @@ class PowerModeConfigTests(unittest.TestCase):
             (MODULE.parents[1] / "conf/system.json").read_text(encoding="utf-8")
         )
         self.assertEqual(config["custom/power-profile"]["signal"], API["WAYBAR_SIGNAL"])
+
+
+class ActionLockTests(unittest.TestCase):
+    """Quick scroll notches must run one after the other, never together."""
+
+    def test_a_switch_holds_the_lock_while_it_runs(self):
+        held = []
+
+        def probe():
+            lock = Path(runtime) / "waybar-power-profile.lock"
+            with open(lock, "a", encoding="ascii") as other:
+                try:
+                    fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    held.append(True)
+                else:
+                    held.append(False)
+
+        with (
+            tempfile.TemporaryDirectory() as runtime,
+            patch.dict("os.environ", {"XDG_RUNTIME_DIR": runtime}, clear=True),
+            patch.dict(API["ACTIONS"], {"up": probe}),
+        ):
+            API["run_action"]("up")
+        self.assertEqual(held, [True])
+
+    def test_without_a_runtime_dir_the_switch_still_runs(self):
+        ran = []
+        with (
+            patch.dict("os.environ", {}, clear=True),
+            patch.dict(API["ACTIONS"], {"down": lambda: ran.append(True)}),
+        ):
+            API["run_action"]("down")
+        self.assertEqual(ran, [True])
 
 
 class FailureNotificationTests(unittest.TestCase):

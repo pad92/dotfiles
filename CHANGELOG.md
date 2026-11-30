@@ -116,6 +116,7 @@ Release history and changes planned for the next version.
   of wrapping around like the click.
   A failed switch replaces the previous error notification instead of
   adding one per scroll notch.
+  Quick notches run one at a time, so none is lost or applied out of order.
 - **CPU power**: power-profiles-daemon replaces auto-cpufreq on every
   workstation. The new `27_power_profiles` group (in
   `packages_workstation_groups`) installs `power-profiles-daemon` and

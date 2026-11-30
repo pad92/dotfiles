@@ -299,8 +299,9 @@ The `custom/power-profile` module switches one power mode, the CPU and the GPU
 together. A click moves power-profiles-daemon to its next profile and sets the
 LACT profile linked to it, which the [lact](../lact/README.md) role creates.
 Scrolling up moves to the next more powerful mode and scrolling down to the
-next more frugal one; a scroll stops at `performance` or `power-saver` instead
-of wrapping around like the click:
+next more frugal one; a scroll stops at the most powerful or the most frugal
+profile offered instead of wrapping around like the click. Notches run one at a
+time, so quick scrolling never loses or reorders a step:
 
 | power-profiles-daemon | LACT                       |
 | :-------------------- | :------------------------- |
