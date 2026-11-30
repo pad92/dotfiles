@@ -30,10 +30,12 @@ POWER_ICONS = {
 # A profile line of `powerprofilesctl list`; `*` marks the active one. The
 # indent is optional: query() strips the first line of the output.
 POWER_PROFILE_LINE = re.compile(r"^[* ]? ?([a-z-]+):$")
-# LACT profile (NVIDIA PowerMizer mode) for each power profile, from the most
-# frugal: Adaptive lowers the clocks as soon as the GPU idles, Auto lets the
-# driver choose, PreferMaximumPerformance keeps them high. steam-optimize
-# selects the last pair while a game runs.
+# LACT profile for each power profile, from the most frugal. On NVIDIA they
+# are PowerMizer modes: Adaptive lowers the clocks as soon as the GPU idles,
+# Auto lets the driver choose, PreferMaximumPerformance keeps them high. On
+# AMD the lact role maps Adaptive to the POWER_SAVING power profile mode and
+# PreferMaximumPerformance to 3D_FULL_SCREEN. steam-optimize selects the last
+# pair while a game runs.
 LINKED_GPU_PROFILES = {
     "power-saver": "Adaptive",
     "balanced": "Auto",

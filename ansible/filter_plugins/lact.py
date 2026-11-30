@@ -5,6 +5,14 @@ from typing import Any
 
 from ansible.errors import AnsibleFilterError
 
+# AMD settings the role wrote before it used power profile modes. An entry that
+# still holds exactly this value, without a power profile mode, takes the new
+# defaults of its profile; any other value is a user choice and is kept.
+PREVIOUS_AMD_DEFAULTS = {
+    "Adaptive": {"performance_level": "auto"},
+    "PreferMaximumPerformance": {"performance_level": "high"},
+}
+
 LEGACY_PROFILE_NAMES = {
     "Balance": "Auto",
     "Silence": "Adaptive",
@@ -117,6 +125,20 @@ def lact_config(
             stored_profiles.setdefault(new_name, old_profile)
             if config.get("current_profile") == old_name:
                 config["current_profile"] = new_name
+    for name, previous in PREVIOUS_AMD_DEFAULTS.items():
+        new_settings = profiles.get(name)
+        stored = stored_profiles.get(name)
+        if not isinstance(new_settings, dict) or not isinstance(stored, dict):
+            continue
+        stored_gpus = stored.get("gpus", {})
+        for gpu in amd_gpu_ids:
+            entry = stored_gpus.get(gpu)
+            if (
+                isinstance(entry, dict)
+                and "power_profile_mode_index" not in entry
+                and all(entry.get(key) == value for key, value in previous.items())
+            ):
+                entry.update(_plain_copy(new_settings))
     profile_names = dict.fromkeys(
         name for _, _, defaults in profile_sources for name in defaults
     )
