@@ -1866,7 +1866,9 @@ def main():
     hypr_success = True
     game_rc = 1
     try:
-        _game_proc = subprocess.Popen(launch_command)
+        # Running the game is this wrapper's purpose: the command comes from
+        # Steam (%command%), as a list and without a shell.
+        _game_proc = subprocess.Popen(launch_command)  # nosemgrep
         game_rc = _game_proc.wait()
     finally:
         hypr_success = hyprland_end()

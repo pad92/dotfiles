@@ -13,6 +13,7 @@ import sys
 import xml.etree.ElementTree as etree
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field, fields
+from typing import TypeVar
 from urllib.parse import quote, unquote
 
 import markdown
@@ -112,30 +113,34 @@ class Config:
         return self.title if source == self.home else heading or source
 
 
-def _expect(value: object, kind: type, key: str) -> None:
+_Expected = TypeVar("_Expected")
+
+
+def _expect(value: object, kind: type[_Expected], key: str) -> _Expected:
+    """Return value typed as kind; raises ValueError otherwise.
+
+    Returning the checked value narrows its type without an assert, which
+    python -O would drop along with the check.
+    """
     if not isinstance(value, kind):
         raise ValueError(f"{key}: expected {kind.__name__}, got {value!r}")
+    return value
 
 
 def _str_list(value: object, key: str) -> tuple[str, ...]:
-    _expect(value, list, key)
-    assert isinstance(value, list)
-    for item in value:
-        _expect(item, str, key)
-    return tuple(value)
+    items = _expect(value, list, key)
+    return tuple(_expect(item, str, key) for item in items)
 
 
 def _str_map(value: object, key: str) -> dict[str, str]:
-    _expect(value, dict, key)
-    assert isinstance(value, dict)
-    for item in value.values():
+    items = _expect(value, dict, key)
+    for item in items.values():
         _expect(item, str, key)
-    return dict(value)
+    return dict(items)
 
 
-def _nav_section(entry: object) -> tuple[str, NavTarget]:
-    _expect(entry, dict, "nav")
-    assert isinstance(entry, dict)
+def _nav_section(value: object) -> tuple[str, NavTarget]:
+    entry = _expect(value, dict, "nav")
     if set(entry) != {"label", "target"}:
         raise ValueError(f"nav: each section needs label and target only: {entry!r}")
     _expect(entry["label"], str, "nav label")
@@ -146,10 +151,9 @@ def _nav_section(entry: object) -> tuple[str, NavTarget]:
     return entry["label"], target
 
 
-def parse_config(data: object) -> Config:
+def parse_config(decoded: object) -> Config:
     """Return the Config of decoded JSON; raises ValueError on a bad setting."""
-    _expect(data, dict, "config")
-    assert isinstance(data, dict)
+    data = _expect(decoded, dict, "config")
     keys = {f.name for f in fields(Config)}
     if set(data) != keys:
         missing, unknown = keys - set(data), set(data) - keys
@@ -388,7 +392,8 @@ def build_nav(
         return _html.escape(path)
 
     def link(node: NavNode, css: str) -> str:
-        assert node.source is not None
+        if node.source is None:
+            raise ValueError(f"nav: {node.label} links to no page")
         label = _html.escape(node.label)
         if node.source == source:
             return (
@@ -866,7 +871,9 @@ class AlertProcessor(BlockProcessor):
     def run(self, parent: etree.Element, blocks: list[str]) -> None:
         block = blocks.pop(0)
         start = self._start(block)
-        assert start is not None  # test() accepted the block.
+        if start is None:
+            # test() accepted the block, so this is a bug of this processor.
+            raise RuntimeError(f"block no longer matches: {block[:40]!r}")
         offset, marker = start
         if offset:
             # Lines before the quote, such as a paragraph it interrupts.

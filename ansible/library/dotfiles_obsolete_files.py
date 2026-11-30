@@ -43,7 +43,9 @@ NOT_REGULAR = "is not a regular file"
 
 
 def sha1(path: str) -> str:
-    digest = hashlib.sha1(usedforsecurity=False)
+    # A content checksum, not a security control: usedforsecurity=False says
+    # so, but the GitLab SAST rule flags every SHA-1 call.
+    digest = hashlib.sha1(usedforsecurity=False)  # nosemgrep
     with open(path, "rb") as handle:
         for block in iter(lambda: handle.read(1 << 16), b""):
             digest.update(block)
