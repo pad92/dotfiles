@@ -245,7 +245,6 @@ dotfiles_hypr_touch_monitor: ''
 dotfiles_waybar_modules_right:
   - custom/recording
   - custom/vpn
-  - pulseaudio
   - bluetooth
   - cpu
   - temperature#cpu
@@ -254,6 +253,8 @@ dotfiles_waybar_modules_right:
   - '{{ dotfiles_waybar_portable_modules if dotfiles_is_portable | bool else [] }}'
   # One power mode: the power-profiles-daemon and LACT GPU profiles together.
   - custom/power-profile
+  # Volume, then the headset battery, just left of the tray.
+  - pulseaudio
   - custom/headsetcontrol
   - tray
 dotfiles_waybar_portable_modules:

@@ -111,6 +111,12 @@ Release history and changes planned for the next version.
   while a game runs, then sets the previous LACT profile back unless another
   one was chosen during the game. The next deployment removes the former
   `~/.config/waybar/modules/lact-profile`, unless it was edited.
+  Scrolling up on the module moves to the next more powerful mode and
+  scrolling down to the next more frugal one, stopping at either end instead
+  of wrapping around like the click.
+  A failed switch replaces the previous error notification instead of
+  adding one per scroll notch.
+  Quick notches run one at a time, so none is lost or applied out of order.
 - **CPU power**: power-profiles-daemon replaces auto-cpufreq on every
   workstation. The new `27_power_profiles` group (in
   `packages_workstation_groups`) installs `power-profiles-daemon` and
@@ -280,6 +286,9 @@ Release history and changes planned for the next version.
     CPU, memory, battery, backlight and headset get their own tooltips, and
     Bluetooth no longer shows MAC addresses.
   - The LACT and VPN modules poll every 30 seconds instead of 5.
+  - The volume and the headset battery move to the right end, just left
+    of the tray. The headset shows `42%` plus the pulseaudio headset icon at the
+    same size, instead of `HS 42%`.
 - **wlogout** (`SUPER + Delete`):
   - The menu is a centered 3x2 grid (lock, logout, reboot on top; carousel,
     suspend, shutdown below) instead of filling the screen, in Gruvbox colours
@@ -324,6 +333,7 @@ Release history and changes planned for the next version.
   - The Pages jobs install Markdown and Pygments from
     `scripts/ci/pages-requirements.txt`, pinned to the Arch versions, so CI
     renders the site like the local hooks. A test fails when they drift.
+    Markdown follows the Arch package to 3.11.4.
 - **Documentation**: the DNS migration guide, the install guide and the README
   tag table match the current variables and tags.
 - **Hyprland**:

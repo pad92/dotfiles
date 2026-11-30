@@ -135,6 +135,10 @@ class AudioTooltipTests(unittest.TestCase):
         self.assertEqual(headset["return-type"], "json")
         self.assertTrue(headset["tooltip"])
 
+    def test_headset_icon_is_the_pulseaudio_headset_glyph(self):
+        icons = config("audio.json")["pulseaudio"]["format-icons"]
+        self.assertEqual(HEADSET["ICON"], icons["headset"])
+
 
 class HeadsetTooltipTests(unittest.TestCase):
     def run_headset(self, stdout: str):
@@ -146,7 +150,7 @@ class HeadsetTooltipTests(unittest.TestCase):
         result = self.run_headset(
             headset_report({"status": "BATTERY_CHARGING", "level": 42})
         )
-        self.assertEqual(result["text"], "HS 42%")
+        self.assertEqual(result["text"], "42% \uf590")
         self.assertEqual(result["class"], "charging")
         self.assertRegex(
             result["tooltip"],
