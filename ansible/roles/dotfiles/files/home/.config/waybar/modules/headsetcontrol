@@ -9,6 +9,8 @@ import json
 import subprocess
 import time
 
+# The headset glyph of the pulseaudio module, so both icons share one size.
+ICON = "\uf590"
 READABLE = {"BATTERY_AVAILABLE": "", "BATTERY_CHARGING": " (charging)"}
 
 
@@ -35,7 +37,7 @@ def status() -> dict[str, str]:
             f"{name}: {level}%{READABLE[state]}\n" f"read at {time.strftime('%H:%M')}"
         )
         return {
-            "text": f"HS {level}%",
+            "text": f"{level}% {ICON}",
             "tooltip": html.escape(tooltip),
             "class": "charging" if state == "BATTERY_CHARGING" else "discharging",
         }

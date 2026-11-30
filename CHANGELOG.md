@@ -280,6 +280,9 @@ Release history and changes planned for the next version.
     CPU, memory, battery, backlight and headset get their own tooltips, and
     Bluetooth no longer shows MAC addresses.
   - The LACT and VPN modules poll every 30 seconds instead of 5.
+  - The volume and the headset battery move to the right end, just left
+    of the tray. The headset shows `42%` plus the pulseaudio headset icon at the
+    same size, instead of `HS 42%`.
 - **wlogout** (`SUPER + Delete`):
   - The menu is a centered 3x2 grid (lock, logout, reboot on top; carousel,
     suspend, shutdown below) instead of filling the screen, in Gruvbox colours
