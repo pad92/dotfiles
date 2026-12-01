@@ -18,3 +18,11 @@ cpu_power_ppd_group: 27_power_profiles
 # What to do with another CPU power manager found active or enabled: ask,
 # remove (stop, disable, uninstall) or fail.
 cpu_power_ppd_conflict_action: ask
+# Base of the CPU sysfs tree read before the power-profiles-daemon AMD block.
+cpu_power_sysfs_cpu_root: /sys/devices/system/cpu
+# Last power-profiles-daemon release that drops its amd_pstate driver when a
+# policy refuses the boost write (fixed upstream by commit 334eea1b).
+cpu_power_ppd_boost_einval_last_version: '0.30'
+# Drop-in that makes power-profiles-daemon skip its amd_pstate driver.
+cpu_power_ppd_amd_pstate_dropin_path: >-
+  /etc/systemd/system/power-profiles-daemon.service.d/block-amd-pstate.conf

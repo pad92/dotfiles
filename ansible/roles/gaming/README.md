@@ -38,7 +38,10 @@ owns is only stopped and disabled. Declining, or `fail`, ends the run on the
 "Require a single CPU power manager" check. Check mode never removes anything.
 
 Once the check passes, the tasks remove a systemd mask on
-`power-profiles-daemon.service`, then enable and start it. The role then
+`power-profiles-daemon.service`, then enable and start it. On an AMD CPU whose
+firmware refuses the boost control, they also make the daemon skip its
+`amd_pstate` driver; see
+[cpu_power](../cpu_power/README.md#amd-boost-refused-by-the-firmware). The role then
 enables and starts `ananicy-cpp`. A running `ananicy-cpp` is restarted only when a package of
 `gaming_ananicy_rule_packages` changed in this run.
 
