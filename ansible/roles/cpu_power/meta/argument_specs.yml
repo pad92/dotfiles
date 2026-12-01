@@ -36,3 +36,18 @@ argument_specs:
           What to do when another CPU power manager is active or enabled with
           power-profiles-daemon selected: ask, remove it (stop, disable,
           uninstall) or fail.
+      cpu_power_sysfs_cpu_root:
+        type: path
+        description: >-
+          CPU sysfs directory holding amd_pstate/status and cpufreq, read
+          before the power-profiles-daemon AMD block.
+      cpu_power_ppd_boost_einval_last_version:
+        type: str
+        description: >-
+          Last power-profiles-daemon release that drops its amd_pstate driver
+          when a cpufreq policy refuses the boost write.
+      cpu_power_ppd_amd_pstate_dropin_path:
+        type: path
+        description: >-
+          systemd drop-in that makes power-profiles-daemon skip its amd_pstate
+          driver while the firmware refuses the CPU boost.

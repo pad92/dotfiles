@@ -4,15 +4,37 @@ import re
 from typing import Any
 
 from ansible.errors import AnsibleFilterError
+from ansible.utils.display import Display
 
-# AMD settings the role wrote before it used power profile modes. An entry that
-# still holds exactly this value, without a power profile mode, takes the new
-# defaults of its profile; any other value is a user choice and is kept.
+# AMD settings the role wrote before it used power profile modes, then the
+# fixed indexes it wrote next. An entry that still holds exactly one of these
+# values, or the resolved value or fallback of its profile, follows the role;
+# any other value is a user choice and is kept.
 PREVIOUS_AMD_DEFAULTS = {
     "Auto": {"performance_level": "auto"},
     "Adaptive": {"performance_level": "auto"},
     "PreferMaximumPerformance": {"performance_level": "high"},
 }
+FIXED_INDEX_AMD_DEFAULTS = {
+    "Auto": {"performance_level": "manual", "power_profile_mode_index": 0},
+    "Adaptive": {"performance_level": "manual", "power_profile_mode_index": 2},
+    "PreferMaximumPerformance": {
+        "performance_level": "manual",
+        "power_profile_mode_index": 1,
+    },
+}
+# Keys the role manages in an AMD entry; other keys, such as fans, are kept.
+AMD_MODE_KEYS = ("performance_level", "power_profile_mode_index")
+# Role-only keys, resolved per GPU and never written to the LACT file.
+MODE_NAME_KEY = "power_profile_mode"
+FALLBACK_KEY = "fallback"
+DEFAULT_FALLBACK = {"performance_level": "auto"}
+
+# A mode line of pp_power_profile_mode: index, upper-case name, an optional
+# '*' for the active mode, then ':' or the end of the line. Clock rows such as
+# "0(  GFXCLK)" and table headers do not match.
+_MODE_LINE = re.compile(r"^\s*(\d+)\s+((?=[0-9_]*[A-Z])[A-Z0-9_]+)\s*\*?\s*(?::|$)")
+_PCI_SLOT = re.compile(r"^[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-7]$")
 
 LEGACY_PROFILE_NAMES = {
     "Balance": "Auto",
@@ -37,6 +59,42 @@ def lact_gpu_ids(output: str) -> list[str]:
     return ids
 
 
+def lact_pci_slot(gpu_id: Any) -> str:
+    """Return the PCI slot ending a LACT GPU ID, or '' when it has none.
+
+    LACT IDs read VVVV:DDDD-SSSS:SSSS-<domain:bus:device.function>. The
+    result is used in a sysfs path, so anything else is refused, and it is
+    lower-cased like the entries of /sys/bus/pci/devices.
+    """
+    if not isinstance(gpu_id, str):
+        return ""
+    parts = gpu_id.split("-")
+    if len(parts) != 3 or not _PCI_SLOT.match(parts[2]):
+        return ""
+    return parts[2].lower()
+
+
+def lact_power_profile_modes(text: Any) -> dict[str, int]:
+    """Read the modes amdgpu lists in pp_power_profile_mode, by name.
+
+    Indexes are global to amdgpu, but each GPU lists only the modes it
+    supports. Unreadable or ambiguous content gives no mode, so the caller
+    falls back instead of writing an index the kernel would reject.
+    """
+    if not isinstance(text, str):
+        return {}
+    modes: dict[str, int] = {}
+    for line in text.replace("\x00", "").splitlines():
+        match = _MODE_LINE.match(line.rstrip())
+        if not match:
+            continue
+        index, name = int(match.group(1)), match.group(2)
+        if modes.get(name, index) != index:
+            return {}
+        modes[name] = index
+    return modes
+
+
 def _plain_copy(value: Any) -> Any:
     """Deep-copy YAML data into plain dicts and lists.
 
@@ -58,10 +116,23 @@ def lact_config(
     profiles: dict[str, dict[str, Any]],
     nvidia_gpu_ids: list[str] | None = None,
     nvidia_profiles: dict[str, dict[str, Any]] | None = None,
+    amd_power_profile_modes: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Repair GPU ID casing and add defaults for supported AMD and NVIDIA GPUs."""
+    """Repair GPU ID casing and add defaults for supported AMD and NVIDIA GPUs.
+
+    amd_power_profile_modes maps an AMD GPU ID to the content of its
+    pp_power_profile_mode file. A profile names its mode with
+    power_profile_mode; the index comes from that file. When a GPU lacks the
+    mode of any profile, every profile with a mode uses its fallback on that
+    GPU: LACT keeps the last applied mode for a profile without one.
+    """
     nvidia_gpu_ids = [] if nvidia_gpu_ids is None else nvidia_gpu_ids
     nvidia_profiles = {} if nvidia_profiles is None else nvidia_profiles
+    amd_power_profile_modes = (
+        {} if amd_power_profile_modes is None else amd_power_profile_modes
+    )
+    if not isinstance(amd_power_profile_modes, dict):
+        raise AnsibleFilterError("AMD power profile mode files must be a mapping")
     profile_sources = (
         ("AMD", amd_gpu_ids, profiles),
         ("NVIDIA", nvidia_gpu_ids, nvidia_profiles),
@@ -85,6 +156,7 @@ def lact_config(
     canonical = {gpu.casefold(): gpu for gpu in gpu_ids}
     if len(canonical) != len(gpu_ids):
         raise AnsibleFilterError("LACT reported ambiguous GPU identifiers")
+    amd_settings = _resolve_amd_profiles(profiles, amd_gpu_ids, amd_power_profile_modes)
 
     config = _plain_copy(existing)
     config.setdefault("version", 7)
@@ -126,20 +198,29 @@ def lact_config(
             stored_profiles.setdefault(new_name, old_profile)
             if config.get("current_profile") == old_name:
                 config["current_profile"] = new_name
-    for name, previous in PREVIOUS_AMD_DEFAULTS.items():
-        new_settings = profiles.get(name)
+    for name, defaults in profiles.items():
         stored = stored_profiles.get(name)
-        if not isinstance(new_settings, dict) or not isinstance(stored, dict):
+        if (
+            not isinstance(defaults, dict)
+            or not isinstance(stored, dict)
+            or not isinstance(stored.get("gpus"), dict)
+        ):
             continue
-        stored_gpus = stored.get("gpus", {})
         for gpu in amd_gpu_ids:
-            entry = stored_gpus.get(gpu)
-            if (
-                isinstance(entry, dict)
-                and "power_profile_mode_index" not in entry
-                and all(entry.get(key) == value for key, value in previous.items())
-            ):
-                entry.update(_plain_copy(new_settings))
+            entry = stored["gpus"].get(gpu)
+            if not isinstance(entry, dict):
+                continue
+            target = amd_settings[gpu][name]
+            role_values = [
+                PREVIOUS_AMD_DEFAULTS.get(name),
+                FIXED_INDEX_AMD_DEFAULTS.get(name),
+                _mode_projection(target),
+                _mode_projection(defaults.get(FALLBACK_KEY, DEFAULT_FALLBACK)),
+            ]
+            if _mode_projection(entry) in role_values:
+                for key in AMD_MODE_KEYS:
+                    entry.pop(key, None)
+                entry.update(_plain_copy(target))
     profile_names = dict.fromkeys(
         name for _, _, defaults in profile_sources for name in defaults
     )
@@ -153,7 +234,12 @@ def lact_config(
             settings = defaults[name]
             if not isinstance(settings, dict):
                 raise AnsibleFilterError(f"Invalid default {vendor} LACT profile")
-            profile_gpus.update({gpu: _plain_copy(settings) for gpu in device_ids})
+            if vendor == "AMD":
+                profile_gpus.update(
+                    {gpu: _plain_copy(amd_settings[gpu][name]) for gpu in device_ids}
+                )
+            else:
+                profile_gpus.update({gpu: _plain_copy(settings) for gpu in device_ids})
         if not profile_gpus:
             continue
         profile = stored_profiles.setdefault(name, {"gpus": {}})
@@ -174,6 +260,75 @@ def lact_config(
     return config
 
 
+def _mode_projection(settings: Any) -> dict[str, Any] | None:
+    """Keep only the keys the role manages, to compare AMD entries."""
+    if not isinstance(settings, dict):
+        return None
+    return {key: settings[key] for key in AMD_MODE_KEYS if key in settings}
+
+
+def _resolve_amd_profiles(
+    profiles: dict[str, Any],
+    amd_gpu_ids: list[str],
+    mode_files: dict[str, Any],
+) -> dict[str, dict[str, dict[str, Any]]]:
+    """Return the LACT settings of each AMD profile, per AMD GPU."""
+    wanted: set[str] = set()
+    for settings in profiles.values():
+        if not isinstance(settings, dict):
+            continue  # Reported by the caller with the profile name.
+        fallback = settings.get(FALLBACK_KEY, DEFAULT_FALLBACK)
+        if not isinstance(fallback, dict) or {MODE_NAME_KEY, FALLBACK_KEY} & set(
+            fallback
+        ):
+            raise AnsibleFilterError(
+                "A LACT profile fallback must be a mapping without a mode name"
+            )
+        if MODE_NAME_KEY in settings:
+            if not isinstance(settings[MODE_NAME_KEY], str):
+                raise AnsibleFilterError("power_profile_mode must be a mode name")
+            wanted.add(settings[MODE_NAME_KEY])
+    resolved: dict[str, dict[str, dict[str, Any]]] = {}
+    for gpu in amd_gpu_ids:
+        content = mode_files.get(gpu)
+        modes = lact_power_profile_modes(content)
+        missing = sorted(wanted - set(modes))
+        if missing and not isinstance(content, str):
+            Display().warning(
+                f"Could not read pp_power_profile_mode for LACT GPU {gpu}; "
+                "its profiles use their fallback settings."
+            )
+        elif missing:
+            Display().warning(
+                f"LACT GPU {gpu} does not offer the power profile modes "
+                f"{', '.join(missing)}; its profiles use their fallback settings."
+            )
+        gpu_settings: dict[str, dict[str, Any]] = {}
+        for name, settings in profiles.items():
+            if not isinstance(settings, dict):
+                continue
+            if MODE_NAME_KEY not in settings:
+                result = {
+                    key: value for key, value in settings.items() if key != FALLBACK_KEY
+                }
+            elif missing:
+                result = dict(settings.get(FALLBACK_KEY, DEFAULT_FALLBACK))
+            else:
+                result = {
+                    key: value
+                    for key, value in settings.items()
+                    if key not in (MODE_NAME_KEY, FALLBACK_KEY)
+                }
+                result["power_profile_mode_index"] = modes[settings[MODE_NAME_KEY]]
+            gpu_settings[name] = result
+        resolved[gpu] = gpu_settings
+    return resolved
+
+
 class FilterModule:
     def filters(self) -> dict[str, Any]:
-        return {"lact_gpu_ids": lact_gpu_ids, "lact_config": lact_config}
+        return {
+            "lact_gpu_ids": lact_gpu_ids,
+            "lact_config": lact_config,
+            "lact_pci_slot": lact_pci_slot,
+        }

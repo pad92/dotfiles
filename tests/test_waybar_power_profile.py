@@ -128,6 +128,31 @@ class PowerProfileStatusTests(unittest.TestCase):
             result["tooltip"],
         )
 
+    # The class lets style.css mark the broken pair without opening the tooltip.
+    def test_a_broken_pair_adds_the_unlinked_class(self):
+        result = run("status", FakeSystem(power="power-saver", gpu="Auto"))
+
+        self.assertEqual(result["class"], ["power-saver", "unlinked"])
+
+    def test_a_linked_pair_has_no_unlinked_class(self):
+        for power, gpu in LINKED.items():
+            with self.subTest(power=power):
+                result = run("status", FakeSystem(power=power, gpu=gpu))
+                self.assertEqual(result["class"], power)
+
+    # Without the LACT profiles there is no pair to break.
+    def test_missing_gpu_profiles_are_not_reported_as_unlinked(self):
+        result = run(
+            "status", FakeSystem(power="power-saver", gpu="Auto", gpu_profiles=["Auto"])
+        )
+
+        self.assertEqual(result["class"], "power-saver")
+
+    def test_the_stylesheet_styles_the_unlinked_class(self):
+        css = (MODULE.parents[1] / "style.css").read_text()
+
+        self.assertRegex(css, r"#custom-power-profile\.unlinked\s*\{[^}]*border")
+
     def test_a_stopped_daemon_is_never_started_by_a_query(self):
         system = FakeSystem(ppd_active=False)
         result = run("status", system)

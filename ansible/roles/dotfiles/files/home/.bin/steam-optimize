@@ -202,12 +202,21 @@ MOUSE_DPI_MAX = 50000
 # game exits; the LACT profile is set back in hyprland_end().
 GAME_POWER_PROFILE = "performance"
 GAME_GPU_PROFILE = "PreferMaximumPerformance"
+# LACT profile paired with each power profile, as in the Waybar power-profile
+# module (a test keeps both equal). After the game the GPU follows the power
+# profile the daemon went back to.
+LINKED_GPU_PROFILES = {
+    "power-saver": "Adaptive",
+    "balanced": "Auto",
+    "performance": GAME_GPU_PROFILE,
+}
 
 _dpi_changed = False
 _original_mouse_dpi = None
 _gpu_profile_changed = False
 _original_gpu_profile = None
-_gpu_profile_restore_failed = False
+# The LACT profile whose restore failed, for the end-of-session summary.
+_gpu_profile_restore_failed: str | None = None
 # LACT lists its unprofiled settings as "Default"; setting it back by name is
 # not a documented command, so a game started from it leaves LACT alone.
 LACT_DEFAULT_PROFILE = "Default"
@@ -831,11 +840,37 @@ def hyprland_start():
         collector.hyprland = "Optimized (DND active, rendering tweaks failed)"
 
 
+def gpu_profile_to_restore() -> str:
+    """The LACT profile to set once the game has exited.
+
+    The power profile hold is released before hyprland_end() runs, so the
+    daemon reports the profile it went back to: the GPU takes the profile
+    linked to it. The profile from before the game comes back instead when it
+    was not one of the linked ones (a profile of the user's own), when the
+    daemon is stopped (powerprofilesctl would start it through D-Bus
+    activation), or when the linked profile is unknown or missing in LACT.
+    """
+    original = _original_gpu_profile
+    if original not in LINKED_GPU_PROFILES.values():
+        return original
+    if not shutil.which("powerprofilesctl") or not run_silent(
+        ["systemctl", "is-active", "--quiet", "power-profiles-daemon.service"]
+    ):
+        return original
+    power = command_output(["powerprofilesctl", "get"])
+    linked = LINKED_GPU_PROFILES.get(power.strip()) if power else None
+    available = command_output(["lact", "cli", "profile", "list"])
+    if linked is None or available is None or linked not in available.split():
+        return original
+    return linked
+
+
 def restore_gpu_profile() -> None:
     """Set the LACT profile back, unless it was changed during the game.
 
     A profile other than GAME_GPU_PROFILE at the end was chosen while playing
-    (the Waybar click): it is kept.
+    (the Waybar click): it is kept. Otherwise gpu_profile_to_restore() picks
+    the profile.
     """
     global _gpu_profile_changed, _gpu_profile_restore_failed
     if not _gpu_profile_changed:
@@ -847,11 +882,14 @@ def restore_gpu_profile() -> None:
             f"Keeping the LACT profile {current.strip()} set during the game"
         )
         return
-    if not run_silent(["lact", "cli", "profile", "set", _original_gpu_profile]):
-        _gpu_profile_restore_failed = True
+    target = gpu_profile_to_restore()
+    if target == GAME_GPU_PROFILE:
+        return
+    if not run_silent(["lact", "cli", "profile", "set", target]):
+        _gpu_profile_restore_failed = target
         log_msg(
             "ERROR",
-            f"Failed to restore the LACT profile {_original_gpu_profile}",
+            f"Failed to restore the LACT profile {target}",
             notify=False,
         )
 
@@ -1901,7 +1939,7 @@ def main():
                 end_lines.append("  ⚠️ Hyprland configuration restore failed")
         if _gpu_profile_restore_failed:
             end_lines.append(
-                f"  • LACT profile {_original_gpu_profile} could not be restored"
+                f"  • LACT profile {_gpu_profile_restore_failed} could not be restored"
             )
 
         log_info("\n".join(end_lines))

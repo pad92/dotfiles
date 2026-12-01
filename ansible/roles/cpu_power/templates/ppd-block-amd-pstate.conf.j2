@@ -1,0 +1,7 @@
+# Managed by Ansible (cpu_power role). The firmware refuses the per-policy
+# CPU boost control, and power-profiles-daemon up to
+# {{ cpu_power_ppd_boost_einval_last_version }} then drops its amd_pstate
+# driver. The daemon skips that driver{{ ', and Ansible applies EPP instead' if cpu_power_amd_pstate_epp is not none else '' }}.
+[Service]
+ExecStart=
+ExecStart={{ cpu_power_ppd_command }} --block-driver=amd_pstate

@@ -22,6 +22,25 @@
 - name: Read CPU power manager states
   ansible.builtin.include_tasks: power_manager_facts.yml
 
+# Without this run's decision (another tag, or no evidence), the drop-in on
+# disk tells whether power-profiles-daemon skips AMD P-State.
+- name: Check for the power-profiles-daemon amd_pstate block
+  ansible.builtin.stat:
+    path: '{{ cpu_power_ppd_amd_pstate_dropin_path }}'
+  register: cpu_power_amd_ppd_block_file
+  when: cpu_power_ppd_amd_pstate_blocked is not defined
+
+# power-profiles-daemon owns EPP only while its amd_pstate driver runs.
+- name: List the CPU power managers that own EPP
+  ansible.builtin.set_fact:
+    cpu_power_epp_managers: >-
+      {{ cpu_power_active_managers
+         | reject('equalto', 'power-profiles-daemon.service') | list
+         if cpu_power_ppd_amd_pstate_blocked
+            | default(cpu_power_amd_ppd_block_file.stat.exists | default(false))
+            | bool
+         else cpu_power_active_managers }}
+
 - name: Discover EPP controls on unmanaged AMD P-State CPUs
   ansible.builtin.find:
     paths: /sys/devices/system/cpu/cpufreq
@@ -32,7 +51,7 @@
   when:
     - cpu_power_amd_pstate_epp is not none
     - cpu_power_amd_pstate_status.content | default('') | b64decode | trim == 'active'
-    - cpu_power_active_managers | length == 0
+    - cpu_power_epp_managers | length == 0
 
 - name: Configure each supported AMD EPP policy
   ansible.builtin.include_tasks:

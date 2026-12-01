@@ -14,14 +14,17 @@ mode, and restores them at boot.
 
 ## Role Variables
 
-| Variable                        | Default                                 | Description                                                                                           |
-| :------------------------------ | :-------------------------------------- | :---------------------------------------------------------------------------------------------------- |
-| `cpu_power_amd_pstate_epp`      | `balance_performance`                   | `performance`, `balance_performance`, `balance_power` or `power`. `null` disables EPP management.     |
-| `cpu_power_amd_x3d_mode`        | `null`                                  | `frequency` or `cache`. `null` leaves the X3D mode unchanged.                                         |
-| `cpu_power_amd_tmpfiles_path`   | `/etc/tmpfiles.d/dotfiles-amd-cpu.conf` | Boot-time copy of the applied settings.                                                               |
-| `cpu_power_managers`            | See below.                              | Power managers that own EPP while they are active or enabled.                                         |
-| `cpu_power_ppd_group`           | `27_power_profiles`                     | Package group whose selection makes power-profiles-daemon the only CPU power manager.                 |
-| `cpu_power_ppd_conflict_action` | `ask`                                   | Another CPU power manager is active or enabled: `ask`, `remove` (stop, disable, uninstall) or `fail`. |
+| Variable                                  | Default                                                                     | Description                                                                                           |
+| :---------------------------------------- | :-------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------- |
+| `cpu_power_amd_pstate_epp`                | `balance_performance`                                                       | `performance`, `balance_performance`, `balance_power` or `power`. `null` disables EPP management.     |
+| `cpu_power_amd_x3d_mode`                  | `null`                                                                      | `frequency` or `cache`. `null` leaves the X3D mode unchanged.                                         |
+| `cpu_power_amd_tmpfiles_path`             | `/etc/tmpfiles.d/dotfiles-amd-cpu.conf`                                     | Boot-time copy of the applied settings.                                                               |
+| `cpu_power_managers`                      | See below.                                                                  | Power managers that own EPP while they are active or enabled.                                         |
+| `cpu_power_ppd_group`                     | `27_power_profiles`                                                         | Package group whose selection makes power-profiles-daemon the only CPU power manager.                 |
+| `cpu_power_ppd_conflict_action`           | `ask`                                                                       | Another CPU power manager is active or enabled: `ask`, `remove` (stop, disable, uninstall) or `fail`. |
+| `cpu_power_sysfs_cpu_root`                | `/sys/devices/system/cpu`                                                   | CPU sysfs directory read before the power-profiles-daemon AMD block.                                  |
+| `cpu_power_ppd_boost_einval_last_version` | `'0.30'`                                                                    | Last power-profiles-daemon release that drops its `amd_pstate` driver on a refused boost write.       |
+| `cpu_power_ppd_amd_pstate_dropin_path`    | `/etc/systemd/system/power-profiles-daemon.service.d/block-amd-pstate.conf` | Drop-in that makes power-profiles-daemon skip `amd_pstate`.                                           |
 
 `cpu_power_managers` defaults to `power-profiles-daemon.service`,
 `auto-cpufreq.service`, `tlp.service`, `tuned.service`, `tuned-ppd.service`,
@@ -69,7 +72,37 @@ value must be available on the policy. If a step fails, the role restores the
 original governor and EPP of that policy, then fails.
 
 On a host with `27_power_profiles` or `21_steam`, power-profiles-daemon is
-enabled, so this role never sets EPP there.
+enabled, so this role leaves EPP to it. The exception is a host where the
+daemon skips its `amd_pstate` driver (next section): the daemon then sets no
+CPU preference, and this role applies EPP as on a host without a power
+manager.
+
+## AMD boost refused by the firmware
+
+power-profiles-daemon 0.30 writes the `boost` control of every cpufreq policy
+when it applies a profile. When the firmware sets the AMD `CpbDis` bit, as
+some BIOSes do with a fixed CPU ratio or even with their defaults, AMD P-State
+marks boost as unsupported and
+the kernel refuses that write with `EINVAL`. The daemon then drops its
+`amd_pstate` driver: only `balanced` and `power-saver` remain, and neither
+changes the CPU. Upstream commit `334eea1b` tolerates the error, in a release
+after 0.30.
+
+After starting power-profiles-daemon, the `power_profiles_daemon` tasks probe
+the boost controls on an AMD CPU in AMD P-State active mode. The probe writes
+each control back with the value it already holds: the kernel changes nothing
+and answers `EINVAL` only when boost is not supported, so it also runs in
+check mode. With that refusal and a release up to
+`cpu_power_ppd_boost_einval_last_version`, the role writes
+`cpu_power_ppd_amd_pstate_dropin_path`, which restarts the daemon with
+`--block-driver=amd_pstate`. The command comes from the packaged unit's
+`ExecStart=`. The drop-in is removed when the probe succeeds, when no policy
+has a boost control, or when a newer release is installed. When the run has
+no evidence (not AMD, AMD P-State not active, version unknown), the drop-in is
+left as it is. Each change restarts power-profiles-daemon.
+
+The role cannot restore the boost itself: only the BIOS clears `CpbDis`.
+Check it with the `msr` module: bit 25 of MSR `0xC0010015` must read 0.
 
 ## X3D mode
 

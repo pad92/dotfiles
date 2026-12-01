@@ -1137,6 +1137,13 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
                         )
                     },
                 }
+            # Covered by test_cpu_power_ppd_block; its relative path only
+            # resolves inside the role.
+            if "ansible.builtin.include_tasks" in task:
+                return {
+                    "name": name,
+                    "ansible.builtin.debug": {"msg": "AMD BLOCK " + name},
+                }
             if name.startswith("Find the unit files"):
                 task["ansible.builtin.command"]["argv"] = [
                     "sh",
@@ -1218,6 +1225,13 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
         )
         self.assertIn("UNINSTALL ['auto-cpufreq']", output)
         self.assertIn("SYSTEMD Enable power-profiles-daemon", output)
+        # The AMD block restarts the daemon, so it runs once the daemon is
+        # unmasked and started.
+        block = "AMD BLOCK Keep power-profiles-daemon when the firmware refuses"
+        self.assertIn(block, output)
+        self.assertLess(
+            output.index("SYSTEMD Enable power-profiles-daemon"), output.index(block)
+        )
 
     def test_check_mode_reports_a_conflict_instead_of_failing(self):
         output = self.run_ppd_tasks(

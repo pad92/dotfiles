@@ -34,8 +34,9 @@ POWER_PROFILE_LINE = re.compile(r"^[* ]? ?([a-z-]+):$")
 # are PowerMizer modes: Adaptive lowers the clocks as soon as the GPU idles,
 # Auto lets the driver choose, PreferMaximumPerformance keeps them high. On
 # AMD the lact role maps Auto to the BOOTUP_DEFAULT power profile mode,
-# Adaptive to POWER_SAVING and PreferMaximumPerformance to 3D_FULL_SCREEN. steam-optimize selects the last
-# pair while a game runs.
+# Adaptive to POWER_SAVING and PreferMaximumPerformance to
+# 3D_FULL_SCREEN. steam-optimize selects the last pair while a game runs, then
+# restores the GPU profile linked to the power profile (same table).
 LINKED_GPU_PROFILES = {
     "power-saver": "Adaptive",
     "balanced": "Auto",
@@ -132,13 +133,14 @@ def gpu_state() -> tuple[str, list[str]] | None:
     return profile, available
 
 
-def status() -> dict[str, str]:
+def status() -> dict[str, str | list[str]]:
     power = power_state()
     gpu = gpu_state()
     if power is None and gpu is None:
         return {"text": ""}
     lines = []
     clickable = False
+    unlinked = False
     if power is not None:
         profile, offered = power
         text = POWER_ICONS.get(profile, "?")
@@ -164,6 +166,7 @@ def status() -> dict[str, str]:
             linked = LINKED_GPU_PROFILES.get(power[0])
             if linked and profile != linked:
                 line += f" (not linked: {power[0]} goes with {linked})"
+                unlinked = True
             lines.append(line)
     tooltip = "\n".join(lines)
     tooltip += "\n\n" + "\n".join(
@@ -174,7 +177,8 @@ def status() -> dict[str, str]:
     return {
         "text": html.escape(text),
         "tooltip": html.escape(tooltip),
-        "class": css_class,
+        # Waybar takes a list of classes; style.css marks the broken pair.
+        "class": [css_class, "unlinked"] if unlinked else css_class,
     }
 
 

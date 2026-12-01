@@ -1,0 +1,102 @@
+---
+# power-profiles-daemon up to cpu_power_ppd_boost_einval_last_version drops
+# its amd_pstate driver, and every CPU profile with it, when a cpufreq policy
+# refuses the boost write with EINVAL. The firmware causes that by setting the
+# AMD CpbDis bit, for example under a fixed CPU ratio. Blocking the driver
+# keeps the daemon up, and amd_cpu_performance.yml then applies EPP itself.
+# The block is removed only on positive evidence: boost accepted, no boost
+# control, or a release that tolerates EINVAL (upstream commit 334eea1b).
+- name: Check for AMD P-State before probing the CPU boost
+  ansible.builtin.stat:
+    path: '{{ cpu_power_sysfs_cpu_root }}/amd_pstate/status'
+  register: cpu_power_ppd_amd_pstate_control
+  when: "'AuthenticAMD' in (ansible_facts['processor'] | default([]))"
+
+- name: Read the AMD P-State mode before probing the CPU boost
+  ansible.builtin.slurp:
+    src: '{{ cpu_power_sysfs_cpu_root }}/amd_pstate/status'
+  register: cpu_power_ppd_amd_pstate_mode
+  when: cpu_power_ppd_amd_pstate_control.stat.exists | default(false)
+
+# The probe writes each control back with its current value: the kernel then
+# changes nothing, or answers EINVAL when boost is not supported.
+- name: Probe the per-policy CPU boost control
+  dotfiles_cpufreq_boost:
+    root: '{{ cpu_power_sysfs_cpu_root }}/cpufreq'
+  register: cpu_power_ppd_boost
+  when: >-
+    cpu_power_ppd_amd_pstate_mode.content | default('') | b64decode | trim
+    == 'active'
+
+- name: Read the installed power-profiles-daemon version
+  ansible.builtin.command:
+    argv: [pacman, -Q, --, power-profiles-daemon]
+  register: cpu_power_ppd_package
+  changed_when: false
+  failed_when: cpu_power_ppd_package.rc not in [0, 1]
+  check_mode: false
+  when: ansible_facts.get('os_family', '') == 'Archlinux'
+
+- name: Decide whether power-profiles-daemon must skip AMD P-State
+  ansible.builtin.set_fact:
+    cpu_power_ppd_amd_pstate_block_state: >-
+      {{ cpu_power_ppd_boost.status | default(none)
+         | ppd_amd_pstate_block(
+             (cpu_power_ppd_package.stdout | default('')).split()[1:2] | first | default(''),
+             cpu_power_ppd_boost_einval_last_version) }}
+
+- name: Read the power-profiles-daemon unit file
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - show
+      - --property=FragmentPath
+      - --value
+      - --
+      - power-profiles-daemon.service
+  register: cpu_power_ppd_unit_path
+  changed_when: false
+  check_mode: false
+  when: cpu_power_ppd_amd_pstate_block_state == 'present'
+
+- name: Read the power-profiles-daemon start command
+  ansible.builtin.slurp:
+    src: '{{ cpu_power_ppd_unit_path.stdout | trim }}'
+  register: cpu_power_ppd_unit
+  when: cpu_power_ppd_amd_pstate_block_state == 'present'
+
+# The command comes from the packaged unit, so the drop-in follows its path.
+- name: Block the amd_pstate driver of power-profiles-daemon
+  ansible.builtin.template:
+    src: ppd-block-amd-pstate.conf.j2
+    dest: '{{ cpu_power_ppd_amd_pstate_dropin_path }}'
+    owner: root
+    group: root
+    mode: '0644'
+  vars:
+    cpu_power_ppd_command: >-
+      {{ cpu_power_ppd_unit.content | b64decode | systemd_exec_start }}
+  register: cpu_power_ppd_block_added
+  when: cpu_power_ppd_amd_pstate_block_state == 'present'
+
+- name: Remove the power-profiles-daemon amd_pstate block
+  ansible.builtin.file:
+    path: '{{ cpu_power_ppd_amd_pstate_dropin_path }}'
+    state: absent
+  register: cpu_power_ppd_block_removed
+  when: cpu_power_ppd_amd_pstate_block_state == 'absent'
+
+- name: Record whether power-profiles-daemon skips AMD P-State
+  ansible.builtin.set_fact:
+    cpu_power_ppd_amd_pstate_blocked: >-
+      {{ cpu_power_ppd_amd_pstate_block_state == 'present' }}
+  when: cpu_power_ppd_amd_pstate_block_state != 'unchanged'
+
+- name: Restart power-profiles-daemon with its new driver set
+  ansible.builtin.systemd_service:
+    name: power-profiles-daemon.service
+    daemon_reload: true
+    state: restarted
+  when: >-
+    cpu_power_ppd_block_added is changed
+    or cpu_power_ppd_block_removed is changed

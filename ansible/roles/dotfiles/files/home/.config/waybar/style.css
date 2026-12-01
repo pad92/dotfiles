@@ -146,6 +146,11 @@ window#waybar {
   border-bottom: 3px solid @green;
 }
 
+/* The LACT profile does not match the power profile (see the tooltip). */
+#custom-power-profile.unlinked {
+  border-bottom: 3px dashed @yellow;
+}
+
 #custom-vpn.connected {
   border-bottom: 3px solid @green;
 }

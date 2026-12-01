@@ -132,3 +132,8 @@
     name: power-profiles-daemon.service
     enabled: true
     state: started
+
+# After the start: a changed block restarts the daemon, which must not be
+# masked any more.
+- name: Keep power-profiles-daemon when the firmware refuses the CPU boost
+  ansible.builtin.include_tasks: ppd_amd_pstate_block.yml
