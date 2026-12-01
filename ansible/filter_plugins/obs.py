@@ -759,7 +759,9 @@ def obs_firefox_policies(existing: Any) -> dict[str, Any]:
 
     ``existing`` is the current ``policies.json`` text, or empty when there is
     none. Other policies and preferences are kept. The preference uses the
-    ``default`` status, so it can still be changed in about:config.
+    ``user`` status: Firefox sets it again at each start, over a value left in
+    prefs.js, which wins over the ``default`` status of earlier versions. It
+    can still be changed in about:config until Firefox restarts.
     """
     if existing in (None, ""):
         document: Any = {}
@@ -780,7 +782,7 @@ def obs_firefox_policies(existing: Any) -> dict[str, Any]:
     preferences = policies.setdefault("Preferences", {})
     if not isinstance(preferences, dict):
         raise AnsibleFilterError('Firefox "Preferences" policy must be a JSON object')
-    preferences[FIREFOX_PIPEWIRE_CAMERA_PREF] = {"Value": False, "Status": "default"}
+    preferences[FIREFOX_PIPEWIRE_CAMERA_PREF] = {"Value": False, "Status": "user"}
     return document
 
 

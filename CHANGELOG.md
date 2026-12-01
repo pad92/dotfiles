@@ -81,7 +81,8 @@ Release history and changes planned for the next version.
 - **OBS**: `make install-obs` installs OBS and configures it from the host
   (encoder, canvas, webcam, profiles, three scene collections). The virtual
   camera works in Teams and Firefox, and obs-backgroundremoval blurs the
-  webcam background.
+  webcam background. A Firefox policy makes Firefox read cameras through
+  V4L2 and sets this again at each start, over a value left in `prefs.js`.
 - **Pages**: the menu follows the Markdown tree, and every page gets SEO tags, a
   canonical URL, a sitemap and a Gruvbox favicon. Settings live in
   `scripts/ci/pages.json`.

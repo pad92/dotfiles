@@ -140,9 +140,17 @@ camera. The run prints the reload command instead.
 Firefox asks PipeWire for cameras, and PipeWire never adds a camera for this
 device. It checks the device at boot, before OBS writes to it, when the device
 only accepts output. When Firefox is installed, the role writes the policy
-`media.webrtc.camera.allow-pipewire = false` as a default value, still
-editable in `about:config`. Other policies in the file are kept, and invalid
-JSON stops the run.
+`media.webrtc.camera.allow-pipewire = false` with the `user` status. Firefox
+sets it again at each start, over a value saved in the profile's `prefs.js`.
+A `default` status loses to such a value: Firefox then goes back to PipeWire,
+the OBS camera disappears, and the webcams depend on the camera portal. A
+change in `about:config` lasts until Firefox restarts. Other policies in the
+file are kept, and invalid JSON stops the run.
+
+To go back to PipeWire cameras, set `obs_virtualcam_firefox_v4l2: false`,
+remove the preference from the policies file by hand (the role does not), then
+reset `media.webrtc.camera.allow-pipewire` in `about:config`: Firefox saved
+the policy value in `prefs.js`.
 
 Start the virtual camera from the OBS Controls dock before the meeting, then
 pick "OBS Virtual Camera" in the browser. It carries no sound, so pick the

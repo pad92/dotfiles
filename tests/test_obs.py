@@ -766,13 +766,29 @@ class FirefoxPolicyTests(unittest.TestCase):
 
     PREF = "media.webrtc.camera.allow-pipewire"
 
-    def test_policy_turns_off_pipewire_cameras_as_a_default(self):
+    def test_policy_turns_off_pipewire_cameras_at_every_start(self):
         document = obs.obs_firefox_policies("")
         self.assertEqual(
             document["policies"]["Preferences"][self.PREF],
-            # "default" keeps the preference editable in about:config.
-            {"Value": False, "Status": "default"},
+            # "user" overrides a value left in prefs.js at each start; a
+            # "default" status lost to it and kept PipeWire cameras.
+            {"Value": False, "Status": "user"},
         )
+
+    def test_policy_of_an_earlier_version_is_upgraded(self):
+        existing = json.dumps(
+            {
+                "policies": {
+                    "Preferences": {
+                        self.PREF: {"Value": False, "Status": "default"},
+                        "browser.tabs.warnOnClose": False,
+                    }
+                }
+            }
+        )
+        preferences = obs.obs_firefox_policies(existing)["policies"]["Preferences"]
+        self.assertEqual(preferences[self.PREF], {"Value": False, "Status": "user"})
+        self.assertIs(preferences["browser.tabs.warnOnClose"], False)
 
     def test_existing_policies_and_preferences_are_kept(self):
         existing = json.dumps(
@@ -848,6 +864,28 @@ class FirefoxPolicyTests(unittest.TestCase):
             second = self.run_play(work)
             self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
             self.assertIn("changed=0", second.stdout)
+
+    def test_role_upgrades_the_policy_of_an_earlier_version(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            policies = work / "etc/firefox/policies/policies.json"
+            policies.parent.mkdir(parents=True)
+            policies.write_text(
+                json.dumps(
+                    {
+                        "policies": {
+                            "Preferences": {
+                                self.PREF: {"Value": False, "Status": "default"}
+                            }
+                        }
+                    }
+                )
+            )
+            first = self.run_play(work)
+            self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+            self.assertIn("changed=1", first.stdout)
+            written = json.loads(policies.read_text())["policies"]["Preferences"]
+            self.assertEqual(written[self.PREF], {"Value": False, "Status": "user"})
 
     def test_role_stops_on_invalid_policies_and_leaves_them(self):
         with tempfile.TemporaryDirectory() as tmp:
