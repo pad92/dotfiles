@@ -35,6 +35,24 @@
           {{ lact_gpu_info.results | selectattr('stdout', 'search',
              '(?m)^Driver Used: nvidia(?:\s|$)') | map(attribute='item') | list }}
 
+    - name: Read the power profile modes each AMD GPU supports
+      ansible.builtin.slurp:
+        src: '{{ lact_sysfs_pci_root }}/{{ item | lact_pci_slot }}/pp_power_profile_mode'
+      loop: '{{ lact_amd_gpu_ids }}'
+      when: item | lact_pci_slot | length > 0
+      register: lact_amd_mode_files
+      # A missing or unreadable file makes the profiles use their fallback.
+      failed_when: false
+
+    - name: Index the power profile mode files by GPU
+      ansible.builtin.set_fact:
+        lact_amd_power_profile_modes: >-
+          {{ dict(lact_amd_mode_files.results | selectattr('content', 'defined')
+                  | map(attribute='item')
+                  | zip(lact_amd_mode_files.results
+                        | selectattr('content', 'defined')
+                        | map(attribute='content') | map('b64decode'))) }}
+
     - name: Preserve LACT configuration when no profiled GPU is detected
       ansible.builtin.debug:
         msg: No AMD or NVIDIA GPU was reported by LACT; its configuration is unchanged.
@@ -78,7 +96,8 @@
                  | lact_config(lact_gpu_listing.stdout | lact_gpu_ids,
                                lact_amd_gpu_ids, lact_profiles,
                                lact_nvidia_gpu_ids,
-                               lact_nvidia_profiles) }}
+                               lact_nvidia_profiles,
+                               lact_amd_power_profile_modes) }}
 
         - name: Create the system LACT configuration directory
           ansible.builtin.file:

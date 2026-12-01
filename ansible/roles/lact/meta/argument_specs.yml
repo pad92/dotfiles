@@ -12,3 +12,6 @@ argument_specs:
       lact_nvidia_profiles:
         type: dict
         description: NVIDIA GPU settings keyed by profile name.
+      lact_sysfs_pci_root:
+        type: path
+        description: sysfs directory of PCI devices, read for each AMD GPU's pp_power_profile_mode.

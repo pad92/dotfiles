@@ -71,10 +71,12 @@ repos:
       - id: check-toml
 
       # Whitespace and formatting
+      # Raw sysfs snapshots keep the kernel's trailing spaces and NUL padding.
       - id: trailing-whitespace
+        exclude: '^tests/fixtures/lact_pp_power_profile_mode/.*\.txt$'
       - id: mixed-line-ending
       - id: end-of-file-fixer
-        exclude: 'ansible/roles/dotfiles/files/home/.config/nvim/lazy-lock.json'
+        exclude: '(ansible/roles/dotfiles/files/home/.config/nvim/lazy-lock.json|^tests/fixtures/lact_pp_power_profile_mode/.*\.txt$)'
 
       # Script and executable checks
       - id: check-executables-have-shebangs

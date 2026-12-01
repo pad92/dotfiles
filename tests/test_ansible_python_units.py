@@ -268,7 +268,8 @@ class PackageFilterTests(unittest.TestCase):
         self.assertNotIn("parse_package_state", exported)
         self.assertNotIn("protected_package", exported)
         self.assertEqual(
-            set(lact.FilterModule().filters()), {"lact_gpu_ids", "lact_config"}
+            set(lact.FilterModule().filters()),
+            {"lact_gpu_ids", "lact_config", "lact_pci_slot"},
         )
 
 
