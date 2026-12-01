@@ -62,11 +62,15 @@ STEAM_OPTIMIZE_RUNTIME_PACKAGES = {
     "import vdf": ("21_steam", "python-vdf"),
     '"razer-cli"': ("25_razer", "razer-cli"),
 }
+# Package groups whose GPUs the lact role configures.
+LACT_GPU_GROUPS = ("08_amd", "09_nvidia_modern")
 CACHYOS_VARS = Path(__file__).parents[1] / "ansible/roles/packages/vars/cachyos.yml"
 FILTER_PATH = Path(__file__).parents[1] / "ansible/filter_plugins/dotfiles.py"
 FILTERS = load_module("dotfiles_filters", FILTER_PATH)
 PACKAGE_NAME = re.compile(r"^[a-z0-9@._+-]+$")
 ALLOWED_CROSS_GROUP_DUPLICATES = {
+    # A host with an AMD and an NVIDIA GPU selects both groups.
+    "lact",
     "libva-nvidia-driver",
     "nvidia-container-toolkit",
     "nvidia-prime",
@@ -262,6 +266,16 @@ class ArchPackageGroupTests(unittest.TestCase):
             with self.subTest(package=package):
                 self.assertIn(usage, script)
                 self.assertIn(package, self.groups[group])
+
+    def test_lact_comes_with_the_gpu_groups_its_role_configures(self):
+        # The lact role sets profiles for amdgpu and the modern NVIDIA driver,
+        # and only on a host where lactd.service is installed.
+        for group in LACT_GPU_GROUPS:
+            with self.subTest(group=group):
+                self.assertIn("lact", self.groups[group])
+        for group in ("07_intel_legacy", "08_intel_modern"):
+            with self.subTest(group=group):
+                self.assertNotIn("lact", self.groups[group])
 
     def test_cachyos_only_gaming_packages_are_distribution_overrides(self):
         overrides = yaml.safe_load(CACHYOS_VARS.read_text(encoding="utf-8"))[

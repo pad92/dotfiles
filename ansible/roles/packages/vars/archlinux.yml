@@ -126,6 +126,7 @@ packages_family_groups:
       - nvidia-container-toolkit
       - nvidia-prime
     09_nvidia_modern:
+      - lact
       - lib32-nvidia-utils
       - libva-nvidia-driver
       - nvidia-container-toolkit
