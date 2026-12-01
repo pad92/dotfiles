@@ -15,6 +15,11 @@ SCRIPT_PATH = (
     Path(__file__).parents[1] / "ansible/roles/dotfiles/files/home/.bin/steam-optimize"
 )
 
+WAYBAR_POWER_PROFILE = (
+    Path(__file__).parents[1]
+    / "ansible/roles/dotfiles/files/home/.config/waybar/modules/power-profile"
+)
+
 HYPR_WINDOW_RULES = (
     Path(__file__).parents[1]
     / "ansible/roles/dotfiles/files/home/.config/hypr/conf/windowrules.lua"
@@ -182,15 +187,26 @@ class SteamOptimizeTests(unittest.TestCase):
 
         self.assertEqual(hold, [])
 
-    def fake_lact(self, current="Adaptive", profiles=None, fail_set=False):
-        """subprocess.run for lact cli, recording the profiles it sets."""
-        state = {"profile": current, "sets": [], "logged": []}
+    def fake_lact(self, current="Adaptive", profiles=None, fail_set=False, power=None):
+        """subprocess.run for lact cli, recording the profiles it sets.
+
+        power is the profile power-profiles-daemon reports once the game has
+        exited; None means the daemon is stopped.
+        """
+        state = {"profile": current, "sets": [], "logged": [], "ppd_queries": 0}
         profiles = profiles or ["Auto", "Adaptive", "PreferMaximumPerformance"]
 
         def run(cmd, **kwargs):
             if cmd[0] in ("logger", "notify-send"):
                 state["logged"].append(cmd[-1])
                 return SimpleNamespace(returncode=0, stdout="")
+            if cmd[0] == "systemctl":
+                self.assertIn("power-profiles-daemon.service", cmd)
+                return SimpleNamespace(returncode=0 if power else 3, stdout="")
+            if cmd[0] == "powerprofilesctl":
+                self.assertEqual(cmd, ["powerprofilesctl", "get"])
+                state["ppd_queries"] += 1
+                return SimpleNamespace(returncode=0, stdout=f"{power}\n")
             self.assertEqual(cmd[:3], ["lact", "cli", "profile"])
             if cmd[3] == "list":
                 return SimpleNamespace(returncode=0, stdout="\n".join(profiles))
@@ -228,6 +244,60 @@ class SteamOptimizeTests(unittest.TestCase):
         self.assertEqual(state["sets"], ["PreferMaximumPerformance", "Adaptive"])
         self.assertTrue(restored)
 
+    # The daemon has released the hold when hyprland_end() runs: the GPU
+    # profile follows the power profile it went back to, as the Waybar
+    # module pairs them, rather than the one from before the game.
+    def test_gpu_profile_restored_is_the_one_linked_to_the_power_profile(self):
+        for power, linked in (
+            ("power-saver", "Adaptive"),
+            ("balanced", "Auto"),
+        ):
+            with self.subTest(power=power):
+                _, state, _ = self.play_with_lact(current="Auto", power=power)
+                self.assertEqual(state["sets"], ["PreferMaximumPerformance", linked])
+
+    def test_a_stopped_daemon_restores_the_profile_from_before_the_game(self):
+        _, state, _ = self.play_with_lact(current="Adaptive", power=None)
+
+        self.assertEqual(state["sets"], ["PreferMaximumPerformance", "Adaptive"])
+        # powerprofilesctl would start the daemon through D-Bus activation.
+        self.assertEqual(state["ppd_queries"], 0)
+
+    # A profile outside the linked set is a deliberate choice: it comes back.
+    def test_a_custom_gpu_profile_is_restored_as_it_was(self):
+        _, state, _ = self.play_with_lact(
+            current="Silent",
+            profiles=["Silent", "Auto", "Adaptive", "PreferMaximumPerformance"],
+            power="balanced",
+        )
+
+        self.assertEqual(state["sets"], ["PreferMaximumPerformance", "Silent"])
+
+    def test_an_unknown_power_profile_restores_the_previous_gpu_profile(self):
+        _, state, _ = self.play_with_lact(current="Adaptive", power="turbo")
+
+        self.assertEqual(state["sets"], ["PreferMaximumPerformance", "Adaptive"])
+
+    def test_a_missing_linked_gpu_profile_restores_the_previous_one(self):
+        _, state, _ = self.play_with_lact(
+            current="Auto",
+            profiles=["Auto", "PreferMaximumPerformance"],
+            power="power-saver",
+        )
+
+        self.assertEqual(state["sets"], ["PreferMaximumPerformance", "Auto"])
+
+    def test_the_power_gpu_pairs_match_the_waybar_module(self):
+        waybar = runpy.run_path(str(WAYBAR_POWER_PROFILE))
+
+        self.assertEqual(
+            self.script["LINKED_GPU_PROFILES"], waybar["LINKED_GPU_PROFILES"]
+        )
+        self.assertEqual(
+            self.script["LINKED_GPU_PROFILES"]["performance"],
+            self.script["GAME_GPU_PROFILE"],
+        )
+
     def test_an_already_active_gpu_profile_is_left_alone(self):
         _, state, restored = self.play_with_lact(current="PreferMaximumPerformance")
 
@@ -257,8 +327,10 @@ class SteamOptimizeTests(unittest.TestCase):
 
         self.assertEqual(state["sets"], ["PreferMaximumPerformance", "Auto"])
 
+    # The profile restored here is the one linked to balanced (Auto), not the
+    # one from before the game (Adaptive): the summary must name Auto.
     def test_a_failed_gpu_restore_is_reported_apart_from_hyprland(self):
-        run, state = self.fake_lact(current="Auto")
+        run, state = self.fake_lact(current="Adaptive", power="balanced")
         fail = {"set": False}
 
         def failing_restore(cmd, **kwargs):
@@ -276,7 +348,7 @@ class SteamOptimizeTests(unittest.TestCase):
             self.assertTrue(self.script["hyprland_end"]())
         # runpy returns a copy of the globals; the functions keep the real ones.
         state_now = self.script["hyprland_end"].__globals__
-        self.assertTrue(state_now["_gpu_profile_restore_failed"])
+        self.assertEqual(state_now["_gpu_profile_restore_failed"], "Auto")
         self.assertTrue(
             any("Failed to restore the LACT profile Auto" in m for m in state["logged"])
         )
