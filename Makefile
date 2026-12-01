@@ -106,10 +106,11 @@ deploy: ## Apply PLAYBOOK to HOST (TAGS, SKIP_TAGS, BECOME_PASS, ANSIBLE_ARGS)
 check: ## Preview deploy without changing HOST (--check, diffs shown)
 	$(call run_playbook,--check)
 
-# The plan stops the play at a task of the packages role. A tag selection that
-# skips this task would let the next roles, such as dotfiles, change HOST.
-plan: ## Print the package plan of HOST and change nothing (no TAGS or SKIP_TAGS)
+# The plan stops after package selection. Tag selection or extra arguments
+# could bypass the stop or override the read-only action.
+plan: ## Print the package plan of HOST and change nothing (no tags or extra arguments)
 	$(if $(TAGS)$(SKIP_TAGS),$(error make plan takes no TAGS or SKIP_TAGS: they could skip the stop after the package plan and change HOST))
+	$(if $(ANSIBLE_ARGS),$(error make plan takes no ANSIBLE_ARGS: extra options can override the read-only action or select mutating roles))
 	$(call run_playbook,-e packages_action=plan)
 
 # Listing runs no task, so it never needs the sudo password.

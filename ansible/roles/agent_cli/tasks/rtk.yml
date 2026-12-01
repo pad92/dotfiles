@@ -19,12 +19,21 @@
     - name: Install the pinned RTK release
       when: agent_cli_rtk_installed.stdout | default('') | trim != 'rtk ' ~ agent_cli_rtk_version
       block:
+        - name: Report the RTK release that check mode would install
+          ansible.builtin.debug:
+            msg: >-
+              Check mode: would install RTK {{ agent_cli_rtk_version }} in
+              {{ agent_cli_rtk_bin_dir }}.
+          changed_when: true
+          when: ansible_check_mode
+
         - name: Create a private download directory
           ansible.builtin.tempfile:
             state: directory
             prefix: rtk-
           register: agent_cli_rtk_download
           changed_when: false
+          when: not ansible_check_mode
 
         - name: Download the RTK release archive
           ansible.builtin.get_url:
@@ -32,6 +41,7 @@
             dest: '{{ agent_cli_rtk_download.path }}/{{ agent_cli_rtk_asset }}'
             checksum: '{{ agent_cli_rtk_checksum }}'
             mode: '0600'
+          when: not ansible_check_mode
 
         - name: Unpack the RTK binary
           ansible.builtin.unarchive:
@@ -39,12 +49,14 @@
             dest: '{{ agent_cli_rtk_download.path }}'
             remote_src: true
             include: [rtk]
+          when: not ansible_check_mode
 
         - name: Ensure the RTK install directory exists
           ansible.builtin.file:
             path: '{{ agent_cli_rtk_bin_dir }}'
             state: directory
             mode: '0755'
+          when: not ansible_check_mode
 
         - name: Place the RTK binary
           ansible.builtin.copy:
@@ -52,6 +64,7 @@
             dest: '{{ agent_cli_rtk_bin_dir }}/rtk'
             remote_src: true
             mode: '0755'
+          when: not ansible_check_mode
       always:
         - name: Remove the download directory
           ansible.builtin.file:

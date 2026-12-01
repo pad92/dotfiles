@@ -76,9 +76,10 @@ The main targets:
 - `make deploy` applies the playbook. `make install` is an alias.
 - `make check` runs it in check mode (`--check`), with diff mode on.
 - `make plan` adds `-e packages_action=plan`. The run prints the package plan,
-  then the play ends and nothing changes. It refuses `TAGS` and `SKIP_TAGS`,
-  because a tag selection could skip that stop and let later roles change the
-  host (see [PLAYBOOKS.md](PLAYBOOKS.md#roles)).
+  then the play ends and nothing changes. It refuses `TAGS`, `SKIP_TAGS` and
+  `ANSIBLE_ARGS`; the play also rejects tag selection for a plan. The role
+  guards keep the plan read-only if it is invoked directly (see
+  [PLAYBOOKS.md](PLAYBOOKS.md#roles)).
 - `make tags` and `make tasks` add `--list-tags` and `--list-tasks`. They run
   no task, so they never ask for the sudo password, even with `BECOME_PASS`.
 - `make install-obs` forces `TAGS=obs` and clears `SKIP_TAGS`.

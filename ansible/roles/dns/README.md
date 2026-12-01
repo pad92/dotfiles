@@ -112,10 +112,14 @@ With the relay present:
   for you to reconnect.
 - A family with another method (`manual`, `link-local`, `shared`) would have no
   server left. It is reported unchanged, with the `server=` lines of the relay
-  files as candidates.
-- Profiles that mix loopback and remote servers are reported and left
-  unchanged. Profiles without IP settings are skipped.
-- The relay files are removed, and `dnsmasq.service` is stopped and disabled.
+  files as candidates. Profiles that mix loopback and remote servers are also
+  reported and left unchanged. Profiles without IP settings are skipped.
+- While a static or mixed profile still uses the relay, or an active VPN
+  connection needs reconnecting after its profile changes, the relay service
+  and its identifying files stay in place. Update those profiles or reconnect
+  the VPN, then run the `dns` tag again to finish the migration.
+- Once no profile uses the relay, its files are backed up and removed, and
+  `dnsmasq.service` is stopped and disabled.
 
 `dns_legacy_files` are removed when they set nothing but `dns=` or
 `rc-manager=` in `[main]`. A file with other settings is kept and reported.

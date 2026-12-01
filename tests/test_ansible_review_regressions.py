@@ -85,6 +85,52 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
         self.assertNotIn(MARKER, output)
 
     @unittest.skipUnless(COLLECTIONS.is_dir(), "requires pinned Ansible collections")
+    def test_plan_action_skips_package_changes_when_stop_tag_is_skipped(self):
+        output = self.run_play(
+            self.package_role_play(packages_action="plan"), "--skip-tags", "yay"
+        )
+        self.assertIn(MARKER, output)
+        self.assertIn("skipped=", output)
+        self.assertFalse((self.work / "state").exists())
+
+    def test_site_rejects_tagged_package_plans(self):
+        site = yaml.safe_load((ROOT / "ansible/site.yml").read_text())
+        guard = next(
+            task
+            for task in site[0]["pre_tasks"]
+            if task.get("name") == "Refuse tagged package plans"
+        )
+        output = self.run_play(
+            [
+                {
+                    "hosts": "localhost",
+                    "gather_facts": False,
+                    "vars": {"packages_action": "plan"},
+                    "tasks": [guard],
+                }
+            ],
+            "--tags",
+            "dotfiles",
+            expect_success=False,
+            env={"ANSIBLE_RUN_TAGS": "dotfiles"},
+        )
+        self.assertIn("cannot run with tag selection", output)
+
+    def test_make_plan_rejects_extra_arguments(self):
+        for arguments in ["--tags dotfiles", "-e packages_action=install"]:
+            with self.subTest(arguments=arguments):
+                result = subprocess.run(
+                    ["make", "-n", "plan", f"ANSIBLE_ARGS={arguments}"],
+                    check=False,
+                    cwd=ROOT,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("make plan takes no ANSIBLE_ARGS", result.stderr)
+
+    @unittest.skipUnless(COLLECTIONS.is_dir(), "requires pinned Ansible collections")
     def test_reconcile_never_removes_configured_protected_packages(self):
         output = self.run_play(
             [

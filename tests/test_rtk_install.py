@@ -42,7 +42,7 @@ class RtkInstallTests(unittest.TestCase):
             tar.addfile(license_info, io.BytesIO(b""))
         self.digest = hashlib.sha256(self.archive.read_bytes()).hexdigest()
 
-    def run_play(self, *, checksum=None, extra_vars=None):
+    def run_play(self, *arguments, checksum=None, extra_vars=None):
         play = local_play(
             vars={
                 "agent_cli_home": str(self.home),
@@ -62,7 +62,9 @@ class RtkInstallTests(unittest.TestCase):
             ],
         )
         playbook = write_playbook(self.work / "play.yml", [play])
-        return run_playbook(playbook, env=ansible_test_environment(self.work))
+        return run_playbook(
+            playbook, *arguments, env=ansible_test_environment(self.work)
+        )
 
     def test_installs_verified_binary_and_is_idempotent(self):
         first = self.run_play()
@@ -88,3 +90,17 @@ class RtkInstallTests(unittest.TestCase):
         self.run_play()
         leftovers = list(Path(tempfile.gettempdir()).glob("ansible.*rtk-*"))
         self.assertEqual(leftovers, [])
+
+    def test_check_mode_reports_install_without_creating_files(self):
+        result = self.run_play("--check")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("would install RTK", result.stdout)
+        self.assertFalse((self.home / ".local/bin/rtk").exists())
+        self.assertNotRegex(result.stdout, r"changed=0\b")
+
+    def test_check_mode_is_unchanged_when_version_matches(self):
+        installed = self.run_play()
+        self.assertEqual(installed.returncode, 0, installed.stdout + installed.stderr)
+        result = self.run_play("--check")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertRegex(result.stdout, r"changed=0\b")

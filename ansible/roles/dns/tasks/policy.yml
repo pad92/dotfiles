@@ -272,6 +272,34 @@
           {{ dns_nm_reapply.reconnect | join(', ') }}
       when: dns_nm_reapply.reconnect | length > 0
 
+- name: Keep the former DNS relay while profiles still use it
+  ansible.builtin.set_fact:
+    dns_relay_consumers_remaining: >-
+      {{ (dns_nm_migration.static | default([]) | length > 0)
+         or (dns_nm_migration.mixed | default([]) | length > 0)
+         or (dns_nm_reapply.reconnect | default([]) | length > 0) }}
+    dns_leftover_paths_to_remove: >-
+      {{ dns_leftover_paths | difference(dns_relay_files)
+         if ((dns_nm_migration.static | default([]) | length > 0)
+             or (dns_nm_migration.mixed | default([]) | length > 0)
+             or (dns_nm_reapply.reconnect | default([]) | length > 0))
+         else dns_leftover_paths }}
+  when: dns_relay_found | bool
+
+- name: Report that the DNS relay stays active for remaining profiles
+  ansible.builtin.debug:
+    msg: >-
+      dnsmasq.service and its relay files are kept because these NetworkManager
+      profiles still use the loopback relay. Update them, reconnect active VPN
+      profiles, then run the dns tag again. Profiles: {{
+      (dns_nm_migration.static | default([])
+       + dns_nm_migration.mixed | default([]))
+      | map(attribute='name') | unique | join(', ') }}. Active connections to
+      reconnect: {{ dns_nm_reapply.reconnect | default([]) | join(', ') }}.
+  when:
+    - dns_relay_found | bool
+    - dns_relay_consumers_remaining | default(false) | bool
+
 # Only the relay dnsmasq is stopped. Without the relay files, dnsmasq.service
 # serves something else; the port check above reports it if it blocks Docker.
 # libvirt runs its own dnsmasq processes, which this unit does not control.
@@ -285,6 +313,7 @@
   when:
     - dns_dnsmasq_unit.stat.exists
     - dns_relay_found | bool
+    - not dns_relay_consumers_remaining | default(false) | bool
   notify: Restart systemd-resolved
 
 # Backups live outside dispatcher.d and dnsmasq.d so neither loads them, and
@@ -297,8 +326,10 @@
     group: root
     mode: '0700'
   loop: >-
-    {{ ([''] + dns_leftover_paths | map('dirname') | list) | unique
-       if dns_leftover_paths | length > 0 else [] }}
+    {{ ([''] + dns_leftover_paths_to_remove | default(dns_leftover_paths)
+        | map('dirname') | list) | unique
+       if dns_leftover_paths_to_remove | default(dns_leftover_paths) | length > 0
+       else [] }}
   register: dns_backup_dirs
 
 # Check mode does not create the directories, so a first run cannot copy.
@@ -311,14 +342,14 @@
     owner: root
     group: root
     mode: '0600'
-  loop: '{{ dns_leftover_paths }}'
+  loop: '{{ dns_leftover_paths_to_remove | default(dns_leftover_paths) }}'
   when: not (ansible_check_mode and dns_backup_dirs is changed)
 
 - name: Remove files of the former DNS setup after backup
   ansible.builtin.file:
     path: '{{ item }}'
     state: absent
-  loop: '{{ dns_leftover_paths }}'
+  loop: '{{ dns_leftover_paths_to_remove | default(dns_leftover_paths) }}'
   notify: Reload NetworkManager
 
 # The resolved restart and the NetworkManager reload must happen before

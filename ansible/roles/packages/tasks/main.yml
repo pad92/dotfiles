@@ -21,8 +21,12 @@
 # and continues with the other roles.
 - name: Install selected packages
   ansible.builtin.import_tasks: apply.yml
-  when: not ansible_check_mode
+  when:
+    - not ansible_check_mode
+    - packages_action != 'plan'
 
 - name: Reconcile managed packages
   ansible.builtin.import_tasks: reconcile.yml
-  when: not ansible_check_mode
+  when:
+    - not ansible_check_mode
+    - packages_action != 'plan'
