@@ -93,6 +93,97 @@
       line from them, or they may override dns=systemd-resolved.
   when: dns_legacy_kept | length > 0
 
+# The relay stays while a profile or a live connection still uses it. The port
+# check needs that decision, so NetworkManager is only read here; profiles
+# are changed after systemd-resolved runs.
+- name: Read the NetworkManager DNS state of the former relay
+  when: dns_relay_found | bool
+  block:
+    - name: List NetworkManager profiles
+      ansible.builtin.command:
+        argv: [nmcli, -g, UUID, connection, show]
+      register: dns_nm_profiles
+      changed_when: false
+      check_mode: false
+
+    # Keyed output has one property:value line per setting the profile has, so
+    # a port profile without ipv4 or ipv6 is still read correctly.
+    - name: Read the DNS servers and methods of each profile
+      ansible.builtin.command:
+        argv:
+          - nmcli
+          - -e
+          - 'no'
+          - -t
+          - -f
+          - ipv4.dns,ipv6.dns,ipv4.method,ipv6.method,connection.id
+          - connection
+          - show
+          - '{{ item }}'
+      loop: '{{ dns_nm_profiles.stdout_lines }}'
+      register: dns_nm_profile_dns
+      changed_when: false
+      check_mode: false
+
+    - name: Select profiles that only use a loopback DNS relay
+      ansible.builtin.set_fact:
+        dns_nm_migration: >-
+          {{ dns_nm_profile_dns.results | nm_loopback_dns_profiles }}
+
+    - name: List active NetworkManager connections
+      ansible.builtin.command:
+        argv: [nmcli, -t, -f, 'UUID,TYPE,DEVICE', connection, show, --active]
+      register: dns_nm_active
+      changed_when: false
+      check_mode: false
+
+    - name: Select the devices to reapply
+      ansible.builtin.set_fact:
+        dns_nm_reapply: >-
+          {{ dns_nm_active.stdout
+             | nm_reapply_targets(dns_nm_migration.reset) }}
+
+    # A profile edited on an earlier run keeps its former servers on the live
+    # connection until it reconnects, so the profile alone is not enough.
+    - name: Read the live DNS servers of active connections
+      ansible.builtin.command:
+        argv:
+          - nmcli
+          - -e
+          - 'no'
+          - -t
+          - -f
+          - connection.id,IP4.DNS,IP6.DNS
+          - connection
+          - show
+          - '{{ item }}'
+      loop: >-
+        {{ dns_nm_active.stdout_lines | map('regex_replace', ':.*$', '')
+           | select | list }}
+      register: dns_nm_live_dns
+      changed_when: false
+      check_mode: false
+
+    - name: Select active connections still using the loopback relay
+      ansible.builtin.set_fact:
+        dns_nm_live_consumers: >-
+          {{ dns_nm_live_dns.results
+             | nm_live_loopback_connections(dns_nm_migration.reset) }}
+
+    - name: Keep the former DNS relay while profiles still use it
+      ansible.builtin.set_fact:
+        dns_relay_consumers_remaining: >-
+          {{ (dns_nm_migration.static | length > 0)
+             or (dns_nm_migration.mixed | length > 0)
+             or (dns_nm_reapply.reconnect | length > 0)
+             or (dns_nm_live_consumers | length > 0) }}
+
+    - name: Keep the relay files while the relay stays
+      ansible.builtin.set_fact:
+        dns_leftover_paths_to_remove: >-
+          {{ dns_leftover_paths | difference(dns_relay_files)
+             if dns_relay_consumers_remaining | bool else dns_leftover_paths }}
+
 - name: List the port 53 listeners
   ansible.builtin.command:
     argv: [ss, -Hlntup, 'sport = :53']
@@ -114,8 +205,9 @@
     - dns_dnsmasq_unit.stat.exists
 
 # resolved must bind port 53 on the bridge address. The relay dnsmasq is
-# stopped below, so only another program holding that address or a wildcard
-# blocks it; that program is left running.
+# stopped below unless profiles still use it, so only another program, or a
+# relay that stays, holding that address or a wildcard blocks it; that program
+# is left running.
 - name: Require the Docker bridge address to be free for resolved
   ansible.builtin.assert:
     quiet: true
@@ -124,12 +216,16 @@
       Another program listens on port 53 at the Docker bridge address or on all
       addresses, so systemd-resolved could not serve containers:
       {{ dns_port_conflicts | join('; ') }}. Stop it or make it listen on
-      specific addresses, then run the dns tag again.
+      specific addresses, then run the dns tag again.{{
+      ' The former dnsmasq relay counts too: it stays while NetworkManager'
+      ~ ' connections still use it.'
+      if dns_relay_consumers_remaining | default(false) | bool else '' }}
   vars:
     dns_port_conflicts: >-
       {{ dns_port_listeners.stdout
          | dns_port_conflicts(dns_docker_bridge_ip | docker_bridge_address,
-             dns_relay_pid.stdout_lines | default([])) }}
+             [] if dns_relay_consumers_remaining | default(false) | bool
+             else dns_relay_pid.stdout_lines | default([])) }}
   when: dns_docker_selected
 
 - name: Create the systemd-resolved drop-in directory
@@ -176,37 +272,6 @@
 - name: Move NetworkManager profiles off the loopback relay
   when: dns_relay_found | bool
   block:
-    - name: List NetworkManager profiles
-      ansible.builtin.command:
-        argv: [nmcli, -g, UUID, connection, show]
-      register: dns_nm_profiles
-      changed_when: false
-      check_mode: false
-
-    # Keyed output has one property:value line per setting the profile has, so
-    # a port profile without ipv4 or ipv6 is still read correctly.
-    - name: Read the DNS servers and methods of each profile
-      ansible.builtin.command:
-        argv:
-          - nmcli
-          - -e
-          - 'no'
-          - -t
-          - -f
-          - ipv4.dns,ipv6.dns,ipv4.method,ipv6.method,connection.id
-          - connection
-          - show
-          - '{{ item }}'
-      loop: '{{ dns_nm_profiles.stdout_lines }}'
-      register: dns_nm_profile_dns
-      changed_when: false
-      check_mode: false
-
-    - name: Select profiles that only use a loopback DNS relay
-      ansible.builtin.set_fact:
-        dns_nm_migration: >-
-          {{ dns_nm_profile_dns.results | nm_loopback_dns_profiles }}
-
     - name: Report profiles that mix loopback and remote DNS servers
       ansible.builtin.debug:
         msg: >-
@@ -244,20 +309,6 @@
         label: '{{ item.name }}'
       changed_when: true
 
-    - name: List active NetworkManager connections
-      ansible.builtin.command:
-        argv: [nmcli, -t, -f, 'UUID,TYPE,DEVICE', connection, show, --active]
-      register: dns_nm_active
-      changed_when: false
-      check_mode: false
-      when: dns_nm_migration.reset | length > 0
-
-    - name: Select the devices to reapply
-      ansible.builtin.set_fact:
-        dns_nm_reapply: >-
-          {{ dns_nm_active.stdout | default('')
-             | nm_reapply_targets(dns_nm_migration.reset) }}
-
     # Reapply updates DNS on the live connection without reconnecting it.
     - name: Reapply DNS on active migrated profiles
       ansible.builtin.command:
@@ -272,20 +323,6 @@
           {{ dns_nm_reapply.reconnect | join(', ') }}
       when: dns_nm_reapply.reconnect | length > 0
 
-- name: Keep the former DNS relay while profiles still use it
-  ansible.builtin.set_fact:
-    dns_relay_consumers_remaining: >-
-      {{ (dns_nm_migration.static | default([]) | length > 0)
-         or (dns_nm_migration.mixed | default([]) | length > 0)
-         or (dns_nm_reapply.reconnect | default([]) | length > 0) }}
-    dns_leftover_paths_to_remove: >-
-      {{ dns_leftover_paths | difference(dns_relay_files)
-         if ((dns_nm_migration.static | default([]) | length > 0)
-             or (dns_nm_migration.mixed | default([]) | length > 0)
-             or (dns_nm_reapply.reconnect | default([]) | length > 0))
-         else dns_leftover_paths }}
-  when: dns_relay_found | bool
-
 - name: Report that the DNS relay stays active for remaining profiles
   ansible.builtin.debug:
     msg: >-
@@ -295,7 +332,8 @@
       (dns_nm_migration.static | default([])
        + dns_nm_migration.mixed | default([]))
       | map(attribute='name') | unique | join(', ') }}. Active connections to
-      reconnect: {{ dns_nm_reapply.reconnect | default([]) | join(', ') }}.
+      reconnect: {{ (dns_nm_reapply.reconnect | default([])
+      + dns_nm_live_consumers | default([])) | unique | join(', ') }}.
   when:
     - dns_relay_found | bool
     - dns_relay_consumers_remaining | default(false) | bool

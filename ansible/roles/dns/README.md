@@ -62,10 +62,12 @@ User-defined networks take their subnets from `default-address-pools`. A
 `fixed-cidr` inside the bridge network is kept. One outside it stops the play,
 since Docker would refuse to start. An empty `daemon.json` is read as `{}`.
 
-Before any change, the role lists the port 53 listeners with `ss`. If a program
-other than resolved, or the relay dnsmasq it is about to stop, holds port 53 on
-the bridge address or on all addresses, the play stops and names it. The relay
-is recognized by the main PID of `dnsmasq.service`. libvirt's dnsmasq listens
+Before any change, the role reads the NetworkManager state and lists the port
+53 listeners with `ss`. If a program other than resolved holds port 53 on the
+bridge address or on all addresses, the play stops and names it. The relay
+dnsmasq, recognized by the main PID of `dnsmasq.service`, is ignored only when
+this run stops it. While profiles or connections still use it, it counts as a
+conflict like any other program. libvirt's dnsmasq listens
 on its own bridge addresses and does not conflict.
 
 After the `resolv.conf` switch, the play fails if resolved does not hold port
@@ -114,10 +116,11 @@ With the relay present:
   server left. It is reported unchanged, with the `server=` lines of the relay
   files as candidates. Profiles that mix loopback and remote servers are also
   reported and left unchanged. Profiles without IP settings are skipped.
-- While a static or mixed profile still uses the relay, or an active VPN
-  connection needs reconnecting after its profile changes, the relay service
+- While a static or mixed profile still uses the relay, or an active
+  connection still uses a loopback DNS server (a VPN that needs reconnecting
+  after its profile changes, on this run or an earlier one), the relay service
   and its identifying files stay in place. Update those profiles or reconnect
-  the VPN, then run the `dns` tag again to finish the migration.
+  the connection, then run the `dns` tag again to finish the migration.
 - Once no profile uses the relay, its files are backed up and removed, and
   `dnsmasq.service` is stopped and disabled.
 

@@ -76,8 +76,11 @@ make deploy TAGS=dns BECOME_PASS=1 2>&1 | tee ~/dns-migration.log
 ```
 
 With the relay, the role keeps dnsmasq and its files while a static or mixed
-profile still uses the loopback address, or an active VPN needs reconnecting.
-Update those profiles or reconnect the VPN, then run the tag again. Once no
+profile still uses the loopback address, or an active connection still uses a
+loopback DNS server, such as a VPN that needs reconnecting. Update those
+profiles or reconnect the connection, then run the tag again. A relay that
+stays and listens on all addresses blocks resolved on the Docker bridge: the
+play stops before any change and names it. Once no
 profile uses the relay, DNS lookups may fail for a few seconds between the
 dnsmasq stop and the `resolv.conf` switch. The play then checks that resolved
 answers, and fails if it does not.

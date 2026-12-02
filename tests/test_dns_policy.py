@@ -57,6 +57,17 @@ PROFILES = {
 }
 IPV4_RESET = ["ipv4.dns", "", "ipv4.ignore-auto-dns", "no"]
 IPV6_RESET = ["ipv6.dns", "", "ipv6.ignore-auto-dns", "no"]
+
+
+def without_loopback_profiles():
+    """PROFILES once no profile names a DNS server any more."""
+    migrated = json.loads(json.dumps(PROFILES))
+    for properties in migrated.values():
+        for family in ["ipv4", "ipv6"]:
+            properties[f"{family}.dns"] = ""
+    return migrated
+
+
 # Active connections: (UUID, DEVICE).
 ACTIVE = [("home", "wlan0"), ("vpn", "tun0")]
 # Mimics nmcli 1.58, checked against the real client:
@@ -64,7 +75,11 @@ ACTIVE = [("home", "wlan0"), ("vpn", "tun0")]
 #   given, and prints nothing for a setting the profile lacks;
 # - -t -f on one profile prints property:value lines, unescaped, and skips the
 #   settings the profile lacks;
-# - -t -f on a listing escapes ':' and backslash unless -e no is given.
+# - -t -f on a listing escapes ':' and backslash unless -e no is given;
+# - IP4.DNS and IP6.DNS, only set on an active connection, print one
+#   IP4.DNS[n]:server line per live server. The live servers follow the
+#   profile unless FAKE_NMCLI_LIVE gives others, as for a profile edited
+#   while its connection stayed up.
 # Unknown calls fail, so an unexpected command fails the play. Reapply fails
 # on tun devices to model a device NetworkManager cannot reapply in place.
 FAKE_NMCLI = r"""#!/usr/bin/env python3
@@ -74,6 +89,7 @@ with open(os.environ["FAKE_NMCLI_LOG"], "a") as log:
     log.write(json.dumps(args) + "\n")
 profiles = json.loads(os.environ["FAKE_NMCLI_PROFILES"])
 active = json.loads(os.environ["FAKE_NMCLI_ACTIVE"])
+live = json.loads(os.environ.get("FAKE_NMCLI_LIVE", "{}"))
 escape, values_only, terse, fields = True, False, False, None
 while args and args[0].startswith("-"):
     option = args.pop(0)
@@ -107,8 +123,19 @@ elif args[:2] == ["connection", "show"] and args[2:] == ["--active"]:
         }
         print(":".join(show(values[field]) for field in fields))
 elif args[:2] == ["connection", "show"] and len(args) == 3:
-    properties = profiles[args[2]]
+    uuid = args[2]
+    properties = profiles[uuid]
     for field in fields:
+        if field in ("IP4.DNS", "IP6.DNS"):
+            if values_only or uuid not in [item[0] for item in active]:
+                continue
+            setting = "ipv4.dns" if field == "IP4.DNS" else "ipv6.dns"
+            servers = live.get(uuid, {}).get(field)
+            if servers is None:
+                servers = [s for s in properties.get(setting, "").split(",") if s]
+            for index, server in enumerate(servers, 1):
+                print(f"{field}[{index}]:{server}")
+            continue
         if field not in properties:
             continue
         if values_only:
@@ -434,6 +461,48 @@ class DnsFilterTests(unittest.TestCase):
         with self.assertRaises(DNS.AnsibleFilterError):
             DNS.nm_reapply_targets("esc:802-3-ethernet", reset)
 
+    @staticmethod
+    def live_result(uuid, *lines):
+        return {"item": uuid, "stdout": "\n".join(lines)}
+
+    def test_live_loopback_connections_find_connections_still_on_the_relay(self):
+        results = [
+            self.live_result("v4", "connection.id:Office VPN", "IP4.DNS[1]:127.0.0.1"),
+            self.live_result(
+                "v6", "connection.id:Lab", "IP4.DNS[1]:192.0.2.1", "IP6.DNS[1]:::1"
+            ),
+            self.live_result(
+                "remote",
+                "connection.id:Home",
+                "IP4.DNS[1]:192.0.2.1",
+                "IP6.DNS[1]:2001:db8::1",
+            ),
+            self.live_result("none", "connection.id:Bridge port"),
+            # The name falls back to the UUID when nmcli gives none.
+            self.live_result("noname", "IP4.DNS[1]:127.0.0.53"),
+        ]
+        self.assertEqual(
+            DNS.nm_live_loopback_connections(results, []),
+            ["Office VPN", "Lab", "noname"],
+        )
+
+    def test_live_loopback_connections_skip_profiles_reapplied_this_run(self):
+        results = [
+            self.live_result("home", "connection.id:Home", "IP4.DNS[1]:127.0.0.1"),
+            self.live_result("vpn", "connection.id:VPN", "IP4.DNS[1]:127.0.0.1"),
+        ]
+        reset = [{"uuid": "home", "name": "Home", "settings": []}]
+        self.assertEqual(DNS.nm_live_loopback_connections(results, reset), ["VPN"])
+
+    def test_live_loopback_connections_ignore_other_properties(self):
+        # Only DNS servers count, not a loopback value in another property.
+        results = [
+            self.live_result(
+                "lo", "connection.id:127.0.0.1", "IP4.ADDRESS[1]:127.0.0.1/8"
+            )
+        ]
+        self.assertEqual(DNS.nm_live_loopback_connections(results, []), [])
+
     def test_docker_configuration_keeps_unrelated_keys(self):
         original = {
             "dns": ["192.0.2.1"],
@@ -529,11 +598,23 @@ class DnsTaskOrderTests(unittest.TestCase):
             "ansible.builtin.debug",
             "ansible.builtin.command",
         }
-        for task in before:
+        pending = list(before)
+        checked = []
+        while pending:
+            task = pending.pop(0)
             with self.subTest(task=task["name"]):
+                if "block" in task:
+                    # A block only groups tasks: everything it runs is checked.
+                    self.assertLessEqual(task.keys(), {"name", "when", "block"})
+                    pending.extend(task["block"])
+                    continue
                 self.assertTrue(read_only & task.keys())
                 if "ansible.builtin.command" in task:
                     self.assertIs(task["changed_when"], False)
+                checked.append(task["name"])
+        # The relay decision is taken from NetworkManager reads, before the check.
+        self.assertIn("Read the live DNS servers of active connections", checked)
+        self.assertIn("Keep the former DNS relay while profiles still use it", checked)
 
 
 @unittest.skipUnless(shutil.which("ansible-playbook"), "requires ansible-playbook")
@@ -646,7 +727,7 @@ class DnsTaskTests(unittest.TestCase):
     def detection_slice(self):
         return self.task_slice(
             "Find the standalone dnsmasq unit",
-            "Report legacy NetworkManager settings left in place",
+            "Read the NetworkManager DNS state of the former relay",
         )
 
     def run_profile_migration(self, relay_present, *arguments, legacy_files=()):
@@ -777,7 +858,7 @@ class DnsTaskTests(unittest.TestCase):
             [call for call in calls if "modify" in call or "reapply" in call]
         )
 
-    def leftover_play(self, relay_files, legacy_files, *arguments):
+    def leftover_play(self, relay_files, legacy_files, *arguments, profiles=None):
         tasks = self.detection_slice() + self.task_slice(
             "Create the DNS backup directories",
             "Remove files of the former DNS setup after backup",
@@ -791,6 +872,7 @@ class DnsTaskTests(unittest.TestCase):
                 "dns_backup_dir": str(self.work / "backup"),
             },
             *arguments,
+            profiles=profiles,
         )
 
     def test_leftovers_are_backed_up_by_full_path_then_removed(self):
@@ -805,7 +887,9 @@ class DnsTaskTests(unittest.TestCase):
         legacy = self.write(self.work / "conf.d/rc-manager.conf", OLD_GUIDE_RC_MANAGER)
         missing = self.work / "dnsmasq.d/home-failover.conf"
         contents = {path: path.read_text() for path in [first, second, legacy]}
-        self.leftover_play([first, second, missing], [legacy])
+        self.leftover_play(
+            [first, second, missing], [legacy], profiles=without_loopback_profiles()
+        )
         backups = self.work / "backup"
         for path, content in contents.items():
             with self.subTest(path=path):
@@ -894,7 +978,9 @@ class DnsTaskTests(unittest.TestCase):
         self.assertFalse(self.dnsmasq_stop_decision(False, True))
         self.assertFalse(self.dnsmasq_stop_decision(False, False))
 
-    def port_check(self, listeners, relay_present, succeed=True, relay_pid="11"):
+    def port_check(
+        self, listeners, relay_present, succeed=True, relay_pid="11", profiles=None
+    ):
         self.environment["FAKE_DNSMASQ_PID"] = relay_pid
         if relay_present:
             self.write(self.relay_file, "server=192.0.2.1\n")
@@ -913,6 +999,7 @@ class DnsTaskTests(unittest.TestCase):
                 "dns_legacy_files": [],
             },
             succeed=succeed,
+            profiles=profiles,
         )
 
     def test_foreign_port_53_listeners_stop_the_play_before_any_change(self):
@@ -923,13 +1010,28 @@ class DnsTaskTests(unittest.TestCase):
 
     def test_resolved_libvirt_and_the_relay_dnsmasq_do_not_conflict(self):
         self.port_check(SS_RESOLVED, relay_present=False)
-        self.port_check(SS_WILDCARD_DNSMASQ, relay_present=True)
+        # No profile uses the relay any more, so it stops before resolved starts.
+        self.port_check(
+            SS_WILDCARD_DNSMASQ,
+            relay_present=True,
+            profiles=without_loopback_profiles(),
+        )
+
+    def test_a_relay_that_stays_on_all_addresses_conflicts(self):
+        # Office static and Mixed servers keep the relay running.
+        output = self.port_check(SS_WILDCARD_DNSMASQ, relay_present=True, succeed=False)
+        self.assertIn("udp 0.0.0.0:53 (dnsmasq)", output)
+        self.assertIn("The former dnsmasq relay counts too", output)
 
     def test_a_dnsmasq_other_than_the_relay_still_conflicts(self):
         for relay_pid in ["12", "0"]:
             with self.subTest(relay_pid=relay_pid):
                 output = self.port_check(
-                    SS_WILDCARD_DNSMASQ, True, succeed=False, relay_pid=relay_pid
+                    SS_WILDCARD_DNSMASQ,
+                    True,
+                    succeed=False,
+                    relay_pid=relay_pid,
+                    profiles=without_loopback_profiles(),
                 )
                 self.assertIn("udp 0.0.0.0:53 (dnsmasq)", output)
 
@@ -1159,7 +1261,7 @@ class DnsTaskTests(unittest.TestCase):
         self.assertIn("outside the bridge network", output)
         self.assertEqual(daemon.read_text(), original)
 
-    def full_policy(self, profiles):
+    def full_policy(self, profiles, succeed=True):
         """Run every task of dns_policy.yml with Docker selected and the relay present."""
         tasks = self.task_slice(
             "Validate the DNS policy",
@@ -1197,6 +1299,7 @@ class DnsTaskTests(unittest.TestCase):
                 "Report Docker restart required",
             ],
             profiles=profiles,
+            succeed=succeed,
         )
 
     def test_second_run_after_a_relay_migration_changes_nothing(self):
@@ -1282,6 +1385,55 @@ class DnsTaskTests(unittest.TestCase):
         output = self.full_policy(migrated)
         self.assertIn("STAND-IN Stop and disable the standalone dnsmasq relay", output)
         self.assertFalse(self.relay_file.exists())
+
+    def prepare_relay_host(self):
+        self.write(self.work / "units/dnsmasq.service", "[Unit]\n")
+        self.write(self.work / "etc/nm/conf.d/rc-manager.conf", OLD_GUIDE_RC_MANAGER)
+        self.write(self.relay_file, "server=192.0.2.1\n")
+        self.write(
+            self.work / "run/stub-resolv.conf", STUB_HEADER + "nameserver 127.0.0.53\n"
+        )
+        self.write(
+            self.work / "etc/resolv.conf",
+            "# Generated by resolvconf\nnameserver 127.0.0.1\n",
+        )
+
+    # A VPN profile edited on an earlier run keeps 127.0.0.1 until it reconnects.
+    def test_relay_stays_while_a_live_connection_still_uses_it(self):
+        self.environment["FAKE_SS_OUTPUT"] = SS_RESOLVED
+        self.environment["FAKE_NMCLI_LIVE"] = json.dumps(
+            {"vpnrelay": {"IP4.DNS": ["127.0.0.1"]}}
+        )
+        self.active = [("home", "wlan0"), ("vpnrelay", "tun1")]
+        self.prepare_relay_host()
+        output = self.full_policy(without_loopback_profiles())
+        self.assertIn("kept because these NetworkManager profiles still use", output)
+        report = next(
+            line for line in output.splitlines() if "Active connections to" in line
+        )
+        self.assertIn("Relay VPN", report)
+        self.assertNotIn(
+            "STAND-IN Stop and disable the standalone dnsmasq relay", output
+        )
+        self.assertTrue(self.relay_file.exists())
+        self.assertFalse(
+            [c for c in self.nmcli_calls() if "modify" in c or "reapply" in c]
+        )
+
+    def test_relay_that_stays_on_all_addresses_stops_the_play_first(self):
+        self.environment["FAKE_SS_OUTPUT"] = SS_WILDCARD_DNSMASQ
+        self.environment["FAKE_DNSMASQ_PID"] = "11"
+        self.prepare_relay_host()
+        # Office static and Mixed servers keep the relay.
+        output = self.full_policy(PROFILES, succeed=False)
+        self.assertIn("Another program listens on port 53", output)
+        self.assertIn("udp 0.0.0.0:53 (dnsmasq)", output)
+        self.assertIn("The former dnsmasq relay counts too", output)
+        self.assertFalse(
+            [c for c in self.nmcli_calls() if "modify" in c or "reapply" in c]
+        )
+        self.assertFalse((self.work / "etc/resolved.conf.d/60-dns.conf").exists())
+        self.assertTrue(self.relay_file.exists())
 
     def detection_tasks(self):
         tasks = self.task_slice(
