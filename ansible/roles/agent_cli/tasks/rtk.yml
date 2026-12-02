@@ -27,44 +27,43 @@
           changed_when: true
           when: ansible_check_mode
 
-        - name: Create a private download directory
-          ansible.builtin.tempfile:
-            state: directory
-            prefix: rtk-
-          register: agent_cli_rtk_download
-          changed_when: false
+        # Check mode cannot download, so it only reports the release above.
+        - name: Download and place the RTK binary
           when: not ansible_check_mode
+          block:
+            - name: Create a private download directory
+              ansible.builtin.tempfile:
+                state: directory
+                prefix: rtk-
+              register: agent_cli_rtk_download
+              changed_when: false
 
-        - name: Download the RTK release archive
-          ansible.builtin.get_url:
-            url: '{{ agent_cli_rtk_url }}'
-            dest: '{{ agent_cli_rtk_download.path }}/{{ agent_cli_rtk_asset }}'
-            checksum: '{{ agent_cli_rtk_checksum }}'
-            mode: '0600'
-          when: not ansible_check_mode
+            - name: Download the RTK release archive
+              ansible.builtin.get_url:
+                url: '{{ agent_cli_rtk_url }}'
+                dest: '{{ agent_cli_rtk_download.path }}/{{ agent_cli_rtk_asset }}'
+                checksum: '{{ agent_cli_rtk_checksum }}'
+                mode: '0600'
 
-        - name: Unpack the RTK binary
-          ansible.builtin.unarchive:
-            src: '{{ agent_cli_rtk_download.path }}/{{ agent_cli_rtk_asset }}'
-            dest: '{{ agent_cli_rtk_download.path }}'
-            remote_src: true
-            include: [rtk]
-          when: not ansible_check_mode
+            - name: Unpack the RTK binary
+              ansible.builtin.unarchive:
+                src: '{{ agent_cli_rtk_download.path }}/{{ agent_cli_rtk_asset }}'
+                dest: '{{ agent_cli_rtk_download.path }}'
+                remote_src: true
+                include: [rtk]
 
-        - name: Ensure the RTK install directory exists
-          ansible.builtin.file:
-            path: '{{ agent_cli_rtk_bin_dir }}'
-            state: directory
-            mode: '0755'
-          when: not ansible_check_mode
+            - name: Ensure the RTK install directory exists
+              ansible.builtin.file:
+                path: '{{ agent_cli_rtk_bin_dir }}'
+                state: directory
+                mode: '0755'
 
-        - name: Place the RTK binary
-          ansible.builtin.copy:
-            src: '{{ agent_cli_rtk_download.path }}/rtk'
-            dest: '{{ agent_cli_rtk_bin_dir }}/rtk'
-            remote_src: true
-            mode: '0755'
-          when: not ansible_check_mode
+            - name: Place the RTK binary
+              ansible.builtin.copy:
+                src: '{{ agent_cli_rtk_download.path }}/rtk'
+                dest: '{{ agent_cli_rtk_bin_dir }}/rtk'
+                remote_src: true
+                mode: '0755'
       always:
         - name: Remove the download directory
           ansible.builtin.file:

@@ -47,13 +47,26 @@
     label: '{{ item.item.dest }}'
   notify: '{{ dotfiles_copy_handlers }}'
 
-- name: Copy files individually from {{ dotfiles_copy.dest }}
+# The copy module costs a round trip per file, changed or not (about 0.4 s
+# each): one call finds the files that differ, and only those are copied.
+- name: Find the files that differ from their source in {{ dotfiles_copy.dest }}
+  dotfiles_stale_files:
+    files: >-
+      {{ dotfiles_directory_contents.files | selectattr('isreg')
+         | map('dict2items')
+         | map('selectattr', 'key', 'in', ['dest', 'checksum', 'mode'])
+         | map('items2dict') | list }}
+  register: dotfiles_stale_copies
+
+- name: Copy the changed files of {{ dotfiles_copy.dest }}
   ansible.builtin.copy:
     src: '{{ item.path }}'
     dest: '{{ item.dest }}'
     mode: preserve
     backup: true
-  loop: '{{ dotfiles_directory_contents.files | selectattr("isreg") | list }}'
+  loop: >-
+    {{ dotfiles_directory_contents.files | selectattr('isreg')
+       | selectattr('dest', 'in', dotfiles_stale_copies.stale) | list }}
   loop_control:
     label: '{{ item.dest }}'
   register: dotfiles_directory_copies

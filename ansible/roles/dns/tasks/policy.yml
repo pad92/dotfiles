@@ -1,4 +1,7 @@
 ---
+# Not redundant with argument_specs: the spec accepts an unquoted YAML no
+# (False) for a str with a 'no' choice, but leaves the variable a boolean, and
+# resolved.conf would get LLMNR=False. It also accepts a string for a list.
 - name: Validate the DNS policy
   ansible.builtin.assert:
     quiet: true

@@ -1,6 +1,9 @@
 ---
+# service_facts takes about two seconds. A caller that has just read them,
+# with no service change since, sets cpu_power_services_current.
 - name: Read installed services
   ansible.builtin.service_facts:
+  when: not (cpu_power_services_current | default(false) | bool)
 
 - name: Query known CPU power managers
   ansible.builtin.systemd_service:

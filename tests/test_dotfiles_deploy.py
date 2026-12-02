@@ -277,6 +277,22 @@ class DotfilesDeployTests(unittest.TestCase):
         self.assertEqual(target.read_text(), "original\n")
         self.assertRegex(run(), r"changed=0\b")
 
+    # Only the files that differ are copied: a lost executable bit counts,
+    # and a run with nothing to fix copies nothing.
+    def test_mode_drift_is_restored_and_unchanged_files_are_not_copied(self):
+        home, _source, _sample, run = self.file_copy_fixture()
+        run()
+        script = home / ".config/waybar/modules/power-profile"
+        script.chmod(0o644)
+        output = run()
+        self.assertTrue(os.access(script, os.X_OK), output)
+        self.assertRegex(
+            output, r"changed: \[localhost\] => \(item=.*modules/power-profile\)"
+        )
+        output = run()
+        self.assertRegex(output, r"changed=0\b")
+        self.assertNotRegex(output, r"=> \(item=.*modules/power-profile\)")
+
     def test_individual_file_copy_reverts_local_drift(self):
         home, source, sample, run = self.file_copy_fixture()
         run()
@@ -291,7 +307,7 @@ class DotfilesDeployTests(unittest.TestCase):
         unmanaged.write_text("keep me\n")
         output = run("--check")
         self.assertEqual(target.read_text(), "modified\n")
-        self.assertIn("Copy files individually from .config/sample-app", output)
+        self.assertIn("Copy the changed files of .config/sample-app", output)
         output = run()
         self.assertEqual(target.read_text(), "original\n")
         self.assertTrue(

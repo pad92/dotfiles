@@ -195,6 +195,7 @@ gateway.
 | `dotfiles_initramfs`      | Regenerate the initramfs and report the images written.       |
 | `dotfiles_makepkg`        | Build a package with makepkg and report its output.           |
 | `dotfiles_obsolete_files` | Delete former role files that still hold the shipped content. |
+| `dotfiles_stale_files`    | List the deployed files that differ from their source.        |
 | `dotfiles_sysfs`          | Write sysfs controls and report the changes.                  |
 | `dotfiles_tree`           | List a source tree, hidden files and links included.          |
 

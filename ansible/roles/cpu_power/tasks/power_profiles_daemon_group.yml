@@ -24,6 +24,10 @@
       --tags packages,cpu_power.
   when: not ansible_check_mode
 
+# The services were read above, so the first read of power_manager_facts.yml
+# is skipped.
 - name: Make power-profiles-daemon the only CPU power manager
   ansible.builtin.include_tasks: power_profiles_daemon.yml
+  vars:
+    cpu_power_services_current: true
   when: "'power-profiles-daemon.service' in ansible_facts.services"

@@ -4,7 +4,6 @@
     quiet: true
     that: hardening_ipv6_enabled is boolean
     fail_msg: Use YAML true or false for hardening_ipv6_enabled.
-  tags: [kernel_hardening]
 
 - name: Check whether optional desktop sysctls are available
   ansible.builtin.stat:
@@ -19,7 +18,6 @@
     - name: BPF JIT hardening
       path: /proc/sys/net/core/bpf_jit_harden
   register: hardening_optional_sysctls
-  tags: [kernel_hardening]
 
 - name: Read the active mmap randomization setting
   ansible.builtin.command:
@@ -29,7 +27,6 @@
   # Read-only: the rendered policy depends on the current value.
   check_mode: false
   when: hardening_optional_sysctls.results[2].stat.exists
-  tags: [kernel_hardening]
 
 - name: Read the active unprivileged BPF setting
   ansible.builtin.command:
@@ -39,7 +36,6 @@
   # Read-only: the rendered policy depends on the current value.
   check_mode: false
   when: hardening_optional_sysctls.results[1].stat.exists
-  tags: [kernel_hardening]
 
 - name: Manage the desktop sysctl policy
   ansible.builtin.template:
@@ -49,14 +45,12 @@
     group: root
     mode: '0644'
     backup: true
-  tags: [kernel_hardening]
 
 - name: Parse the intended desktop sysctl settings
   ansible.builtin.set_fact:
     hardening_policy_entries: >-
       {{ lookup('ansible.builtin.template', 'hardening.conf.j2') |
          regex_findall('(?m)^\s*([A-Za-z0-9_.]+)\s*=\s*([^#\n]+)') }}
-  tags: [kernel_hardening]
 
 - name: Apply desktop sysctl settings through the sysctl module
   ansible.posix.sysctl:
@@ -68,7 +62,6 @@
   loop: '{{ hardening_policy_entries }}'
   loop_control:
     label: '/etc/sysctl.d/60-hardening.conf: {{ item.0 }}'
-  tags: [kernel_hardening]
 
 - name: Persist reversible unprivileged BPF restriction
   ansible.builtin.template:
@@ -80,7 +73,6 @@
     backup: true
   when: >-
     hardening_optional_sysctls.results[1].stat.exists
-  tags: [kernel_hardening]
 
 - name: Apply reversible unprivileged BPF restriction
   ansible.posix.sysctl:
@@ -93,4 +85,3 @@
     - hardening_optional_sysctls.results[1].stat.exists
     - hardening_unprivileged_bpf_disabled.stdout | default('') | trim == '0'
     - not ansible_check_mode
-  tags: [kernel_hardening]

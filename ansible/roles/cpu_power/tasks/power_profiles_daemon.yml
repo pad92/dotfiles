@@ -91,8 +91,11 @@
         state: absent
       when: cpu_power_manager_packages | length > 0
 
+    # The managers just stopped, so the services are read again.
     - name: Read CPU power manager states after removal
       ansible.builtin.import_tasks: power_manager_facts.yml
+      vars:
+        cpu_power_services_current: false
 
 # Check mode never removes anything, so a conflict is reported there instead
 # of stopping the simulation of the roles that follow.
