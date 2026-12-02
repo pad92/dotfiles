@@ -1214,17 +1214,6 @@ class ConfigOwnershipTests(unittest.TestCase):
             # Without force nothing is overwritten, so a running OBS is fine.
             self.assert_ran(self.run_config(work, False, obs_running=True))
 
-    def test_former_demo_launcher_is_removed(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            work = Path(tmp)
-            (work / "templates").symlink_to(ROLE / "templates")
-            launcher = work / "home/.local/share/applications/obs-demo.desktop"
-            launcher.parent.mkdir(parents=True)
-            launcher.write_text("[Desktop Entry]\nExec=obs --startvirtualcam\n")
-            self.assert_ran(self.run_config(work, False))
-            self.assertFalse(launcher.exists())
-            self.assertFalse((ROLE / "templates/obs-demo.desktop.j2").exists())
-
     def test_recording_keeps_the_canvas_and_streaming_encodes_once(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)

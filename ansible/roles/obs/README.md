@@ -132,8 +132,7 @@ is running.
 The virtual camera serves Teams and other web meetings. The role writes
 `/etc/modprobe.d/v4l2loopback.conf` with `exclusive_caps=1`, without which
 Chromium does not list the device, and `/etc/modules-load.d/v4l2loopback.conf`
-to load the module at boot. It also loads the module now. It removes the
-`zz-dotfiles-v4l2loopback.conf` files of earlier versions. A module already
+to load the module at boot. It also loads the module now. A module already
 loaded with other options stays loaded, since unloading it would cut a running
 camera. The run prints the reload command instead.
 

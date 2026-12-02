@@ -62,17 +62,6 @@
         mode: '0644'
       notify: Reload the power source udev rule
 
-    # The unit was first wanted by multi-user.target, which made an ordering
-    # cycle with power-profiles-daemon. systemctl enable keeps that link, as
-    # the unit stays enabled: remove it by hand.
-    - name: Remove the multi-user.target link of the power profile unit
-      ansible.builtin.file:
-        path: >-
-          {{ cpu_power_ppd_power_source_unit_path | dirname }}/multi-user.target.wants/{{
-          cpu_power_ppd_power_source_unit_path | basename }}
-        state: absent
-      notify: Reload the systemd units
-
     # Check mode writes no unit, so systemd would not find a new one.
     - name: Enable the power profile unit at boot
       ansible.builtin.systemd_service:

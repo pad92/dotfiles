@@ -267,9 +267,6 @@ NetworkManager.
 ln -sf ../run/systemd/resolve/stub-resolv.conf /mnt/etc/resolv.conf
 ```
 
-The same role migrates hosts installed with the earlier openresolv
-instructions; follow the [DNS migration note](./dns-migration.md).
-
 ### Wi-Fi and audio
 
 Nothing is needed here. The

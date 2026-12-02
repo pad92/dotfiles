@@ -18,7 +18,6 @@
     ".github/workflows/README.md": "GitHub Actions",
     ".gitlab/README.md": "GitLab CI",
     "ansible/roles": "Roles",
-    "dist/arch/dns-migration.md": "DNS migration",
     "dist/arch/install.md": "Installation"
   },
   "nav_exclude": ["ansible/roles/*/files/*"],

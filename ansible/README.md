@@ -188,16 +188,15 @@ gateway.
 
 ### Custom modules
 
-| Module                     | Purpose                                                       |
-| :------------------------- | :------------------------------------------------------------ |
-| `dotfiles_aur`             | Install AUR packages with yay or paru.                        |
-| `dotfiles_backup`          | Move a conflicting path to `.bak` atomically.                 |
-| `dotfiles_initramfs`       | Regenerate the initramfs and report the images written.       |
-| `dotfiles_makepkg`         | Build a package with makepkg and report its output.           |
-| `dotfiles_obsolete_files`  | Delete former role files that still hold the shipped content. |
-| `dotfiles_retired_plugins` | Remove the Vundle and tpm leftovers, keeping unsaved work.    |
-| `dotfiles_sysfs`           | Write sysfs controls and report the changes.                  |
-| `dotfiles_tree`            | List a source tree, hidden files and links included.          |
+| Module                    | Purpose                                                       |
+| :------------------------ | :------------------------------------------------------------ |
+| `dotfiles_aur`            | Install AUR packages with yay or paru.                        |
+| `dotfiles_backup`         | Move a conflicting path to `.bak` atomically.                 |
+| `dotfiles_initramfs`      | Regenerate the initramfs and report the images written.       |
+| `dotfiles_makepkg`        | Build a package with makepkg and report its output.           |
+| `dotfiles_obsolete_files` | Delete former role files that still hold the shipped content. |
+| `dotfiles_sysfs`          | Write sysfs controls and report the changes.                  |
+| `dotfiles_tree`           | List a source tree, hidden files and links included.          |
 
 ## Cleaning up
 

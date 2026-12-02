@@ -18,11 +18,6 @@ argument_specs:
       dotfiles_source_root:
         type: path
         description: Controller directory that mirrors the home tree to copy.
-      dotfiles_legacy_link_root:
-        type: path
-        description: >-
-          Directory that earlier versions linked into the home; links that
-          still point there are replaced by copies.
       dotfiles_icon_theme:
         type: str
         description: Icon theme written into the GTK, hyprtoolkit and Mako configurations.
@@ -85,14 +80,6 @@ argument_specs:
             type: str
             required: true
             description: Commit the clone is moved to.
-      dotfiles_retired_plugin_paths:
-        type: list
-        elements: path
-        description: Vundle and tpm paths removed from the home directory.
-      dotfiles_retired_plugin_parents:
-        type: list
-        elements: path
-        description: Parents of the retired plugin paths, removed once empty.
       dotfiles_hyprlock_wallpaper_source:
         type: path
         description: Hyprlock background, relative to the repository root.

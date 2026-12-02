@@ -25,10 +25,6 @@ argument_specs:
       power_save_modprobe_path:
         type: path
         description: modprobe file the role writes.
-      power_save_legacy_modprobe_paths:
-        type: list
-        elements: path
-        description: Earlier names of the options file, removed on every run.
       power_save_module_options:
         type: list
         elements: dict

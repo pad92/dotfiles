@@ -23,10 +23,6 @@ power_save_module_directory: /sys/module
 # word whatever their name.
 power_save_modprobe_directory: /etc/modprobe.d
 power_save_modprobe_path: /etc/modprobe.d/power-save.conf
-# Earlier names of the options file, removed on every run.
-power_save_legacy_modprobe_paths:
-  - /etc/modprobe.d/zz-dotfiles-power-save.conf
-  - /etc/modprobe.d/00-dotfiles-power-save.conf
 # Options per loaded kernel module. Within a group, only the first loaded
 # module gets its options: snd_hda_intel and snd_ac97_codec are the two audio
 # codec drivers.
