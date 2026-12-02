@@ -111,6 +111,11 @@ Release history and changes planned for the next version.
 
 ### Changed
 
+- **Ansible run time**: `cpu_power` no longer reads the services a second
+  time right after `power_profiles_daemon_group.yml` has read them (about two
+  seconds per run). `hardening` sets the `kernel_hardening` tag once, on its
+  import, and the RTK install groups its download steps under one check-mode
+  condition.
 - **Claude Code**: the `dotfiles_claude` tag now sets
   `CLAUDE_CODE_DISABLE_1M_CONTEXT` to `0`, so the 1M-token context stays
   available instead of being turned off on every run.
