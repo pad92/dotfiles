@@ -807,6 +807,53 @@ class FirefoxPolicyTests(unittest.TestCase):
         again = obs.obs_firefox_policies(json.dumps({"policies": policies}))
         self.assertEqual(again["policies"], policies)
 
+    def test_turning_the_policy_off_clears_the_saved_preference(self):
+        existing = json.dumps(
+            {
+                "policies": {
+                    "Preferences": {
+                        self.PREF: {"Value": False, "Status": "user"},
+                        "browser.tabs.warnOnClose": False,
+                    }
+                }
+            }
+        )
+        preferences = obs.obs_firefox_policies(existing, False)["policies"][
+            "Preferences"
+        ]
+        # "user" left false in prefs.js; only "clear" resets it at each start.
+        self.assertEqual(preferences[self.PREF], {"Status": "clear"})
+        self.assertIs(preferences["browser.tabs.warnOnClose"], False)
+
+    def test_turning_the_policy_off_clears_the_default_status_of_earlier_runs(self):
+        earlier = {
+            "policies": {
+                "Preferences": {self.PREF: {"Value": False, "Status": "default"}}
+            }
+        }
+        self.assertEqual(
+            obs.obs_firefox_policies(json.dumps(earlier), False),
+            {"policies": {"Preferences": {self.PREF: {"Status": "clear"}}}},
+        )
+
+    def test_turning_the_policy_off_leaves_other_values_alone(self):
+        foreign = {
+            "policies": {
+                "Preferences": {self.PREF: {"Value": True, "Status": "locked"}}
+            }
+        }
+        locked = {
+            "policies": {
+                "Preferences": {self.PREF: {"Value": False, "Status": "locked"}}
+            }
+        }
+        unrelated = {"policies": {"DisableTelemetry": True}}
+        for document in (foreign, locked, unrelated, {}):
+            with self.subTest(document=document):
+                self.assertEqual(
+                    obs.obs_firefox_policies(json.dumps(document), False), document
+                )
+
     def test_malformed_policies_are_refused_not_replaced(self):
         for text in ("{", "[]", '{"policies": []}', '{"policies": {"Preferences": 1}}'):
             with self.subTest(text=text), self.assertRaises(AnsibleFilterError):
@@ -815,7 +862,7 @@ class FirefoxPolicyTests(unittest.TestCase):
         with self.assertRaises(AnsibleFilterError):
             obs.obs_firefox_policies({"policies": {}})
 
-    def run_play(self, work, firefox_installed=True):
+    def run_play(self, work, firefox_installed=True, enabled=True):
         tasks = yaml.safe_load((ROLE / "tasks/firefox.yml").read_text())
         for task in tasks:
             for module in task.values():
@@ -835,6 +882,8 @@ class FirefoxPolicyTests(unittest.TestCase):
                         "connection": "local",
                         "gather_facts": False,
                         "vars": {
+                            "obs_virtualcam_enabled": True,
+                            "obs_virtualcam_firefox_v4l2": enabled,
                             "obs_firefox_binary_path": str(binary),
                             "obs_firefox_policies_file": str(
                                 work / "etc/firefox/policies/policies.json"
@@ -886,6 +935,40 @@ class FirefoxPolicyTests(unittest.TestCase):
             self.assertIn("changed=1", first.stdout)
             written = json.loads(policies.read_text())["policies"]["Preferences"]
             self.assertEqual(written[self.PREF], {"Value": False, "Status": "user"})
+
+    def test_role_clears_its_preference_when_turned_off(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            policies = work / "etc/firefox/policies/policies.json"
+            policies.parent.mkdir(parents=True)
+            policies.write_text('{"policies": {"DisableTelemetry": true}}\n')
+            on = self.run_play(work)
+            self.assertEqual(on.returncode, 0, on.stdout + on.stderr)
+            off = self.run_play(work, enabled=False)
+            self.assertEqual(off.returncode, 0, off.stdout + off.stderr)
+            self.assertIn("changed=1", off.stdout)
+            written = json.loads(policies.read_text())["policies"]
+            self.assertEqual(written["Preferences"][self.PREF], {"Status": "clear"})
+            self.assertTrue(written["DisableTelemetry"])
+            again = self.run_play(work, enabled=False)
+            self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
+            self.assertIn("changed=0", again.stdout)
+
+    def test_role_turned_off_leaves_policies_it_did_not_write(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            absent = self.run_play(work, enabled=False)
+            self.assertEqual(absent.returncode, 0, absent.stdout + absent.stderr)
+            self.assertFalse((work / "etc").exists())
+            policies = work / "etc/firefox/policies/policies.json"
+            policies.parent.mkdir(parents=True)
+            # Not in to_nice_json layout: a rewrite would show.
+            text = '{"policies":{"DisableTelemetry":true}}'
+            policies.write_text(text)
+            result = self.run_play(work, enabled=False)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("changed=0", result.stdout)
+            self.assertEqual(policies.read_text(), text)
 
     def test_role_stops_on_invalid_policies_and_leaves_them(self):
         with tempfile.TemporaryDirectory() as tmp:

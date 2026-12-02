@@ -104,7 +104,9 @@ argument_specs:
         description: Number of the /dev/video device of the virtual camera, from 0 to 63.
       obs_virtualcam_firefox_v4l2:
         type: bool
-        description: Whether a Firefox policy makes Firefox read cameras through V4L2.
+        description: >-
+          Whether a Firefox policy makes Firefox read cameras through V4L2. False clears the
+          preference the role set earlier.
       obs_firefox_binary_path:
         type: path
         description: Firefox binary whose presence enables the Firefox policy.
