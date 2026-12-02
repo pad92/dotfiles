@@ -77,8 +77,13 @@ class PowerSourceSwitchTests(unittest.TestCase):
             / "rules.d/80-power.rules",
             "cpu_power_ppd_power_source_state_path": self.work / "run/source",
         }
+        # systemd, udev and /run directories exist on any host, but not
+        # /usr/local/libexec: Arch Linux does not ship it, so the role must
+        # create it (the first PadsP5560 deployment failed there).
+        self.libexec = self.work / "libexec"
         for path in self.paths.values():
-            path.parent.mkdir(parents=True, exist_ok=True)
+            if path.parent != self.libexec:
+                path.parent.mkdir(parents=True, exist_ok=True)
         self.env = {
             **os.environ,
             "PATH": f"{self.bin}:{os.environ['PATH']}",
@@ -182,6 +187,17 @@ class PowerSourceSwitchTests(unittest.TestCase):
         output = self.run_role(cpu_power_ppd_battery_profile="power-saver")
         self.assertIn("changed=0", output)
         self.assertNotIn(["start", UNIT], self.calls())
+
+    def test_install_creates_a_missing_libexec_directory(self):
+        self.assertFalse(self.libexec.exists())
+        self.run_role(cpu_power_ppd_battery_profile="power-saver")
+        self.assertEqual(self.libexec.stat().st_mode & 0o777, 0o755)
+        for name in (
+            "cpu_power_ppd_on_battery_path",
+            "cpu_power_ppd_power_source_switch_path",
+        ):
+            with self.subTest(path=name):
+                self.assertTrue(os.access(self.paths[name], os.X_OK))
 
     def test_switch_follows_the_power_source_and_nothing_else(self):
         self.run_role(cpu_power_ppd_battery_profile="power-saver")
