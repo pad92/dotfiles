@@ -110,14 +110,6 @@ dotfiles_openrazer_enabled: >-
 dotfiles_openrazer_unit: /usr/lib/systemd/user/openrazer-daemon.service
 # Set it to false in host_vars/<hostname>.yml to stop hypridle.
 dotfiles_hypridle_enabled: true
-# User unit links removed from the repository; deployment deletes them when
-# they are still symlinks (paths are relative to the user systemd directory).
-dotfiles_obsolete_user_unit_links:
-  # Tracker 3 became localsearch, whose units are static and D-Bus activated.
-  - gnome-session.target.wants/tracker-miner-fs-3.service
-  - gnome-session.target.wants/tracker-miner-rss-3.service
-  # No role installs arch-update; a link to an installed timer is kept.
-  - timers.target.wants/arch-update.timer
 dotfiles_systemd_graphical_units:
   - appimage-integrate.path
   - appimage-integrate.service

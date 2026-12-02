@@ -48,7 +48,6 @@ comments each one.
 | `dotfiles_openrazer_enabled`           | `true` when `25_razer` is in `packages_selected_groups`                              | Enable `openrazer-daemon.service`.                                                        |
 | `dotfiles_openrazer_unit`              | `/usr/lib/systemd/user/openrazer-daemon.service`                                     | Unit that must exist before it is enabled.                                                |
 | `dotfiles_hypridle_enabled`            | `true`                                                                               | `false` stops and disables `hypridle.service`.                                            |
-| `dotfiles_obsolete_user_unit_links`    | Two Tracker 3 links and the `arch-update.timer` link                                 | Unit links removed while they are broken.                                                 |
 | `dotfiles_systemd_graphical_units`     | 8 units                                                                              | User units enabled and started with the graphical session.                                |
 | `dotfiles_files`                       | 15 files                                                                             | Single files copied to the home directory.                                                |
 | `dotfiles_templates`                   | 10 templates                                                                         | Templates and their destinations. An entry may set its own `mode`.                        |
@@ -350,12 +349,6 @@ dotfiles_hypridle_enabled: false
 is selected and `dotfiles_openrazer_unit` exists, the role enables it with
 `systemctl --user enable`. It never disables it, since an unplugged device does
 not prove the host has none.
-
-`dotfiles_obsolete_user_unit_links` lists unit links the repository no longer
-ships, relative to `~/.config/systemd/user`. The role deletes each one that is
-still a broken symlink. It leaves alone a regular file at that path, and a
-link to an installed unit, which `systemctl --user enable` created on the
-host.
 
 ### AppImage integration
 

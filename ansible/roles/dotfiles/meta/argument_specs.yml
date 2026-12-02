@@ -113,12 +113,6 @@ argument_specs:
       dotfiles_hypridle_enabled:
         type: bool
         description: Whether hypridle runs.
-      dotfiles_obsolete_user_unit_links:
-        type: list
-        elements: path
-        description: >-
-          User unit links deleted when they are still symlinks, relative to the
-          user systemd directory.
       dotfiles_systemd_graphical_units:
         type: list
         elements: str

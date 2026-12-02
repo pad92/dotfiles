@@ -322,18 +322,6 @@ class LactFilterTests(unittest.TestCase):
     def test_gpu_listing_ignores_blank_lines(self):
         self.assertEqual(lact.lact_gpu_ids(f"\n0: {self.GPU} (AMD)\n\n"), [self.GPU])
 
-    def test_legacy_profile_names_are_migrated(self):
-        result = self.config(
-            {
-                "version": 7,
-                "profiles": {"Balance": {"gpus": {}}},
-                "current_profile": "Balance",
-            }
-        )
-        self.assertIn("Auto", result["profiles"])
-        self.assertNotIn("Balance", result["profiles"])
-        self.assertEqual(result["current_profile"], "Auto")
-
     def test_profiles_without_selected_vendor_are_skipped(self):
         result = self.config(
             nvidia_gpu_ids=[],
@@ -341,27 +329,11 @@ class LactFilterTests(unittest.TestCase):
         )
         self.assertNotIn("NvidiaOnly", result["profiles"])
 
-    def test_legacy_profile_does_not_replace_an_existing_profile(self):
-        result = self.config(
-            {
-                "version": 7,
-                "profiles": {
-                    "Balance": {"gpus": {}},
-                    "Auto": {"gpus": {self.GPU: {"performance_level": "high"}}},
-                },
-                "current_profile": "Auto",
-            }
-        )
-        self.assertEqual(
-            result["profiles"]["Auto"]["gpus"][self.GPU]["performance_level"], "high"
-        )
-
     def test_invalid_inputs_are_rejected(self):
         cases = [
             {"amd_gpu_ids": "bad"},
             {"profiles": []},
             {"gpu_ids": ["other"]},
-            {"gpu_ids": [self.GPU, self.GPU.lower()]},
             {"profiles": {1: {}}},
             {"profiles": {"Auto": "bad"}},
         ]

@@ -760,8 +760,8 @@ def obs_firefox_policies(existing: Any, enabled: bool = True) -> dict[str, Any]:
     ``existing`` is the current ``policies.json`` text, or empty when there is
     none. Other policies and preferences are kept. Enabled, the preference uses
     the ``user`` status: Firefox sets it again at each start, over a value left
-    in prefs.js, which wins over the ``default`` status of earlier versions. It
-    can still be changed in about:config until Firefox restarts.
+    in prefs.js, which a ``default`` status would not. It can still be changed
+    in about:config until Firefox restarts.
 
     A ``user`` value stays in prefs.js after the policy is gone. Disabled, the
     false value this role wrote becomes ``clear``, which resets the preference
@@ -792,12 +792,12 @@ def obs_firefox_policies(existing: Any, enabled: bool = True) -> dict[str, Any]:
         document["policies"] = policies
         return document
     entry = preferences.get(FIREFOX_PIPEWIRE_CAMERA_PREF)
-    # Only the value this role writes (``default`` from earlier versions): a
-    # locked or true value belongs to someone else.
+    # Only the value this role writes: a locked, default or true value
+    # belongs to someone else.
     if (
         isinstance(entry, dict)
         and entry.get("Value") is False
-        and entry.get("Status", "default") in ("default", "user")
+        and entry.get("Status") == "user"
     ):
         preferences[FIREFOX_PIPEWIRE_CAMERA_PREF] = {"Status": "clear"}
     return document

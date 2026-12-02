@@ -195,10 +195,10 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
                 check=True,
             ).stdout
 
-        for target in ["deploy", "check", "ansible-backup-ls", "ansible-backup-rm"]:
+        for target in ["deploy", "check", "clean"]:
             self.assertNotIn("ANSIBLE_VAULT_PASSWORD_FILE", dry_run(target))
         (self.work / ".vault").write_text("secret\n")
-        for target in ["deploy", "check", "ansible-backup-ls", "ansible-backup-rm"]:
+        for target in ["deploy", "check", "clean"]:
             self.assertIn(
                 f'ANSIBLE_VAULT_PASSWORD_FILE="{self.work}/.vault"', dry_run(target)
             )
@@ -1191,60 +1191,105 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
             *(["--check"] if check else []),
         )
 
-    # service_facts takes about two seconds: power_profiles_daemon_group.yml
-    # has just read them, so the first read of power_profiles_daemon.yml is
-    # skipped, but the read after a removal and every other caller read again.
-    def test_service_facts_are_read_again_only_when_they_may_have_changed(self):
+    # service_facts takes about two seconds. power_profiles_daemon_group.yml
+    # has just read the services, so the first read of power_profiles_daemon.yml
+    # is skipped, but the read after a removal must happen. This runs the real
+    # include and imports: an include parameter outranks the vars of an import
+    # inside it, which a check of the YAML alone does not show.
+    def test_services_are_read_again_after_a_removal(self):
+        tasks_directory = self.work / "tasks"
+        tasks_directory.mkdir()
         facts = yaml.safe_load(
             (ROLES / "cpu_power/tasks/power_manager_facts.yml").read_text()
         )
-        for task in facts:
-            if "ansible.builtin.service_facts" in task:
-                del task["ansible.builtin.service_facts"]
-                task["ansible.builtin.debug"] = {"msg": "READ SERVICES"}
-            elif "ansible.builtin.systemd_service" in task:
-                del task["ansible.builtin.systemd_service"]
-                task["ansible.builtin.debug"] = {"msg": "QUERY {{ item }}"}
-        cases = {None: True, False: True, True: False}
-        for current, reads in cases.items():
-            with self.subTest(current=current):
-                variables = {
-                    "cpu_power_managers": ["tlp.service"],
-                    "ansible_facts": {"services": {}},
-                }
-                if current is not None:
-                    variables["cpu_power_services_current"] = current
-                output = self.run_play(
-                    [
-                        {
-                            "hosts": "localhost",
-                            "connection": "local",
-                            "gather_facts": False,
-                            "vars": variables,
-                            "tasks": facts,
-                        }
-                    ]
-                )
-                self.assertEqual("READ SERVICES" in output, reads, output)
+        read = next(t for t in facts if "ansible.builtin.service_facts" in t)
+        # A read counts itself; once a read happened after the removal, the
+        # removed manager is gone from the services.
+        stand_in_facts = [
+            {
+                "name": read["name"],
+                "when": read["when"],
+                "ansible.builtin.set_fact": {
+                    "test_reads": "{{ test_reads | default(0) | int + 1 }}"
+                },
+            },
+            {
+                "name": "Record the CPU power managers",
+                "ansible.builtin.set_fact": {
+                    "cpu_power_active_managers": (
+                        "{{ ['power-profiles-daemon.service']"
+                        " + ([] if test_reads | default(0) | int > 0"
+                        " else ['tlp.service']) }}"
+                    )
+                },
+            },
+        ]
+        (tasks_directory / "power_manager_facts.yml").write_text(
+            yaml.safe_dump(stand_in_facts)
+        )
 
+        def stand_in(task):
+            name = task.get("name", "")
+            if "ansible.builtin.include_tasks" in task:
+                return {"name": name, "ansible.builtin.debug": {"msg": name}}
+            if name.startswith("Find the unit files"):
+                task["ansible.builtin.command"]["argv"] = [
+                    "printf",
+                    "/usr/lib/systemd/system/%s",
+                    "{{ item }}",
+                ]
+            elif name.startswith("Find the packages"):
+                task["ansible.builtin.command"]["argv"] = ["echo", "tlp"]
+            for module in (
+                "ansible.builtin.systemd_service",
+                "community.general.pacman",
+            ):
+                if module in task:
+                    del task[module]
+                    task["ansible.builtin.debug"] = {"msg": "STAND-IN " + name}
+            for key in ("block", "rescue", "always"):
+                if key in task:
+                    task[key] = [stand_in(child) for child in task[key]]
+            return task
+
+        ppd = yaml.safe_load(
+            (ROLES / "cpu_power/tasks/power_profiles_daemon.yml").read_text()
+        )
+        (tasks_directory / "power_profiles_daemon.yml").write_text(
+            yaml.safe_dump([stand_in(task) for task in ppd])
+        )
         group = yaml.safe_load(
             (ROLES / "cpu_power/tasks/power_profiles_daemon_group.yml").read_text()
         )
         include = next(t for t in group if "ansible.builtin.include_tasks" in t)
-        self.assertIs(include["vars"]["cpu_power_services_current"], True)
-        ppd = yaml.safe_load(
-            (ROLES / "cpu_power/tasks/power_profiles_daemon.yml").read_text()
+        defaults = yaml.safe_load((ROLES / "cpu_power/defaults/main.yml").read_text())
+        output = self.run_play(
+            [
+                {
+                    "hosts": "localhost",
+                    "connection": "local",
+                    "gather_facts": False,
+                    "vars": {
+                        "cpu_power_managers": defaults["cpu_power_managers"],
+                        "cpu_power_ppd_conflict_action": "remove",
+                        "ansible_facts": {"os_family": "Archlinux"},
+                    },
+                    "tasks": [
+                        {
+                            "name": include["name"],
+                            "ansible.builtin.include_tasks": str(
+                                tasks_directory / "power_profiles_daemon.yml"
+                            ),
+                            "vars": include["vars"],
+                        },
+                        {"ansible.builtin.debug": {"msg": "READS={{ test_reads }}"}},
+                    ],
+                }
+            ]
         )
-        pending, reads = list(ppd), []
-        while pending:
-            task = pending.pop(0)
-            pending[:0] = task.get("block", [])
-            if task.get("ansible.builtin.import_tasks") == "power_manager_facts.yml":
-                reads.append(task)
-        self.assertEqual(
-            [task.get("vars", {}).get("cpu_power_services_current") for task in reads],
-            [None, False],
-        )
+        self.assertIn("STAND-IN Stop and disable conflicting CPU power", output)
+        # Skipped once (just read), then read after the removal.
+        self.assertIn("READS=1", output)
 
     def test_removal_stops_every_conflict_and_uninstalls_only_unwanted_owners(self):
         output = self.run_ppd_tasks(

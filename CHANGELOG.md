@@ -118,7 +118,8 @@ Release history and changes planned for the next version.
   files against 4.1 s now on an unchanged run.
 - **Ansible run time**: `cpu_power` no longer reads the services a second
   time right after `power_profiles_daemon_group.yml` has read them (about two
-  seconds per run). `hardening` sets the `kernel_hardening` tag once, on its
+  seconds per run); it still reads them again after removing a conflicting
+  CPU power manager. `hardening` sets the `kernel_hardening` tag once, on its
   import, and the RTK install groups its download steps under one check-mode
   condition.
 - **Claude Code**: the `dotfiles_claude` tag now sets
@@ -334,6 +335,22 @@ Release history and changes planned for the next version.
 
 ### Removed
 
+- **More compatibility code**: `lact` no longer renames the `Balance`,
+  `Silence`, `Performance` and `Jeux-perf` profiles, no longer recognizes the
+  AMD values of earlier releases, and no longer repairs the case of GPU IDs
+  (LACT writes them as it lists them; settings for a GPU it does not list
+  still stop the run). `obs` clears only the Firefox preference it writes
+  (`user` status). `dotfiles_obsolete_user_unit_links` and the Makefile names
+  `ANSIBLE_BACKUP_ROOT`, `ansible-backup-ls` and `ansible-backup-rm` are gone:
+  use `CLEAN_ROOT` and `make clean`.
+  Two effects on a host not deployed since the matching change: an AMD entry
+  with the fixed mode indexes of an earlier release, on a GPU that has lost
+  the mode, is now kept as a user choice; and a Firefox entry
+  `{"Value": false}` without `Status` stays when the camera policy is turned
+  off.
+- **Leftovers of earlier versions** now go through `make clean`
+  (`RETIRED_SYSTEM_FILES`, `RETIRED_HOME_PATHS` in `scripts/clean_obsolete.py`)
+  instead of the roles, after `REMOVE` is typed.
 - **Migration code**, now that every host runs the current layout. The roles
   no longer look for, back up or remove what earlier versions left:
   - `dns`: the dnsmasq relay, its NetworkManager profiles and the legacy
@@ -355,6 +372,10 @@ Release history and changes planned for the next version.
 
 ### Fixed
 
+- **cpu_power**: after removing a conflicting CPU power manager, the role
+  reads the services again. The skipped first read used an include parameter,
+  which outranked the variable that forces the second read, so the role failed
+  on "Require a single CPU power manager" right after a successful removal.
 - **Battery (PadsP5560)**: `dotfiles-power-profile.service` is wanted by
   `graphical.target` instead of `multi-user.target`. power-profiles-daemon
   orders itself after `multi-user.target`, so the old install made an ordering

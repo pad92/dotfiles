@@ -25,6 +25,13 @@ ROLE_PROFILES = yaml.safe_load(
 )["lact_profiles"]
 FIXTURES = Path(__file__).parent / "fixtures/lact_pp_power_profile_mode"
 GPU = "1002:73BF-1002:0E3A-0000:03:00.0"
+# The fallback level of each role profile, for a GPU without the power
+# profile modes the role names.
+FALLBACKS = {
+    "Auto": {"performance_level": "auto"},
+    "Adaptive": {"performance_level": "auto"},
+    "PreferMaximumPerformance": {"performance_level": "high"},
+}
 
 
 def mode_file(card: str) -> str:
@@ -118,10 +125,8 @@ class PowerProfileModeResolutionTests(unittest.TestCase):
                 "PreferMaximumPerformance": "3D_FULL_SCREEN",
             },
         )
-        # The fallback is what the role wrote before power profile modes.
         self.assertEqual(
-            {name: p["fallback"] for name, p in ROLE_PROFILES.items()},
-            LACT.PREVIOUS_AMD_DEFAULTS,
+            {name: p["fallback"] for name, p in ROLE_PROFILES.items()}, FALLBACKS
         )
 
     def test_indexes_come_from_the_gpu_file(self):
@@ -159,9 +164,7 @@ class PowerProfileModeResolutionTests(unittest.TestCase):
         # LACT on the last applied mode, so the whole GPU falls back.
         for card in ["vangogh", None]:
             with self.subTest(card=card):
-                self.assertEqual(
-                    gpu_settings(resolved({}, card)), LACT.PREVIOUS_AMD_DEFAULTS
-                )
+                self.assertEqual(gpu_settings(resolved({}, card)), FALLBACKS)
 
     # The warning names the real cause: a file the role could not read is not
     # a GPU without the mode.
@@ -198,8 +201,9 @@ class PowerProfileModeResolutionTests(unittest.TestCase):
             {"power_profile_mode": "VR", "fallback": "auto"},
             {"power_profile_mode": "VR", "fallback": {"power_profile_mode": "VIDEO"}},
         ]:
-            with self.subTest(settings=settings), self.assertRaises(
-                LACT.AnsibleFilterError
+            with (
+                self.subTest(settings=settings),
+                self.assertRaises(LACT.AnsibleFilterError),
             ):
                 resolved({}, "rx6900xt", {"Auto": settings})
         with self.assertRaises(LACT.AnsibleFilterError):
@@ -225,7 +229,7 @@ class PowerProfileModeMigrationTests(unittest.TestCase):
         }
 
     def test_role_written_values_follow_the_gpu_and_keep_fans(self):
-        pr128 = {
+        modes = {
             "Auto": {"performance_level": "manual", "power_profile_mode_index": 0},
             "Adaptive": {"performance_level": "manual", "power_profile_mode_index": 2},
             "PreferMaximumPerformance": {
@@ -233,25 +237,20 @@ class PowerProfileModeMigrationTests(unittest.TestCase):
                 "power_profile_mode_index": 1,
             },
         }
-        for origin, entries in [
-            ("before modes", LACT.PREVIOUS_AMD_DEFAULTS),
-            ("fixed indexes", pr128),
+        # The resolved modes and the fallback are what the role writes.
+        for origin, entries, card, target in [
+            ("fallback", FALLBACKS, "rx6900xt", modes),
+            ("fallback", FALLBACKS, "vangogh", FALLBACKS),
+            ("modes", modes, "rx6900xt", modes),
         ]:
-            for card, target in [
-                ("rx6900xt", pr128),
-                ("vangogh", LACT.PREVIOUS_AMD_DEFAULTS),
-            ]:
-                with self.subTest(origin=origin, card=card):
-                    result = resolved(self.existing(entries), card)
-                    self.assertEqual(
-                        gpu_settings(result),
-                        {
-                            name: {**value, **self.FANS}
-                            for name, value in target.items()
-                        },
-                    )
-                    # A second run changes nothing.
-                    self.assertEqual(resolved(result, card), result)
+            with self.subTest(origin=origin, card=card):
+                result = resolved(self.existing(entries), card)
+                self.assertEqual(
+                    gpu_settings(result),
+                    {name: {**value, **self.FANS} for name, value in target.items()},
+                )
+                # A second run changes nothing.
+                self.assertEqual(resolved(result, card), result)
 
     def test_user_choices_are_kept(self):
         entries = {
@@ -302,15 +301,15 @@ class LactConfigTests(unittest.TestCase):
             with self.assertRaises(LACT.AnsibleFilterError):
                 LACT.lact_gpu_ids(listing)
 
-    def test_migration_preserves_profiles_fans_and_selection(self):
+    def test_existing_profiles_fans_and_selection_are_kept(self):
         original = {
             "version": 7,
             "daemon": {"admin_group": "custom-group"},
-            "gpus": {"gpu-ab": {"power_cap": 100}},
+            "gpus": {"GPU-Ab": {"power_cap": 100}},
             "profiles": {
                 "Custom": {
                     "gpus": {
-                        "gpu-ab": {
+                        "GPU-Ab": {
                             "fan_control_enabled": True,
                             "fan_control_settings": {"curve": {50: 0.2}},
                         }
@@ -326,10 +325,10 @@ class LactConfigTests(unittest.TestCase):
         self.assertEqual(result["daemon"], original["daemon"])
         self.assertEqual(result["current_profile"], "Custom")
         self.assertTrue(result["auto_switch_profiles"])
-        self.assertEqual(result["gpus"]["GPU-Ab"], original["gpus"]["gpu-ab"])
+        self.assertEqual(result["gpus"]["GPU-Ab"], original["gpus"]["GPU-Ab"])
         self.assertEqual(
             result["profiles"]["Custom"]["gpus"]["GPU-Ab"],
-            original["profiles"]["Custom"]["gpus"]["gpu-ab"],
+            original["profiles"]["Custom"]["gpus"]["GPU-Ab"],
         )
         self.assertEqual(
             LACT.lact_config(result, ["GPU-Ab"], ["GPU-Ab"], PROFILES), result
@@ -350,8 +349,10 @@ class LactConfigTests(unittest.TestCase):
         result = LACT.lact_config({}, ["GPU-Ab"], ["GPU-Ab"], {})
         self.assertIsNone(result["current_profile"])
 
-    def test_unknown_or_duplicate_gpu_settings_are_not_reassigned(self):
-        for gpus in [{"old-device": {}}, {"gpu-ab": {}, "GPU-Ab": {}}]:
+    # A replaced card, or an ID that LACT does not list as written, is refused
+    # rather than given to another GPU.
+    def test_unknown_gpu_settings_are_not_reassigned(self):
+        for gpus in [{"old-device": {}}, {"gpu-ab": {}}]:
             with self.assertRaises(LACT.AnsibleFilterError):
                 LACT.lact_config({"gpus": gpus}, ["GPU-Ab"], ["GPU-Ab"], PROFILES)
 
@@ -365,8 +366,9 @@ class LactConfigTests(unittest.TestCase):
             {"profiles": {"bad": []}},
             {"current_profile": "missing"},
         ]:
-            with self.subTest(config=config), self.assertRaises(
-                LACT.AnsibleFilterError
+            with (
+                self.subTest(config=config),
+                self.assertRaises(LACT.AnsibleFilterError),
             ):
                 LACT.lact_config(config, ["GPU-Ab"], ["GPU-Ab"], PROFILES)
         with self.assertRaises(LACT.AnsibleFilterError):
@@ -421,10 +423,8 @@ class LactDeploymentTests(unittest.TestCase):
             config.parent.mkdir(parents=True)
             original = {
                 "version": 7,
-                "profiles": {
-                    "Balance": {"gpus": {GPU.lower(): {"performance_level": "auto"}}}
-                },
-                "current_profile": "Balance",
+                "profiles": {"Auto": {"gpus": {GPU: {"performance_level": "auto"}}}},
+                "current_profile": "Auto",
             }
             config.write_text(yaml.safe_dump(original))
             sysfs = work / "sys/bus/pci/devices"

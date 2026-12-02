@@ -242,7 +242,7 @@ if 'show' in args:
         self.assertEqual(mask.read_text(), "Existing local configuration\n")
         self.assertEqual(log.read_text(), "")
 
-    def test_obsolete_tracker_unit_links_are_not_shipped_and_are_removed(self):
+    def test_tracker_unit_links_are_not_shipped(self):
         user_units = ROLES / "dotfiles/files/home/.config/systemd/user"
         shipped = [
             path.relative_to(user_units)
@@ -250,64 +250,6 @@ if 'show' in args:
             if path.is_symlink() and "tracker-miner" in str(path.readlink())
         ]
         self.assertEqual(shipped, [])
-        defaults = yaml.safe_load((ROLES / "dotfiles/defaults/main.yml").read_text())
-        obsolete = defaults["dotfiles_obsolete_user_unit_links"]
-        self.assertIn("gnome-session.target.wants/tracker-miner-fs-3.service", obsolete)
-        self.assertIn(
-            "gnome-session.target.wants/tracker-miner-rss-3.service", obsolete
-        )
-        source = self.directory / "source/.config/systemd/user"
-        source.mkdir(parents=True)
-        target = self.directory / "target/.config/systemd/user"
-        (target / "gnome-session.target.wants").mkdir(parents=True)
-        fs = target / "gnome-session.target.wants/tracker-miner-fs-3.service"
-        rss = target / "gnome-session.target.wants/tracker-miner-rss-3.service"
-        # The unit is gone, as on any host since localsearch replaced Tracker 3.
-        fs.symlink_to(self.directory / "missing/tracker-miner-fs-3.service")
-        # A real file at an obsolete path is local configuration and must stay.
-        rss.write_text("[Unit]\nDescription=Local\n")
-        # A link to an installed unit was enabled on the host and must stay.
-        timer = self.directory / "arch-update.timer"
-        timer.write_text("[Timer]\n")
-        (target / "timers.target.wants").mkdir()
-        enabled = target / "timers.target.wants/arch-update.timer"
-        enabled.symlink_to(timer)
-        binary = self.directory / "bin"
-        binary.mkdir()
-        log = self.directory / "systemctl.log"
-        systemctl = binary / "systemctl"
-        systemctl.write_text(f'#!/bin/sh\necho "$*" >> "{log}"\n')
-        systemctl.chmod(0o755)
-        plays = [
-            {
-                "hosts": "localhost",
-                "connection": "local",
-                "gather_facts": False,
-                "environment": {"PATH": f"{binary}:{os.environ['PATH']}"},
-                "vars": {
-                    "dotfiles_source_root": str(self.directory / "source"),
-                    "dotfiles_home": str(self.directory / "target"),
-                    "dotfiles_systemd_graphical_units": [],
-                },
-                "tasks": [
-                    {
-                        "ansible.builtin.include_role": {
-                            "name": str(ROLES / "dotfiles"),
-                            "tasks_from": "user_systemd",
-                        }
-                    }
-                ],
-            }
-        ]
-        self.run_play(plays)
-        self.assertFalse(fs.is_symlink())
-        self.assertEqual(rss.read_text(), "[Unit]\nDescription=Local\n")
-        self.assertTrue(enabled.is_symlink())
-        self.assertIn("--user daemon-reload", log.read_text())
-        log.write_text("")
-        result = self.run_play(plays)
-        self.assertRegex(result.stdout, r"changed=0\b")
-        self.assertEqual(log.read_text(), "")
 
     def test_openrazer_is_enabled_only_for_the_razer_group(self):
         user_units = ROLES / "dotfiles/files/home/.config/systemd/user"
@@ -513,15 +455,3 @@ if 'is-enabled' in args:
                 }
             )
         self.run_play(plays, ",".join(f"case{i}" for i in range(len(cases))) + ",")
-
-    def test_obsolete_user_unit_links_are_not_shipped(self):
-        # Deployment links the shipped units, then removes the obsolete ones:
-        # a path in both lists would be recreated and deleted on every run.
-        user_units = ROLES / "dotfiles/files/home/.config/systemd/user"
-        defaults = yaml.safe_load((ROLES / "dotfiles/defaults/main.yml").read_text())
-        shipped = [
-            name
-            for name in defaults["dotfiles_obsolete_user_unit_links"]
-            if (user_units / name).is_symlink() or (user_units / name).exists()
-        ]
-        self.assertEqual(shipped, [])

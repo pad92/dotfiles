@@ -775,7 +775,7 @@ class FirefoxPolicyTests(unittest.TestCase):
             {"Value": False, "Status": "user"},
         )
 
-    def test_policy_of_an_earlier_version_is_upgraded(self):
+    def test_a_default_status_is_replaced_by_user(self):
         existing = json.dumps(
             {
                 "policies": {
@@ -825,17 +825,6 @@ class FirefoxPolicyTests(unittest.TestCase):
         self.assertEqual(preferences[self.PREF], {"Status": "clear"})
         self.assertIs(preferences["browser.tabs.warnOnClose"], False)
 
-    def test_turning_the_policy_off_clears_the_default_status_of_earlier_runs(self):
-        earlier = {
-            "policies": {
-                "Preferences": {self.PREF: {"Value": False, "Status": "default"}}
-            }
-        }
-        self.assertEqual(
-            obs.obs_firefox_policies(json.dumps(earlier), False),
-            {"policies": {"Preferences": {self.PREF: {"Status": "clear"}}}},
-        )
-
     def test_turning_the_policy_off_leaves_other_values_alone(self):
         foreign = {
             "policies": {
@@ -847,8 +836,14 @@ class FirefoxPolicyTests(unittest.TestCase):
                 "Preferences": {self.PREF: {"Value": False, "Status": "locked"}}
             }
         }
+        # A false value with another status was not written by this role.
+        default = {
+            "policies": {
+                "Preferences": {self.PREF: {"Value": False, "Status": "default"}}
+            }
+        }
         unrelated = {"policies": {"DisableTelemetry": True}}
-        for document in (foreign, locked, unrelated, {}):
+        for document in (foreign, locked, default, unrelated, {}):
             with self.subTest(document=document):
                 self.assertEqual(
                     obs.obs_firefox_policies(json.dumps(document), False), document
@@ -914,7 +909,7 @@ class FirefoxPolicyTests(unittest.TestCase):
             self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
             self.assertIn("changed=0", second.stdout)
 
-    def test_role_upgrades_the_policy_of_an_earlier_version(self):
+    def test_role_replaces_a_default_status_by_user(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
             policies = work / "etc/firefox/policies/policies.json"

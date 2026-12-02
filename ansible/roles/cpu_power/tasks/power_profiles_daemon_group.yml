@@ -25,9 +25,11 @@
   when: not ansible_check_mode
 
 # The services were read above, so the first read of power_manager_facts.yml
-# is skipped.
+# is skipped. An include parameter outranks the vars of the imports inside,
+# so it gets its own name: cpu_power_services_current would also skip the
+# read after a removal.
 - name: Make power-profiles-daemon the only CPU power manager
   ansible.builtin.include_tasks: power_profiles_daemon.yml
   vars:
-    cpu_power_services_current: true
+    cpu_power_services_fresh: true
   when: "'power-profiles-daemon.service' in ansible_facts.services"

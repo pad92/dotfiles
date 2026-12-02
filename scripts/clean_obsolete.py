@@ -15,6 +15,10 @@ These leftovers are removed:
   tpm, dotbot, the Zsh plugins): their submodule.<name> sections in
   .git/config and their clones under .git/modules, plus the records of
   worktrees whose directory is gone (git worktree prune);
+- the files and directories that earlier versions of the roles wrote under
+  other names or that the setups they replaced left (RETIRED_SYSTEM_FILES,
+  RETIRED_HOME_PATHS): former sysctl, modprobe and DNS relay files, the
+  Vundle and tpm plugins;
 - the files a role no longer ships (audio_obsolete_files), while they
   still hold the shipped content: a changed copy or a link is kept and
   reported, like the deployment does;
@@ -30,7 +34,8 @@ These leftovers are removed:
   uninstalled. A path under a filesystem that is not mounted, or that cannot
   be read, is not proof of absence: the launcher is kept.
 
-Backups, launchers, submodule metadata and worktree records go only after REMOVE is
+Backups, leftovers of earlier versions, launchers, submodule metadata and
+worktree records go only after REMOVE is
 typed on a terminal: a backup holds the previous content of a file, and a
 worktree record may name a checkout on a drive that is not mounted. Caches,
 broken links and unchanged obsolete files are regenerated or hold no content
@@ -96,6 +101,42 @@ STEAM_DIRECTORIES = (
 RETIRED_SYSTEM_SERVICES = {
     "auto-cpufreq.service": "power-profiles-daemon (27_power_profiles) replaces it",
 }
+# Files that earlier versions of the roles wrote under other names, or that
+# the setups they replaced left, relative to the system root. The roles no
+# longer look for them. Some hold settings, so they go only after REMOVE.
+RETIRED_SYSTEM_FILES = {
+    "etc/dnsmasq.d/home-failover.conf": "the former dnsmasq DNS relay",
+    "etc/NetworkManager/dispatcher.d/90-dnsmasq-upstream": (
+        "the former dnsmasq DNS relay"
+    ),
+    "etc/tmpfiles.d/dnsmasq-upstream.conf": "the former dnsmasq DNS relay",
+    "etc/sysctl.d/80-gamecompatibility.conf": "former gaming sysctl drop-in",
+    "etc/sysctl.d/99-cachyos-gaming.conf": "former gaming sysctl drop-in",
+    "etc/sysctl.d/hardening.conf": "former name of 60-hardening.conf",
+    "etc/sysctl.d/zz-dotfiles-hardening.conf": "former name of 60-hardening.conf",
+    "etc/sysctl.d/60-dotfiles-hardening.conf": "former name of 60-hardening.conf",
+    "etc/sysctl.d/zz-dotfiles-bpf.conf": "former name of 70-bpf.conf",
+    "etc/sysctl.d/70-dotfiles-bpf.conf": "former name of 70-bpf.conf",
+    "etc/modprobe.d/zz-dotfiles-gpu.conf": "former GPU module options",
+    "etc/modprobe.d/zz-dotfiles-i915.conf": "former GPU module options",
+    "etc/modprobe.d/zz-dotfiles-v4l2loopback.conf": "former name of v4l2loopback.conf",
+    "etc/modules-load.d/zz-dotfiles-v4l2loopback.conf": (
+        "former name of v4l2loopback.conf"
+    ),
+    "etc/modprobe.d/zz-dotfiles-power-save.conf": "former name of power-save.conf",
+    "etc/modprobe.d/00-dotfiles-power-save.conf": "former name of power-save.conf",
+    # Wanted by multi-user.target, the unit made an ordering cycle with
+    # power-profiles-daemon that stopped the boot before graphical.target.
+    "etc/systemd/system/multi-user.target.wants/dotfiles-power-profile.service": (
+        "former enablement link that blocked the boot"
+    ),
+}
+# The same, relative to the home directory.
+RETIRED_HOME_PATHS = {
+    ".vim/bundle": "Vundle plugins, replaced by the Vim package",
+    ".tmux/plugins": "tpm plugins, replaced by the tmux settings",
+    ".local/share/applications/obs-demo.desktop": "former OBS demo launcher",
+}
 # The deployment that stops and disables an enabled retired service, then
 # uninstalls the package that owns its unit file, if any.
 RETIRED_SERVICE_DEPLOY = "make deploy TAGS=packages,cpu_power BECOME_PASS=1"
@@ -121,6 +162,8 @@ class Plan:
     backups: list[Path] = field(default_factory=list)
     # Backups of system files: removed only where the user may write.
     system_backups: list[Path] = field(default_factory=list)
+    # Leftover of an earlier version mapped to what it was.
+    retired: dict[Path, str] = field(default_factory=dict)
     # Obsolete .desktop launcher mapped to the reason it is obsolete.
     launchers: dict[Path, str] = field(default_factory=dict)
     # Launcher mapped to the directory clean searched (applications...).
@@ -135,6 +178,7 @@ class Plan:
         return bool(
             self.backups
             or self.system_backups
+            or self.retired
             or self.launchers
             or self.submodule_sections
             or self.submodule_directories
@@ -696,6 +740,24 @@ def retired_system_services(system_root: Path, plan: Plan) -> None:
                 )
 
 
+def retired_leftovers(root: Path, system_root: Path, plan: Plan) -> None:
+    """Files of earlier versions; those the user cannot remove are reported."""
+    for base, entries in (
+        (system_root, RETIRED_SYSTEM_FILES),
+        (root, RETIRED_HOME_PATHS),
+    ):
+        for relative_path, reason in sorted(entries.items()):
+            path = base / relative_path
+            if not os.path.lexists(path):
+                continue
+            if managed.has_symlink_component(path.parent):
+                plan.kept.append(f"{path}: a parent directory is a link")
+            elif os.access(path.parent, os.W_OK):
+                plan.retired[path] = reason
+            else:
+                plan.kept.append(f"{path} ({reason}): run clean as root to remove it")
+
+
 def build_plan(
     root: Path,
     configuration: dict,
@@ -706,6 +768,7 @@ def build_plan(
     plan.backups.extend(managed.find_backups(root, configuration))
     system_backup_leftovers(system_root, plan)
     retired_system_services(system_root, plan)
+    retired_leftovers(root, system_root, plan)
     plan.paths.extend(home_broken_links(root, configuration))
     role_obsolete_files(configuration, plan)
     obsolete_launchers(root, configuration, system_root, plan)
@@ -799,12 +862,21 @@ def apply(plan: Plan, repository: Path) -> None:
         result = run_git("worktree", "prune", cwd=repository)
         if result.returncode != 0:
             raise RuntimeError("git worktree prune failed")
+    # Last, and one by one: a plugin tree may hold a file the user cannot
+    # remove (left by a sudo run). It is reported and the others still go.
+    for path in plan.retired:
+        try:
+            remove_path(path)
+        except OSError as error:
+            print(f"keep {path}: {error}, run clean as root", file=sys.stderr)
 
 
 def report(plan: Plan, dry_run: bool) -> None:
     verb = "would remove" if dry_run else "remove"
     for path in plan.backups + plan.system_backups:
         print(f"{verb} backup {path}")
+    for path, reason in plan.retired.items():
+        print(f"{verb} {path} ({reason})")
     for path, reason in plan.launchers.items():
         print(f"{verb} obsolete launcher {path} ({reason})")
     for path in plan.paths:
@@ -828,6 +900,8 @@ def confirmed_items(plan: Plan) -> list[str]:
     items = []
     if plan.backups or plan.system_backups:
         items.append(f"{len(plan.backups) + len(plan.system_backups)} backups")
+    if plan.retired:
+        items.append(f"{len(plan.retired)} leftovers of earlier versions")
     if plan.launchers:
         items.append(f"{len(plan.launchers)} obsolete launchers")
     if plan.submodule_sections or plan.submodule_directories:
@@ -858,6 +932,7 @@ def confirm_removal(plan: Plan, prompt=input, interactive: bool | None = None) -
     print(f"keep {plan.kept[-1]}")
     plan.backups.clear()
     plan.system_backups.clear()
+    plan.retired.clear()
     plan.launchers.clear()
     plan.launcher_directories.clear()
     plan.submodule_sections.clear()

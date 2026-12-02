@@ -7,6 +7,8 @@
 # what happens to another manager: ask, remove or fail.
 - name: Read CPU power manager states
   ansible.builtin.import_tasks: power_manager_facts.yml
+  vars:
+    cpu_power_services_current: '{{ cpu_power_services_fresh | default(false) }}'
 
 - name: List CPU power managers that conflict with power-profiles-daemon
   ansible.builtin.set_fact:
