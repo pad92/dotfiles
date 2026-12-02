@@ -1328,7 +1328,18 @@ class ProfileContractTests(unittest.TestCase):
     def test_full_playbook_runs_the_obs_role_only_for_hosts_selecting_it(self):
         site = yaml.safe_load((ROOT / "ansible/site.yml").read_text())
         role = next(entry for entry in site[0]["roles"] if entry["role"] == "obs")
-        self.assertIn("'22_obs' in", role["when"])
+        # Ansible ANDs the items of a when list: the role runs only for a host
+        # that selects 22_obs, and never during a package plan.
+        self.assertIsInstance(role["when"], list)
+        self.assertEqual(
+            sorted(role["when"]),
+            sorted(
+                [
+                    "packages_action | default('install') != 'plan'",
+                    "'22_obs' in (packages_selected_groups | default([]))",
+                ]
+            ),
+        )
         with tempfile.TemporaryDirectory() as work:
             settings, _ = resolve_host_settings("PadsP5560", work)
         self.assertIn("22_obs", settings["packages_host_groups"])
