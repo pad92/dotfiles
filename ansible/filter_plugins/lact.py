@@ -94,7 +94,7 @@ def lact_config(
     nvidia_profiles: dict[str, dict[str, Any]] | None = None,
     amd_power_profile_modes: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Repair GPU ID casing and add defaults for supported AMD and NVIDIA GPUs.
+    """Add defaults for supported AMD and NVIDIA GPUs to an existing LACT file.
 
     amd_power_profile_modes maps an AMD GPU ID to the content of its
     pp_power_profile_mode file. A profile names its mode with

@@ -73,10 +73,9 @@ into the existing file:
   settings and other keys are kept.
 - When the file had no profile and no `current_profile`, `Auto` is selected and
   `auto_switch_profiles` is set to `false`.
-- GPU identifier casing is corrected to match LACT's output.
 
-The run fails before writing when a GPU in the file is not detected, when two
-entries map to the same GPU, when the selected profile does not exist, or when
+The run fails before writing when a GPU in the file is not detected (an ID
+must match LACT's output exactly, case included), when the selected profile does not exist, or when
 `lact_config_path` is a link or a directory. The role creates the directory
 with mode `0755` and writes the file with mode `0644`. A changed file is backed
 up and notifies the `Restart LACT` handler. The former

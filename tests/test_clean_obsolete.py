@@ -432,6 +432,43 @@ class RetiredLeftoverTests(HomeTestCase):
             plan.kept,
         )
 
+    def test_a_leftover_under_a_linked_parent_is_kept(self):
+        clone = self.root / "clone"
+        shutil.move(self.home / ".vim", clone)
+        (self.home / ".vim").symlink_to(clone)
+        plan = self.plan()
+        self.assertNotIn(self.home / ".vim/bundle", plan.retired)
+        self.assertTrue(
+            any("a parent directory is a link" in line for line in plan.kept)
+        )
+
+    def test_a_linked_leftover_loses_the_link_not_its_target(self):
+        clone = self.root / "clone/bundle"
+        shutil.move(self.home / ".vim/bundle", clone)
+        (self.home / ".vim/bundle").symlink_to(clone)
+        plan = self.plan()
+        clean.confirm_removal(plan, prompt=lambda _: "REMOVE", interactive=True)
+        clean.apply(plan, self.home)
+        self.assertFalse(os.path.lexists(self.home / ".vim/bundle"))
+        self.assertTrue((clone / "Vundle.vim/plugin.vim").exists())
+
+    @unittest.skipIf(os.geteuid() == 0, "root can remove a read-only tree")
+    def test_a_tree_that_cannot_be_removed_leaves_the_others_to_go(self):
+        locked = self.bundle / "locked"
+        locked.mkdir()
+        (locked / "file").write_text("x\n")
+        locked.chmod(0o500)
+        self.addCleanup(locked.chmod, 0o700)
+        plan = self.plan()
+        clean.confirm_removal(plan, prompt=lambda _: "REMOVE", interactive=True)
+        error = io.StringIO()
+        with redirect_stderr(error):
+            clean.apply(plan, self.home)
+        self.assertIn("run clean as root", error.getvalue())
+        self.assertTrue((locked / "file").exists())
+        self.assertFalse(self.sysctl.exists())
+        self.assertFalse(os.path.lexists(self.wants))
+
     def test_build_plan_includes_the_leftovers(self):
         repository = self.root / "empty"
         repository.mkdir()

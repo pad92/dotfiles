@@ -817,7 +817,7 @@ def refresh_desktop_database(directories: set[Path]) -> None:
 
 
 def apply(plan: Plan, repository: Path) -> None:
-    for path in plan.backups + plan.system_backups + list(plan.retired):
+    for path in plan.backups + plan.system_backups:
         remove_path(path)
     refreshed = set()
     for path in plan.launchers:
@@ -862,6 +862,13 @@ def apply(plan: Plan, repository: Path) -> None:
         result = run_git("worktree", "prune", cwd=repository)
         if result.returncode != 0:
             raise RuntimeError("git worktree prune failed")
+    # Last, and one by one: a plugin tree may hold a file the user cannot
+    # remove (left by a sudo run). It is reported and the others still go.
+    for path in plan.retired:
+        try:
+            remove_path(path)
+        except OSError as error:
+            print(f"keep {path}: {error}, run clean as root", file=sys.stderr)
 
 
 def report(plan: Plan, dry_run: bool) -> None:
