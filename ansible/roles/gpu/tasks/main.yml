@@ -52,18 +52,6 @@
     - ansible_facts['os_family'] == 'Archlinux'
     - packages_selected_groups is defined
 
-- name: Remove GPU module options written under earlier names
-  ansible.builtin.file:
-    path: '{{ item }}'
-    state: absent
-  loop:
-    - /etc/modprobe.d/zz-dotfiles-gpu.conf
-    - /etc/modprobe.d/zz-dotfiles-i915.conf
-  when:
-    - ansible_facts['os_family'] == 'Archlinux'
-    - packages_selected_groups is defined
-  notify: Regenerate Arch initramfs
-
 - name: Validate i915 GuC setting
   ansible.builtin.assert:
     that:

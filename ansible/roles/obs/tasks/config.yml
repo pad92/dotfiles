@@ -84,10 +84,3 @@
   loop_control:
     label: '{{ obs_scene_collection_name }} - {{ item.key }}'
   become: false
-
-# Earlier runs installed this launcher; the packaged OBS entry replaces it.
-- name: Remove the former OBS demo launcher
-  ansible.builtin.file:
-    path: '{{ obs_home }}/.local/share/applications/obs-demo.desktop'
-    state: absent
-  become: false

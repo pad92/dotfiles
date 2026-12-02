@@ -95,7 +95,7 @@ class DropInNameTests(unittest.TestCase):
                 self.assertNotIn("dotfiles", name)
 
 
-class DropInMigrationTests(unittest.TestCase):
+class DropInRemovalTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -141,30 +141,11 @@ class DropInMigrationTests(unittest.TestCase):
         for name in names:
             (self.etc / name).write_text(f"old {name}\n")
 
-    def assert_migrated(self, removed, kept):
+    def assert_removed(self, removed, kept):
         for name in removed:
             self.assertFalse((self.etc / name).exists(), name)
         for name in kept:
             self.assertEqual((self.etc / name).read_text(), f"old {name}\n")
-
-    def test_gpu_removes_options_files_with_earlier_names(self):
-        removed = [
-            "modprobe.d/zz-dotfiles-gpu.conf",
-            "modprobe.d/zz-dotfiles-i915.conf",
-        ]
-        kept = ["modprobe.d/nvidia.conf", "modprobe.d/i915.conf"]
-        self.seed(removed + kept)
-        self.run_task(
-            self.extract(
-                "gpu/tasks/main.yml",
-                "Remove GPU module options written under earlier names",
-            ),
-            {
-                "ansible_facts": {"os_family": "Archlinux"},
-                "packages_selected_groups": ["01_base"],
-            },
-        )
-        self.assert_migrated(removed, kept)
 
     def gpu_option_removal(self):
         task = self.extract(
@@ -188,7 +169,7 @@ class DropInMigrationTests(unittest.TestCase):
                 "gpu_i915_enable_guc": None,
             },
         )
-        self.assert_migrated(names, [])
+        self.assert_removed(names, [])
 
     def test_gpu_keeps_options_files_the_profiles_select(self):
         names = ["modprobe.d/nvidia.conf", "modprobe.d/i915.conf"]
@@ -201,23 +182,7 @@ class DropInMigrationTests(unittest.TestCase):
                 "gpu_i915_enable_guc": 3,
             },
         )
-        self.assert_migrated([], names)
-
-    def test_obs_removes_v4l2loopback_files_with_earlier_names(self):
-        removed = [
-            "modprobe.d/zz-dotfiles-v4l2loopback.conf",
-            "modules-load.d/zz-dotfiles-v4l2loopback.conf",
-        ]
-        kept = ["modprobe.d/v4l2loopback.conf", "modules-load.d/v4l2loopback.conf"]
-        self.seed(removed + kept)
-        self.run_task(
-            self.extract(
-                "obs/tasks/virtualcam.yml",
-                "Remove v4l2loopback files written under earlier names",
-            ),
-            {},
-        )
-        self.assert_migrated(removed, kept)
+        self.assert_removed([], names)
 
 
 if __name__ == "__main__":

@@ -23,63 +23,58 @@ Hosts usually set the Hyprland, hypridle and Waybar variables, in
 describe what the role ships and rarely need a change. `defaults/main.yml`
 comments each one.
 
-| Variable                               | Default                                                                              | Description                                                                                              |
-| :------------------------------------- | :----------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------- |
-| `dotfiles_home`                        | `ansible_facts['user_dir']`                                                          | Home directory of the SSH user.                                                                          |
-| `dotfiles_owner`                       | `ansible_facts['user_id']`                                                           | Owner of the deployed files.                                                                             |
-| `dotfiles_group`                       | `ansible_facts['user_gid']`, as a string                                             | Group of the deployed files.                                                                             |
-| `dotfiles_source_repository`           | Three levels above `role_path`                                                       | Controller clone, the source of the Git-tracked file lists.                                              |
-| `dotfiles_source_root`                 | `{{ role_path }}/files/home`                                                         | Source of the static files.                                                                              |
-| `dotfiles_legacy_link_root`            | `~/.dotfiles/ansible/roles/dotfiles/files/home`                                      | Where earlier versions linked the trees. Follows `dotfiles_link_root` or `dotfiles_repository` when set. |
-| `dotfiles_icon_theme`                  | `Papirus-Dark`                                                                       | Icon theme of the GTK 2 and 3, hyprtoolkit and Mako configurations.                                      |
-| `dotfiles_icon_theme_parent`           | `dotfiles_icon_theme` without a `-Dark` suffix                                       | Parent theme that Mako also searches. Set it to the theme's `Inherits=` value otherwise.                 |
-| `dotfiles_zsh_dest`                    | `.local/share/dotfiles/zsh`                                                          | Zsh tree, relative to the home directory.                                                                |
-| `dotfiles_zsh_home`                    | `{{ dotfiles_home }}/{{ dotfiles_zsh_dest }}`                                        | Absolute path of the Zsh tree.                                                                           |
-| `dotfiles_trees`                       | `.vim` and `zsh`                                                                     | Trees copied with only their Git-tracked files.                                                          |
-| `dotfiles_manifest_directory`          | `{{ dotfiles_home }}/.local/state/dotfiles/manifests`                                | Manifests of the copied directories.                                                                     |
-| `dotfiles_zsh_plugins`                 | Three `zsh-users` plugins                                                            | Zsh plugins cloned at a pinned commit.                                                                   |
-| `dotfiles_vim_pack_plugins`            | gruvbox, vim-gitgutter, vim-fugitive, colorizer, editorconfig-vim                    | Vim plugins cloned at a pinned commit into `~/.vim/pack/dotfiles/start/`.                                |
-| `dotfiles_retired_plugin_paths`        | `.vim/bundle`, `.tmux/plugins`                                                       | Vundle and tpm leftovers to remove.                                                                      |
-| `dotfiles_retired_plugin_parents`      | `.tmux`                                                                              | Parents removed once empty.                                                                              |
-| `dotfiles_hyprlock_wallpaper_source`   | An Arch wallpaper under `assets/wallpapers/`                                         | Hyprlock background in the repository.                                                                   |
-| `dotfiles_hyprlock_wallpaper`          | `.local/share/dotfiles/wallpapers/<file name>`                                       | Where the background is copied.                                                                          |
-| `dotfiles_directories`                 | 15 directories, `.bin` and `.config/*`                                               | Directories copied file by file.                                                                         |
-| `dotfiles_directory_handlers`          | See [Handlers](#handlers)                                                            | Handlers notified by a change in a copied directory.                                                     |
-| `dotfiles_file_handlers`               | See [Handlers](#handlers)                                                            | Handlers notified by a change to one file.                                                               |
-| `dotfiles_systemd_directory`           | `.config/systemd`                                                                    | Source and destination of the user units.                                                                |
-| `dotfiles_openrazer_group`             | `25_razer`                                                                           | Package group that enables the OpenRazer daemon. Keep it equal to `packages_razer_group`.                |
-| `dotfiles_openrazer_enabled`           | `true` when `25_razer` is in `packages_selected_groups`                              | Enable `openrazer-daemon.service`.                                                                       |
-| `dotfiles_openrazer_unit`              | `/usr/lib/systemd/user/openrazer-daemon.service`                                     | Unit that must exist before it is enabled.                                                               |
-| `dotfiles_hypridle_enabled`            | `true`                                                                               | `false` stops and disables `hypridle.service`.                                                           |
-| `dotfiles_obsolete_user_unit_links`    | Two Tracker 3 links and the `arch-update.timer` link                                 | Unit links removed while they are broken.                                                                |
-| `dotfiles_systemd_graphical_units`     | 8 units                                                                              | User units enabled and started with the graphical session.                                               |
-| `dotfiles_files`                       | 15 files                                                                             | Single files copied to the home directory.                                                               |
-| `dotfiles_templates`                   | 10 templates                                                                         | Templates and their destinations. An entry may set its own `mode`.                                       |
-| `dotfiles_template_mode`               | `'0644'`                                                                             | Mode of rendered files.                                                                                  |
-| `dotfiles_portable_form_factors`       | Convertible, Detachable, Hand Held, Laptop, Notebook, Portable, Sub Notebook, Tablet | DMI chassis types that count as portable.                                                                |
-| `dotfiles_is_portable`                 | `true` when `form_factor` is in the list above                                       | Override when the firmware reports the wrong chassis type.                                               |
-| `dotfiles_hypridle_lock_timeout`       | `300`                                                                                | Seconds before the session locks.                                                                        |
-| `dotfiles_hypridle_dpms_timeout`       | `900`                                                                                | Seconds before the screens turn off.                                                                     |
-| `dotfiles_hypridle_suspend_timeout`    | `0`                                                                                  | Seconds before suspend. `0` adds no suspend listener.                                                    |
-| `dotfiles_hypridle_battery_only`       | `false`                                                                              | `true` runs the idle actions only on battery (`~/.bin/power-on-battery.sh`).                             |
-| `dotfiles_hypr_monitors`               | `[]`                                                                                 | Monitors and where they sit. See [Monitors](#monitors).                                                  |
-| `dotfiles_hypr_monitor_mode`           | `preferred`                                                                          | `preferred`, `highrr` or `highres`.                                                                      |
-| `dotfiles_hypr_workspace_rules`        | `[]`                                                                                 | Hyprland workspace rules: `workspace`, `monitor` (a layout name), `default`.                             |
-| `dotfiles_hypr_window_rules`           | `[]`                                                                                 | Hyprland window rules: `match`, `monitor` (a layout name).                                               |
-| `dotfiles_hypr_effects_enabled`        | `not dotfiles_is_portable`                                                           | Blur and shadows.                                                                                        |
-| `dotfiles_hypr_touch_monitor`          | `''`                                                                                 | Layout name of the monitor that receives touch input. Empty leaves it unset.                             |
-| `dotfiles_waybar_modules_right`        | See `defaults/main.yml`                                                              | Right-hand Waybar modules.                                                                               |
-| `dotfiles_waybar_portable_modules`     | `backlight`, `battery`                                                               | Modules added on a portable machine.                                                                     |
-| `dotfiles_waybar_temperature_sensors`  | `[]`                                                                                 | Sensors of the `temperature#<name>` modules.                                                             |
-| `dotfiles_waybar_temperature_critical` | `90`                                                                                 | Default critical temperature of a sensor.                                                                |
-| `dotfiles_waybar_includes`             | Five files under `~/.config/waybar/conf/`                                            | Module definitions included by the Waybar configuration.                                                 |
+| Variable                               | Default                                                                              | Description                                                                               |
+| :------------------------------------- | :----------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------- |
+| `dotfiles_home`                        | `ansible_facts['user_dir']`                                                          | Home directory of the SSH user.                                                           |
+| `dotfiles_owner`                       | `ansible_facts['user_id']`                                                           | Owner of the deployed files.                                                              |
+| `dotfiles_group`                       | `ansible_facts['user_gid']`, as a string                                             | Group of the deployed files.                                                              |
+| `dotfiles_source_repository`           | Three levels above `role_path`                                                       | Controller clone, the source of the Git-tracked file lists.                               |
+| `dotfiles_source_root`                 | `{{ role_path }}/files/home`                                                         | Source of the static files.                                                               |
+| `dotfiles_icon_theme`                  | `Papirus-Dark`                                                                       | Icon theme of the GTK 2 and 3, hyprtoolkit and Mako configurations.                       |
+| `dotfiles_icon_theme_parent`           | `dotfiles_icon_theme` without a `-Dark` suffix                                       | Parent theme that Mako also searches. Set it to the theme's `Inherits=` value otherwise.  |
+| `dotfiles_zsh_dest`                    | `.local/share/dotfiles/zsh`                                                          | Zsh tree, relative to the home directory.                                                 |
+| `dotfiles_zsh_home`                    | `{{ dotfiles_home }}/{{ dotfiles_zsh_dest }}`                                        | Absolute path of the Zsh tree.                                                            |
+| `dotfiles_trees`                       | `.vim` and `zsh`                                                                     | Trees copied with only their Git-tracked files.                                           |
+| `dotfiles_manifest_directory`          | `{{ dotfiles_home }}/.local/state/dotfiles/manifests`                                | Manifests of the copied directories.                                                      |
+| `dotfiles_zsh_plugins`                 | Three `zsh-users` plugins                                                            | Zsh plugins cloned at a pinned commit.                                                    |
+| `dotfiles_vim_pack_plugins`            | gruvbox, vim-gitgutter, vim-fugitive, colorizer, editorconfig-vim                    | Vim plugins cloned at a pinned commit into `~/.vim/pack/dotfiles/start/`.                 |
+| `dotfiles_hyprlock_wallpaper_source`   | An Arch wallpaper under `assets/wallpapers/`                                         | Hyprlock background in the repository.                                                    |
+| `dotfiles_hyprlock_wallpaper`          | `.local/share/dotfiles/wallpapers/<file name>`                                       | Where the background is copied.                                                           |
+| `dotfiles_directories`                 | 15 directories, `.bin` and `.config/*`                                               | Directories copied file by file.                                                          |
+| `dotfiles_directory_handlers`          | See [Handlers](#handlers)                                                            | Handlers notified by a change in a copied directory.                                      |
+| `dotfiles_file_handlers`               | See [Handlers](#handlers)                                                            | Handlers notified by a change to one file.                                                |
+| `dotfiles_systemd_directory`           | `.config/systemd`                                                                    | Source and destination of the user units.                                                 |
+| `dotfiles_openrazer_group`             | `25_razer`                                                                           | Package group that enables the OpenRazer daemon. Keep it equal to `packages_razer_group`. |
+| `dotfiles_openrazer_enabled`           | `true` when `25_razer` is in `packages_selected_groups`                              | Enable `openrazer-daemon.service`.                                                        |
+| `dotfiles_openrazer_unit`              | `/usr/lib/systemd/user/openrazer-daemon.service`                                     | Unit that must exist before it is enabled.                                                |
+| `dotfiles_hypridle_enabled`            | `true`                                                                               | `false` stops and disables `hypridle.service`.                                            |
+| `dotfiles_obsolete_user_unit_links`    | Two Tracker 3 links and the `arch-update.timer` link                                 | Unit links removed while they are broken.                                                 |
+| `dotfiles_systemd_graphical_units`     | 8 units                                                                              | User units enabled and started with the graphical session.                                |
+| `dotfiles_files`                       | 15 files                                                                             | Single files copied to the home directory.                                                |
+| `dotfiles_templates`                   | 10 templates                                                                         | Templates and their destinations. An entry may set its own `mode`.                        |
+| `dotfiles_template_mode`               | `'0644'`                                                                             | Mode of rendered files.                                                                   |
+| `dotfiles_portable_form_factors`       | Convertible, Detachable, Hand Held, Laptop, Notebook, Portable, Sub Notebook, Tablet | DMI chassis types that count as portable.                                                 |
+| `dotfiles_is_portable`                 | `true` when `form_factor` is in the list above                                       | Override when the firmware reports the wrong chassis type.                                |
+| `dotfiles_hypridle_lock_timeout`       | `300`                                                                                | Seconds before the session locks.                                                         |
+| `dotfiles_hypridle_dpms_timeout`       | `900`                                                                                | Seconds before the screens turn off.                                                      |
+| `dotfiles_hypridle_suspend_timeout`    | `0`                                                                                  | Seconds before suspend. `0` adds no suspend listener.                                     |
+| `dotfiles_hypridle_battery_only`       | `false`                                                                              | `true` runs the idle actions only on battery (`~/.bin/power-on-battery.sh`).              |
+| `dotfiles_hypr_monitors`               | `[]`                                                                                 | Monitors and where they sit. See [Monitors](#monitors).                                   |
+| `dotfiles_hypr_monitor_mode`           | `preferred`                                                                          | `preferred`, `highrr` or `highres`.                                                       |
+| `dotfiles_hypr_workspace_rules`        | `[]`                                                                                 | Hyprland workspace rules: `workspace`, `monitor` (a layout name), `default`.              |
+| `dotfiles_hypr_window_rules`           | `[]`                                                                                 | Hyprland window rules: `match`, `monitor` (a layout name).                                |
+| `dotfiles_hypr_effects_enabled`        | `not dotfiles_is_portable`                                                           | Blur and shadows.                                                                         |
+| `dotfiles_hypr_touch_monitor`          | `''`                                                                                 | Layout name of the monitor that receives touch input. Empty leaves it unset.              |
+| `dotfiles_waybar_modules_right`        | See `defaults/main.yml`                                                              | Right-hand Waybar modules.                                                                |
+| `dotfiles_waybar_portable_modules`     | `backlight`, `battery`                                                               | Modules added on a portable machine.                                                      |
+| `dotfiles_waybar_temperature_sensors`  | `[]`                                                                                 | Sensors of the `temperature#<name>` modules.                                              |
+| `dotfiles_waybar_temperature_critical` | `90`                                                                                 | Default critical temperature of a sensor.                                                 |
+| `dotfiles_waybar_includes`             | Five files under `~/.config/waybar/conf/`                                            | Module definitions included by the Waybar configuration.                                  |
 
 External variables:
 
 - `packages_selected_groups`, from the `packages` role, read for the OpenRazer
   group with an empty default.
-- `dotfiles_link_root` and `dotfiles_repository`, set only by inventories of
-  earlier versions.
 
 `vars/main.yml` derives the values that the templates read, such as the active
 Waybar modules and the Hyprland effects. Do not override them.
@@ -143,55 +138,6 @@ commit and deploy. The clone moves to that commit, and the files removed
 upstream go with it. A clone with local changes stops the deployment. The
 `package_vim` jobs read the same list, through
 `scripts/ci/fetch_vim_plugins.py`, to build `vim.tar.gz`.
-
-### Retired plugin managers
-
-Vundle and tpm are gone, along with tmux-sensible, whose settings are now in
-`.tmux.conf`. A deployment removes what they left in the home directory
-(`dotfiles_retired_plugin_paths`):
-
-- It first checks every Git repository under those paths. If one has
-  uncommitted or untracked changes, a stash, or commits that no remote branch
-  holds, the deployment stops, names it, and removes nothing.
-- A path that holds anything besides Git repositories, such as a
-  `.netrwhist` file or a plugin copied by hand, moves whole to `<path>.bak`.
-  So does a path that is a plain file. Empty directories do not count. An
-  existing `.bak` stops the deployment before any change.
-- `~/.tmux` is removed once empty. If it still holds something, such as
-  tmux-resurrect sessions, it is kept and the run reports it. A `~/.tmux` link
-  into `~/.dotfiles` loses only the link, and its target is not followed.
-
-Check mode lists what would be removed and what would move to `.bak`. Files
-that Vundle and tpm wrote through a link stay in the clone, under
-`files/home/.vim/bundle/` and `files/home/.tmux/plugins/`. The role never
-deletes inside the clone, so remove them by hand or delete the clone.
-
-### Links from earlier versions
-
-Earlier versions linked the trees into `~/.dotfiles`. When a tree is still a
-link into `dotfiles_legacy_link_root`, the deployment:
-
-1. Copies to `<path>.migrating` what the link holds beyond the shipped files:
-   untracked files such as Vim backups and swap files, and tracked files edited
-   through the link. It leaves out `.vim/bundle/`, which would be removed
-   anyway, and the pinned plugins, which are cloned instead. The Zsh plugins
-   that older versions shipped as submodules have a `.git` file pointing into
-   the clone.
-2. Removes the link and renames `<path>.migrating` into place.
-3. Copies the tree. A file edited through the link is replaced by the shipped
-   one and kept as a timestamped backup.
-
-A run stopped after removing the link leaves `<path>.migrating`, which the next
-run renames. The clone is left untouched. A link whose clone was already
-deleted is replaced with nothing to bring over. Check mode lists the files it
-would bring over and stops before the replacement. A link that points anywhere
-else is backed up to `<path>.bak` like any other conflict.
-
-Up to the same versions, `~/.config/waybar/config` was a link to a
-`config.<hostname>` file. The deployment removes that link, leaves its target
-alone, and renders the file in its place. Copies of the removed per-host files
-(`config.<hostname>`, `temperature.<hostname>.json`, `hosts/<hostname>.lua`,
-`is-host.sh`) stay in the home directory and are no longer read.
 
 ## Host-dependent files
 

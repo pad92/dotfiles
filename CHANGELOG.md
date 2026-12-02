@@ -51,9 +51,7 @@ Release history and changes planned for the next version.
   (`audio_voice_effects`, `26_voice_effects` group) and
   `audio_disable_suspend` (default `true`).
 - **DNS**: the `dns` tag makes systemd-resolved the only resolver;
-  `dns_manage: false` opts out. The migration keeps dnsmasq running while
-  NetworkManager profiles still use the loopback relay. `dist/arch/dns-migration.md`
-  covers hosts set up with openresolv and dnsmasq.
+  `dns_manage: false` opts out.
 - **Hyprland**:
   - Screen recording (`CTRL + Print`, `CTRL + SHIFT + Print`) to
     `~/Videos/Recordings`, with a Waybar `REC` indicator.
@@ -326,6 +324,20 @@ Release history and changes planned for the next version.
 
 ### Removed
 
+- **Migration code**, now that every host runs the current layout. The roles
+  no longer look for, back up or remove what earlier versions left:
+  - `dns`: the dnsmasq relay, its NetworkManager profiles and the legacy
+    `conf.d` files (`dns_relay_files`, `dns_legacy_files`,
+    `dns_unit_directory`), and `dist/arch/dns-migration.md`. The policy no
+    longer needs `nmcli`.
+  - `dotfiles`: `.vim` and Zsh links into a clone
+    (`dotfiles_legacy_link_root`), the per-host Waybar link, and the Vundle and
+    tpm leftovers (`dotfiles_retired_plugin_paths`, the
+    `dotfiles_retired_plugins` module). A link at a managed path is now backed
+    up to `.bak` like any other conflict.
+  - `hardening`, `gpu`, `obs`, `power_save` and `cpu_power`: sysctl, modprobe
+    and systemd files written under earlier names
+    (`power_save_legacy_modprobe_paths`).
 - **wlogout**: the hibernate button (no host configures a resume device) and
   the `*-hover.png` icons, which were copies of the normal ones.
 - **Zsh**: unused `spectrum`, `termite`, `archive` and `github` code; the
@@ -336,8 +348,9 @@ Release history and changes planned for the next version.
 - **Battery (PadsP5560)**: `dotfiles-power-profile.service` is wanted by
   `graphical.target` instead of `multi-user.target`. power-profiles-daemon
   orders itself after `multi-user.target`, so the old install made an ordering
-  cycle and the boot never reached `graphical.target`. The role removes the
-  old `multi-user.target.wants` link.
+  cycle and the boot never reached `graphical.target`. A host that had the
+  old unit needs `systemctl disable dotfiles-power-profile.service` before the
+  next deployment.
 - **Audio**: a WirePlumber script (`dotfiles-voice-sources.lua`) keeps the
   `voice.*` sources out of the default source and of the automatic targets.
   Without a microphone, the default source fell back to `voice.clean` or a

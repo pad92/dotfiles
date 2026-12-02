@@ -191,15 +191,6 @@ class PowerSourceSwitchTests(unittest.TestCase):
         self.assertIn("changed=0", output)
         self.assertNotIn(["start", UNIT], self.calls())
 
-    def test_install_removes_the_multi_user_link(self):
-        unit = self.paths["cpu_power_ppd_power_source_unit_path"]
-        link = unit.parent / "multi-user.target.wants" / UNIT
-        link.parent.mkdir(parents=True)
-        link.symlink_to(unit)
-        self.run_role(cpu_power_ppd_battery_profile="power-saver")
-        self.assertFalse(link.is_symlink())
-        self.assertIn(["daemon-reload"], self.calls())
-
     def test_install_creates_a_missing_libexec_directory(self):
         self.assertFalse(self.libexec.exists())
         self.run_role(cpu_power_ppd_battery_profile="power-saver")

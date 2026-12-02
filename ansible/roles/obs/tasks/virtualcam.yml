@@ -33,14 +33,6 @@
     group: root
     mode: '0644'
 
-- name: Remove v4l2loopback files written under earlier names
-  ansible.builtin.file:
-    path: '{{ item }}'
-    state: absent
-  loop:
-    - /etc/modprobe.d/zz-dotfiles-v4l2loopback.conf
-    - /etc/modules-load.d/zz-dotfiles-v4l2loopback.conf
-
 # modprobe reads the options file; a module loaded earlier keeps its old
 # options until it is reloaded, which the handler reports instead of forcing.
 - name: Load v4l2loopback now

@@ -507,7 +507,7 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
         (elsewhere / "gitconfig").write_text("local\n")
         (home / ".gitconfig").symlink_to(elsewhere / "gitconfig")
         (home / ".vim").symlink_to(elsewhere)
-        # The former per-host Waybar selection link is removed, not backed up.
+        # A Waybar config linked to another file is a conflict like any other.
         waybar = home / ".config/waybar"
         waybar.mkdir(parents=True)
         (waybar / "config.PadsTower").write_text("{}\n")
@@ -575,7 +575,9 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
         self.assertIn(
             "custom/vpn", json.loads((waybar / "config").read_text())["modules-right"]
         )
-        self.assertFalse((waybar / "config.bak").exists())
+        self.assertEqual(
+            os.readlink(waybar / "config.bak"), str(waybar / "config.PadsTower")
+        )
         self.assertEqual((waybar / "config.PadsTower").read_text(), "{}\n")
 
     def waybar_deploy_play(self, home, *arguments, expect_success=True):
@@ -639,23 +641,8 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
             expect_success=expect_success,
         )
 
-    # The legacy link went first, so a refused backup left Waybar without config.
-    def test_refused_backup_keeps_the_legacy_waybar_link(self):
-        home = self.work / "home"
-        waybar = home / ".config/waybar"
-        waybar.mkdir(parents=True)
-        (waybar / "config.PadsTower").write_text("{}\n")
-        (waybar / "config").symlink_to(waybar / "config.PadsTower")
-        (home / ".gitconfig").symlink_to(waybar / "config.PadsTower")
-        (home / ".gitconfig.bak").write_text("older backup\n")
-        output = self.waybar_deploy_play(home, expect_success=False)
-        self.assertIn("Refusing to replace .gitconfig", output)
-        self.assertEqual(
-            os.readlink(waybar / "config"), str(waybar / "config.PadsTower")
-        )
-
     # Check mode must list the backups that the real run makes.
-    def test_check_mode_reports_a_non_legacy_waybar_link_backup(self):
+    def test_check_mode_reports_a_waybar_link_backup(self):
         home = self.work / "home"
         waybar = home / ".config/waybar"
         waybar.mkdir(parents=True)
@@ -836,48 +823,6 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
         self.assertFalse(rule.exists())
         self.assertIn("HANDLER Reload udev rules", removed)
         self.assertIn("HANDLER Report NVIDIA runtime PM kept until reboot", removed)
-
-    def test_removed_legacy_sysctl_files_report_a_reboot(self):
-        sysctl_dir = self.work / "sysctl.d"
-        sysctl_dir.mkdir()
-        (sysctl_dir / "80-gamecompatibility.conf").write_text("vm.x = 1\n")
-        all_tasks = yaml.safe_load(
-            (ROLES / "hardening/tasks/kernel_hardening.yml").read_text()
-        )
-        names = [
-            "Check for legacy gaming sysctl drop-ins",
-            "Back up legacy gaming sysctl files",
-            "Remove legacy gaming sysctl files",
-        ]
-        tasks = yaml.safe_load(
-            yaml.safe_dump([t for t in all_tasks if t["name"] in names]).replace(
-                "/etc/sysctl.d", str(sysctl_dir)
-            )
-        )
-        for task in tasks:
-            if "ansible.builtin.copy" in task:
-                task["ansible.builtin.copy"].pop("owner", None)
-                task["ansible.builtin.copy"].pop("group", None)
-        play = [
-            {
-                "hosts": "localhost",
-                "connection": "local",
-                "gather_facts": False,
-                "tasks": tasks,
-                "handlers": self.stub_handlers(ROLES / "hardening/handlers/main.yml"),
-            }
-        ]
-        output = self.run_play(play)
-        self.assertIn("HANDLER Report legacy sysctl values kept until reboot", output)
-        self.assertFalse((sysctl_dir / "80-gamecompatibility.conf").exists())
-        self.assertEqual(
-            (sysctl_dir / "80-gamecompatibility.conf.dotfiles-backup").read_text(),
-            "vm.x = 1\n",
-        )
-        self.assertFalse(
-            (sysctl_dir / "99-cachyos-gaming.conf.dotfiles-backup").exists()
-        )
-        self.assertNotIn("HANDLER ", self.run_play(play))
 
     def run_package_services(
         self, groups, units, devices=("hci0",), expect_success=True, **extra_vars

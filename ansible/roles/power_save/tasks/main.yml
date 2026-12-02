@@ -44,7 +44,7 @@
     src: '{{ item }}'
   loop: >-
     {{ power_save_local_files.files | map(attribute='path')
-       | reject('in', [power_save_modprobe_path] + power_save_legacy_modprobe_paths)
+       | reject('equalto', power_save_modprobe_path)
        | sort }}
   register: power_save_local_contents
 
@@ -119,12 +119,4 @@
     path: '{{ power_save_modprobe_path }}'
     state: absent
   when: not (power_save_enabled | bool)
-  notify: Report power-save options apply at next boot
-
-- name: Remove the options files written under earlier names
-  ansible.builtin.file:
-    path: '{{ item }}'
-    state: absent
-  loop: '{{ power_save_legacy_modprobe_paths }}'
-  when: item != power_save_modprobe_path
   notify: Report power-save options apply at next boot

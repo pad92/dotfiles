@@ -27,10 +27,7 @@ it adds to `known_hosts`. Existing entries are not converted.
 
 The `kernel_hardening` tag manages `/etc/sysctl.d/60-hardening.conf` and
 `/etc/sysctl.d/70-bpf.conf`. Their prefixes place the local policy after the
-package defaults in `/usr/lib/sysctl.d/`, as systemd recommends. The role backs
-up its former drop-ins as `<filename>.dotfiles-backup` before removing them,
-among them `hardening.conf`, `60-dotfiles-hardening.conf`,
-`70-dotfiles-bpf.conf` and any `zz-dotfiles-*` file.
+package defaults in `/usr/lib/sysctl.d/`, as systemd recommends.
 
 The policy keeps the filesystem protections, ASLR, the ptrace and
 kernel-address restrictions, and the inotify limits. It uses loose
@@ -56,19 +53,9 @@ earlier and a large shader cache or game download stalls the desktop less. A
 later file that sets `vm.dirty_bytes` or `vm.dirty_background_bytes` takes
 precedence, because the kernel keeps only the last of each pair.
 
-The old `80-gamecompatibility.conf` and `99-cachyos-gaming.conf` are backed up
-the same way before removal. An existing backup is kept as a timestamped copy.
 Swappiness, scheduler behavior, network backlog, file-handle limits and
 compatibility-mode mmap randomization stay at the kernel or distribution
 defaults.
-
-### Migration
-
-The migration removes `kernel.kexec_load_disabled=1`, which cannot be undone
-until reboot, keeps TCP timestamps with their randomized offsets, and drops
-the interface-specific IPv6 overrides. Reboot once afterwards to clear these
-runtime settings. Ansible never reboots the host. To run only this part, pass
-the `kernel_hardening` tag as shown in [Running](../../README.md#running).
 
 ## Tags
 

@@ -25,165 +25,6 @@
 
 # Everything up to the port check only reads state, so a conflict stops the
 # play before anything changes.
-- name: Find the standalone dnsmasq unit
-  ansible.builtin.stat:
-    path: '{{ dns_unit_directory }}/dnsmasq.service'
-    get_checksum: false
-  register: dns_dnsmasq_unit
-
-- name: Check for files of the former DNS relay
-  ansible.builtin.stat:
-    path: '{{ item }}'
-    get_checksum: false
-  loop: '{{ dns_relay_files }}'
-  register: dns_relay_stats
-
-- name: Read the files of the former DNS relay
-  ansible.builtin.slurp:
-    src: '{{ item.stat.path }}'
-  loop: >-
-    {{ dns_relay_stats.results | selectattr('stat.exists')
-       | selectattr('stat.isreg') | list }}
-  loop_control:
-    label: '{{ item.stat.path }}'
-  register: dns_relay_contents
-
-- name: Check for legacy NetworkManager DNS settings
-  ansible.builtin.stat:
-    path: '{{ item }}'
-    get_checksum: false
-  loop: '{{ dns_legacy_files }}'
-  register: dns_legacy_stats
-
-- name: Read legacy NetworkManager DNS settings
-  ansible.builtin.slurp:
-    src: '{{ item.stat.path }}'
-  loop: >-
-    {{ dns_legacy_stats.results | selectattr('stat.exists')
-       | selectattr('stat.isreg') | list }}
-  loop_control:
-    label: '{{ item.stat.path }}'
-  register: dns_legacy_contents
-
-# A legacy file is removed only when it sets nothing but the NetworkManager
-# DNS mode, which dns=systemd-resolved replaces.
-- name: Record the leftovers of the former resolver setup
-  ansible.builtin.set_fact:
-    dns_relay_found: >-
-      {{ dns_relay_stats.results | selectattr('stat.exists') | list | length > 0 }}
-    dns_relay_servers: >-
-      {{ dns_relay_contents.results | map(attribute='content')
-         | map('b64decode') | list | dnsmasq_upstream_servers }}
-    dns_legacy_split: >-
-      {{ dns_legacy_contents.results | nm_legacy_dns_files }}
-
-- name: Record the leftovers to back up and remove
-  ansible.builtin.set_fact:
-    dns_legacy_kept: '{{ dns_legacy_split.keep }}'
-    dns_leftover_paths: >-
-      {{ (dns_relay_stats.results | selectattr('stat.exists')
-          | map(attribute='stat.path') | list)
-         + dns_legacy_split.remove }}
-
-- name: Report legacy NetworkManager settings left in place
-  ansible.builtin.debug:
-    msg: >-
-      Left unchanged because they set more than the DNS mode:
-      {{ dns_legacy_kept | join(', ') }}. Remove any dns= or rc-manager=
-      line from them, or they may override dns=systemd-resolved.
-  when: dns_legacy_kept | length > 0
-
-# The relay stays while a profile or a live connection still uses it. The port
-# check needs that decision, so NetworkManager is only read here; profiles
-# are changed after systemd-resolved runs.
-- name: Read the NetworkManager DNS state of the former relay
-  when: dns_relay_found | bool
-  block:
-    - name: List NetworkManager profiles
-      ansible.builtin.command:
-        argv: [nmcli, -g, UUID, connection, show]
-      register: dns_nm_profiles
-      changed_when: false
-      check_mode: false
-
-    # Keyed output has one property:value line per setting the profile has, so
-    # a port profile without ipv4 or ipv6 is still read correctly.
-    - name: Read the DNS servers and methods of each profile
-      ansible.builtin.command:
-        argv:
-          - nmcli
-          - -e
-          - 'no'
-          - -t
-          - -f
-          - ipv4.dns,ipv6.dns,ipv4.method,ipv6.method,connection.id
-          - connection
-          - show
-          - '{{ item }}'
-      loop: '{{ dns_nm_profiles.stdout_lines }}'
-      register: dns_nm_profile_dns
-      changed_when: false
-      check_mode: false
-
-    - name: Select profiles that only use a loopback DNS relay
-      ansible.builtin.set_fact:
-        dns_nm_migration: >-
-          {{ dns_nm_profile_dns.results | nm_loopback_dns_profiles }}
-
-    - name: List active NetworkManager connections
-      ansible.builtin.command:
-        argv: [nmcli, -t, -f, 'UUID,TYPE,DEVICE', connection, show, --active]
-      register: dns_nm_active
-      changed_when: false
-      check_mode: false
-
-    - name: Select the devices to reapply
-      ansible.builtin.set_fact:
-        dns_nm_reapply: >-
-          {{ dns_nm_active.stdout
-             | nm_reapply_targets(dns_nm_migration.reset) }}
-
-    # A profile edited on an earlier run keeps its former servers on the live
-    # connection until it reconnects, so the profile alone is not enough.
-    - name: Read the live DNS servers of active connections
-      ansible.builtin.command:
-        argv:
-          - nmcli
-          - -e
-          - 'no'
-          - -t
-          - -f
-          - connection.id,IP4.DNS,IP6.DNS
-          - connection
-          - show
-          - '{{ item }}'
-      loop: >-
-        {{ dns_nm_active.stdout_lines | map('regex_replace', ':.*$', '')
-           | select | list }}
-      register: dns_nm_live_dns
-      changed_when: false
-      check_mode: false
-
-    - name: Select active connections still using the loopback relay
-      ansible.builtin.set_fact:
-        dns_nm_live_consumers: >-
-          {{ dns_nm_live_dns.results
-             | nm_live_loopback_connections(dns_nm_migration.reset) }}
-
-    - name: Keep the former DNS relay while profiles still use it
-      ansible.builtin.set_fact:
-        dns_relay_consumers_remaining: >-
-          {{ (dns_nm_migration.static | length > 0)
-             or (dns_nm_migration.mixed | length > 0)
-             or (dns_nm_reapply.reconnect | length > 0)
-             or (dns_nm_live_consumers | length > 0) }}
-
-    - name: Keep the relay files while the relay stays
-      ansible.builtin.set_fact:
-        dns_leftover_paths_to_remove: >-
-          {{ dns_leftover_paths | difference(dns_relay_files)
-             if dns_relay_consumers_remaining | bool else dns_leftover_paths }}
-
 - name: List the port 53 listeners
   ansible.builtin.command:
     argv: [ss, -Hlntup, 'sport = :53']
@@ -192,22 +33,8 @@
   check_mode: false
   when: dns_docker_selected
 
-# The relay is singled out by pid, so another dnsmasq is still a conflict.
-- name: Read the main pid of the relay dnsmasq
-  ansible.builtin.command:
-    argv: [systemctl, show, --property=MainPID, --value, dnsmasq.service]
-  register: dns_relay_pid
-  changed_when: false
-  check_mode: false
-  when:
-    - dns_docker_selected
-    - dns_relay_found | bool
-    - dns_dnsmasq_unit.stat.exists
-
-# resolved must bind port 53 on the bridge address. The relay dnsmasq is
-# stopped below unless profiles still use it, so only another program, or a
-# relay that stays, holding that address or a wildcard blocks it; that program
-# is left running.
+# resolved must bind port 53 on the bridge address, so another program holding
+# that address or a wildcard blocks it; that program is left running.
 - name: Require the Docker bridge address to be free for resolved
   ansible.builtin.assert:
     quiet: true
@@ -216,16 +43,11 @@
       Another program listens on port 53 at the Docker bridge address or on all
       addresses, so systemd-resolved could not serve containers:
       {{ dns_port_conflicts | join('; ') }}. Stop it or make it listen on
-      specific addresses, then run the dns tag again.{{
-      ' The former dnsmasq relay counts too: it stays while NetworkManager'
-      ~ ' connections still use it.'
-      if dns_relay_consumers_remaining | default(false) | bool else '' }}
+      specific addresses, then run the dns tag again.
   vars:
     dns_port_conflicts: >-
       {{ dns_port_listeners.stdout
-         | dns_port_conflicts(dns_docker_bridge_ip | docker_bridge_address,
-             [] if dns_relay_consumers_remaining | default(false) | bool
-             else dns_relay_pid.stdout_lines | default([])) }}
+         | dns_port_conflicts(dns_docker_bridge_ip | docker_bridge_address) }}
   when: dns_docker_selected
 
 - name: Create the systemd-resolved drop-in directory
@@ -258,137 +80,12 @@
       dns=systemd-resolved
   notify: Reload NetworkManager
 
-# Hosts installed with the former guide run openresolv with resolved disabled.
-# resolved must run before dnsmasq stops and before resolv.conf points at it.
+# resolved must run before resolv.conf points at its stub.
 - name: Enable and start systemd-resolved
   ansible.builtin.systemd_service:
     name: systemd-resolved.service
     enabled: true
     state: started
-
-# Profiles that used the former relay point at 127.0.0.1 and ignore DHCP DNS;
-# they would lose name resolution once the relay is gone. Without the relay
-# files, a loopback server is a deliberate local resolver and is left alone.
-- name: Move NetworkManager profiles off the loopback relay
-  when: dns_relay_found | bool
-  block:
-    - name: Report profiles that mix loopback and remote DNS servers
-      ansible.builtin.debug:
-        msg: >-
-          Left unchanged, check their DNS servers manually:
-          {{ dns_nm_migration.mixed | map(attribute='name') | join(', ') }}
-      when: dns_nm_migration.mixed | length > 0
-
-    # Without DHCP DNS, clearing the server would leave the link with none.
-    - name: Report static profiles that pointed at the relay
-      ansible.builtin.debug:
-        msg: >-
-          Left unchanged because their addressing is not automatic:
-          {{ dns_nm_migration.static
-             | map(attribute='name') | unique | join(', ') }}.
-          Replace their loopback DNS server with a real one{{
-          ', for example a server the relay forwarded to: '
-          ~ dns_relay_servers | join(', ')
-          if dns_relay_servers | length > 0 else '' }}.
-      when: dns_nm_migration.static | length > 0
-
-    # Printed in check mode too: ansible.cfg hides skipped items, so the
-    # preview would not show which profiles the next task changes.
-    - name: Report profiles moved to DHCP DNS
-      ansible.builtin.debug:
-        msg: >-
-          DNS servers reset to DHCP on:
-          {{ dns_nm_migration.reset | map(attribute='name') | unique | join(', ') }}
-      when: dns_nm_migration.reset | length > 0
-
-    - name: Use DHCP DNS on profiles that relied on the loopback relay
-      ansible.builtin.command:
-        argv: "{{ ['nmcli', 'connection', 'modify', item.uuid] + item.settings }}"
-      loop: '{{ dns_nm_migration.reset }}'
-      loop_control:
-        label: '{{ item.name }}'
-      changed_when: true
-
-    # Reapply updates DNS on the live connection without reconnecting it.
-    - name: Reapply DNS on active migrated profiles
-      ansible.builtin.command:
-        argv: [nmcli, device, reapply, '{{ item }}']
-      loop: '{{ dns_nm_reapply.devices }}'
-      changed_when: true
-
-    - name: Report migrated connections that need a reconnect
-      ansible.builtin.debug:
-        msg: >-
-          Reconnect these connections to use their new DNS servers:
-          {{ dns_nm_reapply.reconnect | join(', ') }}
-      when: dns_nm_reapply.reconnect | length > 0
-
-- name: Report that the DNS relay stays active for remaining profiles
-  ansible.builtin.debug:
-    msg: >-
-      dnsmasq.service and its relay files are kept because these NetworkManager
-      profiles still use the loopback relay. Update them, reconnect active VPN
-      profiles, then run the dns tag again. Profiles: {{
-      (dns_nm_migration.static | default([])
-       + dns_nm_migration.mixed | default([]))
-      | map(attribute='name') | unique | join(', ') }}. Active connections to
-      reconnect: {{ (dns_nm_reapply.reconnect | default([])
-      + dns_nm_live_consumers | default([])) | unique | join(', ') }}.
-  when:
-    - dns_relay_found | bool
-    - dns_relay_consumers_remaining | default(false) | bool
-
-# Only the relay dnsmasq is stopped. Without the relay files, dnsmasq.service
-# serves something else; the port check above reports it if it blocks Docker.
-# libvirt runs its own dnsmasq processes, which this unit does not control.
-# It stops before the relay files go: they are what marks dnsmasq.service as
-# the relay, so a run interrupted in between would otherwise never stop it.
-- name: Stop and disable the standalone dnsmasq relay
-  ansible.builtin.systemd_service:
-    name: dnsmasq.service
-    enabled: false
-    state: stopped
-  when:
-    - dns_dnsmasq_unit.stat.exists
-    - dns_relay_found | bool
-    - not dns_relay_consumers_remaining | default(false) | bool
-  notify: Restart systemd-resolved
-
-# Backups live outside dispatcher.d and dnsmasq.d so neither loads them, and
-# keep the full source path so files with the same name do not collide.
-- name: Create the DNS backup directories
-  ansible.builtin.file:
-    path: '{{ dns_backup_dir }}{{ item }}'
-    state: directory
-    owner: root
-    group: root
-    mode: '0700'
-  loop: >-
-    {{ ([''] + dns_leftover_paths_to_remove | default(dns_leftover_paths)
-        | map('dirname') | list) | unique
-       if dns_leftover_paths_to_remove | default(dns_leftover_paths) | length > 0
-       else [] }}
-  register: dns_backup_dirs
-
-# Check mode does not create the directories, so a first run cannot copy.
-- name: Back up files of the former DNS setup
-  ansible.builtin.copy:
-    src: '{{ item }}'
-    dest: '{{ dns_backup_dir }}{{ item }}'
-    remote_src: true
-    backup: true
-    owner: root
-    group: root
-    mode: '0600'
-  loop: '{{ dns_leftover_paths_to_remove | default(dns_leftover_paths) }}'
-  when: not (ansible_check_mode and dns_backup_dirs is changed)
-
-- name: Remove files of the former DNS setup after backup
-  ansible.builtin.file:
-    path: '{{ item }}'
-    state: absent
-  loop: '{{ dns_leftover_paths_to_remove | default(dns_leftover_paths) }}'
-  notify: Reload NetworkManager
 
 # The resolved restart and the NetworkManager reload must happen before
 # resolv.conf points at the stub, so the stub has its listeners and link

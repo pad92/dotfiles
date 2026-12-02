@@ -56,9 +56,8 @@ outside `-1` to `3`, a missing `08_intel_modern`, or a value from `1` to `3`
 without `gpu_i915_guc_supported: true` fails the run. Support varies by
 platform; see the kernel's [i915 documentation](https://docs.kernel.org/gpu/i915.html).
 
-Each file is removed when its condition no longer holds. The role also removes
-`zz-dotfiles-gpu.conf` and `zz-dotfiles-i915.conf`, written by earlier
-versions. Reboot to apply the module options.
+Each file is removed when its condition no longer holds. Reboot to apply the
+module options.
 
 ## Runtime power management
 
@@ -123,8 +122,8 @@ documentation.
 
 ## Initramfs
 
-A change to `nvidia.conf` or `i915.conf`, including their removal, or the
-removal of a legacy file, notifies the regeneration handler. The
+A change to `nvidia.conf` or `i915.conf`, including their removal, notifies
+the regeneration handler. The
 `dotfiles_initramfs` module runs the selected generator and reports the images
 written under `gpu_initramfs_report_roots`. An unreadable path fails the task
 rather than give a partial report. Package hooks and other external writers

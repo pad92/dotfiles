@@ -10,17 +10,16 @@ take effect at the next boot.
 
 ## Role Variables
 
-| Variable                           | Default                                                                                      | Description                                                                          |
-| :--------------------------------- | :------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------- |
-| `power_save_mode`                  | `auto`                                                                                       | `auto` applies on a portable chassis only. `true` or `false` forces it.              |
-| `power_save_wifi`                  | `false`                                                                                      | Also write the Intel Wi-Fi options. See [Wi-Fi](#wi-fi).                             |
-| `power_save_portable_form_factors` | See below.                                                                                   | DMI chassis types that count as portable.                                            |
-| `power_save_module_directory`      | `/sys/module`                                                                                | Where loaded modules are detected.                                                   |
-| `power_save_modprobe_directory`    | `/etc/modprobe.d`                                                                            | Directory scanned for module options that other files set.                           |
-| `power_save_modprobe_path`         | `/etc/modprobe.d/power-save.conf`                                                            | Options file.                                                                        |
-| `power_save_legacy_modprobe_paths` | `/etc/modprobe.d/zz-dotfiles-power-save.conf`, `/etc/modprobe.d/00-dotfiles-power-save.conf` | Earlier names of the options file, removed on every run.                             |
-| `power_save_module_options`        | See [Module groups](#module-groups).                                                         | Audio options per loaded module, by group.                                           |
-| `power_save_wifi_module_options`   | See [Module groups](#module-groups).                                                         | Wi-Fi options per loaded module, by group, used only when `power_save_wifi` is true. |
+| Variable                           | Default                              | Description                                                                          |
+| :--------------------------------- | :----------------------------------- | :----------------------------------------------------------------------------------- |
+| `power_save_mode`                  | `auto`                               | `auto` applies on a portable chassis only. `true` or `false` forces it.              |
+| `power_save_wifi`                  | `false`                              | Also write the Intel Wi-Fi options. See [Wi-Fi](#wi-fi).                             |
+| `power_save_portable_form_factors` | See below.                           | DMI chassis types that count as portable.                                            |
+| `power_save_module_directory`      | `/sys/module`                        | Where loaded modules are detected.                                                   |
+| `power_save_modprobe_directory`    | `/etc/modprobe.d`                    | Directory scanned for module options that other files set.                           |
+| `power_save_modprobe_path`         | `/etc/modprobe.d/power-save.conf`    | Options file.                                                                        |
+| `power_save_module_options`        | See [Module groups](#module-groups). | Audio options per loaded module, by group.                                           |
+| `power_save_wifi_module_options`   | See [Module groups](#module-groups). | Wi-Fi options per loaded module, by group, used only when `power_save_wifi` is true. |
 
 `power_save_portable_form_factors` defaults to Portable, Laptop, Notebook, Sub
 Notebook, Hand Held, Convertible, Detachable and Tablet. The role compares them

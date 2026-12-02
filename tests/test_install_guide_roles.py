@@ -297,8 +297,6 @@ class InstallGuideRoleTests(unittest.TestCase):
                     "power_save_module_directory": str(module_directory),
                     "power_save_modprobe_path": str(target),
                     "power_save_modprobe_directory": str(self.work),
-                    # Never let a test reach the real /etc/modprobe.d.
-                    "power_save_legacy_modprobe_paths": [str(self.legacy_target)],
                     **extra_vars,
                 },
                 "tasks": tasks,
@@ -310,21 +308,10 @@ class InstallGuideRoleTests(unittest.TestCase):
         )
         return output, target
 
-    @property
-    def legacy_target(self):
-        return self.work / "zz-power-save.conf"
-
-    def test_options_file_has_a_plain_name_and_replaces_earlier_names(self):
+    def test_options_file_has_a_plain_name(self):
         defaults = load_defaults("power_save")
         self.assertEqual(
             defaults["power_save_modprobe_path"], "/etc/modprobe.d/power-save.conf"
-        )
-        self.assertEqual(
-            set(defaults["power_save_legacy_modprobe_paths"]),
-            {
-                "/etc/modprobe.d/zz-dotfiles-power-save.conf",
-                "/etc/modprobe.d/00-dotfiles-power-save.conf",
-            },
         )
 
     # The plain name sorts after alsa.conf or iwlwifi.conf, so the role leaves
@@ -422,22 +409,6 @@ class InstallGuideRoleTests(unittest.TestCase):
         self.assertIn("power_save_wifi must be true or false", output)
         self.assertFalse(target.exists())
 
-    def test_old_file_name_is_removed_on_an_audio_laptop(self):
-        self.legacy_target.write_text(
-            "options iwlwifi power_save=1 uapsd_disable=0\n"
-            "options snd_hda_intel power_save=1\n"
-        )
-        _, target = self.run_power_save(
-            "Notebook", ["iwlwifi", "iwlmvm", "snd_hda_intel"]
-        )
-        self.assertFalse(self.legacy_target.exists())
-        self.assertNotIn("iwl", target.read_text())
-
-    def test_old_file_name_is_removed_on_a_desktop(self):
-        self.legacy_target.write_text("options iwlwifi power_save=1\n")
-        self.run_power_save("Desktop", ["iwlwifi", "snd_hda_intel"])
-        self.assertFalse(self.legacy_target.exists())
-
     def test_wifi_only_laptop_by_default_removes_the_old_file(self):
         (self.work / "power-save.conf").write_text(
             "options iwlwifi power_save=1 uapsd_disable=0\n"
@@ -469,7 +440,6 @@ class InstallGuideRoleTests(unittest.TestCase):
         self.assertIn("options snd_hda_intel power_save=1", target.read_text())
 
     def test_power_saving_rerun_changes_nothing(self):
-        self.legacy_target.write_text("options iwlwifi power_save=1\n")
         self.run_power_save("Notebook", ["iwlwifi", "snd_hda_intel"])
         output, _ = self.run_power_save("Notebook", ["iwlwifi", "snd_hda_intel"])
         self.assertIn("changed=0", output)

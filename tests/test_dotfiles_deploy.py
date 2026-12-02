@@ -6,7 +6,6 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -373,204 +372,7 @@ class DotfilesTreeDefaultsTests(unittest.TestCase):
 class DotfilesTreeCopyTests(unittest.TestCase):
     """The home must keep working once the repository clone is deleted."""
 
-    def test_legacy_link_becomes_a_copy_that_outlives_the_clone(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            work = Path(temporary)
-            role = work / "dotfiles"
-            shutil.copytree(ROOT / "ansible/roles/dotfiles", role, symlinks=True)
-
-            # The controller's repository: what Git tracks is deployed, not
-            # the Vim backups lying in its own working copy.
-            source = work / "source"
-            repository(source)
-            (source / "home/.vim/config").mkdir(parents=True)
-            (source / "home/.vim/config/plugins.vim").write_text("new\n")
-            (source / "home/.vim/config/keys.vim").write_text("shipped keys\n")
-            (source / "home/zsh").mkdir()
-            (source / "home/zsh/init.zsh").write_text("new\n")
-            (source / ".gitignore").write_text("backup/\n")
-            (source / "wallpaper.png").write_text("png\n")
-            git(source, "add", ".")
-            git(source, "commit", "-q", "-m", "source")
-            (source / "home/.vim/backup").mkdir()
-            (source / "home/.vim/backup/controller~").write_text("controller\n")
-
-            # The target's clone, which an earlier version linked ~/.vim to,
-            # with what Vim and Vundle wrote there.
-            clone = work / "clone"
-            repository(clone)
-            linked = clone / "files/home/.vim"
-            (linked / "config").mkdir(parents=True)
-            (linked / "config/plugins.vim").write_text("old\n")
-            (linked / "config/keys.vim").write_text("clone\n")
-            linked_zsh = clone / "files/home/zsh"
-            linked_zsh.mkdir()
-            (linked_zsh / "init.zsh").write_text("old\n")
-            git(clone, "add", ".")
-            git(clone, "commit", "-q", "-m", "clone")
-            # A tracked file edited through the link: the shipped version
-            # replaces it, and the edit is kept as a backup.
-            (linked / "config/keys.vim").write_text("edited keys\n")
-            # A Zsh plugin that an older version shipped as a submodule, left
-            # behind once the clone dropped its gitlink: the .git file points
-            # into the clone, and the files are those of an older commit.
-            stale = linked_zsh / "plugins/zsh-plugin"
-            stale.mkdir(parents=True)
-            (stale / ".git").write_text("gitdir: ../../../../../.git/modules/zsh\n")
-            (stale / "plugin.zsh").write_text("stale\n")
-            (linked / "backup").mkdir()
-            (linked / "backup/notes.txt~").write_text("edited\n")
-            gruvbox = linked / "bundle/gruvbox"
-            repository(gruvbox)
-            (gruvbox / "colors.vim").write_text("gruvbox\n")
-
-            vim_plugin = work / "vim-plugin"
-            repository(vim_plugin)
-            (vim_plugin / "plugin.vim").write_text("pinned\n")
-            git(vim_plugin, "add", ".")
-            git(vim_plugin, "commit", "-q", "-m", "pinned")
-            vim_pinned = git(vim_plugin, "rev-parse", "HEAD")
-            (vim_plugin / "plugin.vim").write_text("later\n")
-            git(vim_plugin, "commit", "-q", "-am", "later")
-
-            zsh_plugin = work / "zsh-plugin"
-            repository(zsh_plugin)
-            (zsh_plugin / "plugin.zsh").write_text("pinned\n")
-            git(zsh_plugin, "add", ".")
-            git(zsh_plugin, "commit", "-q", "-m", "pinned")
-            pinned = git(zsh_plugin, "rev-parse", "HEAD")
-            (zsh_plugin / "plugin.zsh").write_text("later\n")
-            git(zsh_plugin, "commit", "-q", "-am", "later")
-
-            home = work / "home"
-            home.mkdir()
-            (home / ".vim").symlink_to(linked)
-            (home / ".local/share/dotfiles").mkdir(parents=True)
-            (home / ".local/share/dotfiles/zsh").symlink_to(linked_zsh)
-            play = [
-                {
-                    "hosts": "localhost",
-                    "connection": "local",
-                    "gather_facts": False,
-                    "vars": {
-                        "ansible_facts": USER_FACTS,
-                        "dotfiles_home": str(home),
-                        "dotfiles_source_repository": str(source),
-                        "dotfiles_source_root": str(source / "home"),
-                        "dotfiles_legacy_link_root": str(clone / "files/home"),
-                        "dotfiles_trees": [
-                            {"src": ".vim", "dest": ".vim"},
-                            {"src": "zsh", "dest": ".local/share/dotfiles/zsh"},
-                        ],
-                        "dotfiles_vim_pack_plugins": [
-                            {
-                                "repo": f"file://{vim_plugin}",
-                                "dest": ".vim/pack/dotfiles/start/vim-plugin",
-                                "version": vim_pinned,
-                            }
-                        ],
-                        "dotfiles_zsh_plugins": [
-                            {
-                                "repo": f"file://{zsh_plugin}",
-                                "dest": ".local/share/dotfiles/zsh/plugins/zsh-plugin",
-                                "version": pinned,
-                            }
-                        ],
-                        "dotfiles_hyprlock_wallpaper_source": "wallpaper.png",
-                        "dotfiles_hyprlock_wallpaper": ".local/share/wallpaper.png",
-                        "dotfiles_directories": [],
-                        "dotfiles_files": [],
-                        "dotfiles_templates": [],
-                        "dotfiles_systemd_graphical_units": [],
-                        "dotfiles_systemd_directory": ".config/test-systemd",
-                    },
-                    "tasks": [
-                        {
-                            "ansible.builtin.import_role": {
-                                "name": str(role),
-                                "tasks_from": "deploy",
-                            },
-                            "tags": ["dotfiles_deploy"],
-                        }
-                    ],
-                }
-            ]
-            (role / "files/home/.config/test-systemd/user").mkdir(parents=True)
-            playbook = work / "play.yml"
-            playbook.write_text(yaml.safe_dump(play))
-
-            def run(*arguments):
-                result = run_playbook(
-                    playbook,
-                    "--tags",
-                    "dotfiles_deploy",
-                    "--skip-tags",
-                    "systemd",
-                    *arguments,
-                    cwd=ROOT,
-                    env=ansible_test_environment(work),
-                )
-                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                return result.stdout
-
-            output = run("--check")
-            self.assertIn("Check mode stops before replacing the links", output)
-            self.assertIn("backup/notes.txt~", output)
-            self.assertIn("config/keys.vim", output)
-            self.assertTrue((home / ".vim").is_symlink())
-            self.assertEqual((linked / "config/plugins.vim").read_text(), "old\n")
-
-            run()
-            vim = home / ".vim"
-            self.assertFalse(vim.is_symlink())
-            self.assertFalse((home / ".vim.bak").exists())
-            self.assertFalse((home / ".vim.migrating").exists())
-            self.assertEqual((vim / "config/plugins.vim").read_text(), "new\n")
-            self.assertEqual((vim / "config/keys.vim").read_text(), "shipped keys\n")
-            backups = sorted(
-                path.name
-                for path in (vim / "config").iterdir()
-                if path.name not in {"plugins.vim", "keys.vim"}
-            )
-            self.assertEqual(len(backups), 1, backups)
-            self.assertTrue(backups[0].startswith("keys.vim."), backups)
-            self.assertEqual((vim / "config" / backups[0]).read_text(), "edited keys\n")
-            self.assertFalse((vim / "backup/controller~").exists())
-            self.assertEqual((vim / "backup/notes.txt~").read_text(), "edited\n")
-            # A plugin Vundle had installed is not copied: the role would
-            # only remove it. It stays in the clone, which is left alone.
-            self.assertFalse((vim / "bundle").exists())
-            self.assertEqual(
-                (linked / "bundle/gruvbox/colors.vim").read_text(), "gruvbox\n"
-            )
-            pack = vim / "pack/dotfiles/start/vim-plugin"
-            self.assertEqual(git(pack, "rev-parse", "HEAD"), vim_pinned)
-            self.assertEqual((pack / "plugin.vim").read_text(), "pinned\n")
-            # The Zsh plugin is cloned at its pinned commit, not copied from
-            # the clone with its broken .git file.
-            zsh = home / ".local/share/dotfiles/zsh"
-            self.assertFalse(zsh.is_symlink())
-            self.assertEqual((zsh / "init.zsh").read_text(), "new\n")
-            self.assertTrue((zsh / "plugins/zsh-plugin/.git").is_dir())
-            self.assertEqual(
-                git(zsh / "plugins/zsh-plugin", "rev-parse", "HEAD"), pinned
-            )
-            self.assertEqual(
-                (zsh / "plugins/zsh-plugin/plugin.zsh").read_text(), "pinned\n"
-            )
-            self.assertEqual((home / ".local/share/wallpaper.png").read_text(), "png\n")
-            # The clone is left as it was.
-            self.assertEqual((linked / "config/plugins.vim").read_text(), "old\n")
-            self.assertTrue((linked / "backup/notes.txt~").exists())
-
-            shutil.rmtree(clone)
-            for path in home.rglob("*"):
-                if path.is_symlink():
-                    self.assertFalse(os.readlink(path).startswith(str(clone)), path)
-            self.assertEqual((vim / "backup/notes.txt~").read_text(), "edited\n")
-            self.assertRegex(run(), r"changed=0\b")
-
-    def deploy_vim(self, work, extra_vars=None, legacy_root=True):
+    def deploy_vim(self, work, extra_vars=None):
         """Deploy a .vim tree that ships config/plugins.vim, with --check first."""
         role = work / "dotfiles"
         shutil.copytree(ROOT / "ansible/roles/dotfiles", role, symlinks=True)
@@ -598,8 +400,6 @@ class DotfilesTreeCopyTests(unittest.TestCase):
             "dotfiles_systemd_graphical_units": [],
             "dotfiles_systemd_directory": ".config/test-systemd",
         }
-        if legacy_root:
-            variables["dotfiles_legacy_link_root"] = str(work / "clone/files/home")
         variables.update(extra_vars or {})
         play = [
             {
@@ -636,55 +436,38 @@ class DotfilesTreeCopyTests(unittest.TestCase):
             outputs.append(result.stdout)
         return outputs
 
-    def test_dangling_legacy_link_is_replaced_without_its_clone(self):
+    # A link at a tree path, even a dangling one, is moved to .bak like any
+    # other conflict, and the tree is copied in its place.
+    def test_link_at_a_tree_path_is_backed_up_then_copied(self):
         with tempfile.TemporaryDirectory() as temporary:
             work = Path(temporary)
-            # The clone the link pointed into was deleted before deploying.
             home = work / "home"
             home.mkdir()
-            (home / ".vim").symlink_to(work / "clone/files/home/.vim")
+            target = work / "clone/files/home/.vim"
+            (home / ".vim").symlink_to(target)
             self.deploy_vim(work)
             vim = home / ".vim"
             self.assertFalse(vim.is_symlink())
             self.assertEqual((vim / "config/plugins.vim").read_text(), "new\n")
+            self.assertEqual(os.readlink(home / ".vim.bak"), str(target))
 
-    def test_replacement_stopped_after_removing_the_link_is_finished(self):
+    # The copy must not write through a link to an existing directory.
+    def test_link_to_an_existing_directory_is_backed_up_and_its_target_kept(self):
         with tempfile.TemporaryDirectory() as temporary:
             work = Path(temporary)
-            # An earlier run filled the staging directory and removed the
-            # link, then stopped: the staging directory is the only copy.
-            home = work / "home"
-            staged = home / ".vim.migrating"
-            (staged / "backup").mkdir(parents=True)
-            (staged / "backup/notes.txt~").write_text("edited\n")
-            self.deploy_vim(work)
-            vim = home / ".vim"
-            self.assertFalse(staged.exists())
-            self.assertEqual((vim / "backup/notes.txt~").read_text(), "edited\n")
-            self.assertEqual((vim / "config/plugins.vim").read_text(), "new\n")
-
-    def test_legacy_link_root_follows_the_former_clone_variable(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            work = Path(temporary)
-            # An inventory of an earlier version placed the clone elsewhere.
-            clone = work / "elsewhere"
-            repository(clone)
-            linked = clone / "ansible/roles/dotfiles/files/home/.vim"
-            (linked / "config").mkdir(parents=True)
-            (linked / "config/plugins.vim").write_text("old\n")
-            git(clone, "add", ".")
-            git(clone, "commit", "-q", "-m", "clone")
-            (linked / "kept~").write_text("kept\n")
             home = work / "home"
             home.mkdir()
-            (home / ".vim").symlink_to(linked)
-            self.deploy_vim(
-                work, {"dotfiles_repository": str(clone)}, legacy_root=False
-            )
+            target = work / "elsewhere/.vim"
+            (target / "config").mkdir(parents=True)
+            (target / "config/plugins.vim").write_text("mine\n")
+            (home / ".vim").symlink_to(target)
+            check, _ = self.deploy_vim(work)
+            self.assertIn(".vim -> .vim.bak", check)
             vim = home / ".vim"
             self.assertFalse(vim.is_symlink())
-            self.assertFalse((home / ".vim.bak").exists())
-            self.assertEqual((vim / "kept~").read_text(), "kept\n")
+            self.assertEqual((vim / "config/plugins.vim").read_text(), "new\n")
+            self.assertEqual(os.readlink(home / ".vim.bak"), str(target))
+            self.assertEqual((target / "config/plugins.vim").read_text(), "mine\n")
 
 
 @unittest.skipUnless(shutil.which("ansible-playbook"), "requires ansible-playbook")
@@ -748,7 +531,6 @@ class DotfilesTreeUpdateTests(unittest.TestCase):
                         "dotfiles_home": str(home),
                         "dotfiles_source_repository": str(source),
                         "dotfiles_source_root": str(source / "home"),
-                        "dotfiles_legacy_link_root": str(work / "no-clone"),
                         "dotfiles_directory_handlers": {},
                         "dotfiles_file_handlers": {
                             ".local/share/dotfiles/zsh/completions/_removed": [
@@ -914,7 +696,7 @@ class DotfilesTreeUpdateTests(unittest.TestCase):
 @unittest.skipUnless(shutil.which("ansible-playbook"), "requires ansible-playbook")
 @unittest.skipUnless(shutil.which("vim"), "vim is not installed")
 class DotfilesVimPackTests(unittest.TestCase):
-    """Vim plugins are pinned clones in a Vim package; Vundle and tpm go."""
+    """Vim plugins are pinned clones in a Vim package."""
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -960,7 +742,6 @@ class DotfilesVimPackTests(unittest.TestCase):
                     "dotfiles_source_root": str(
                         ROOT / "ansible/roles/dotfiles/files/home"
                     ),
-                    "dotfiles_legacy_link_root": str(self.work / "no-clone"),
                     "dotfiles_trees": [{"src": ".vim", "dest": ".vim"}],
                     "dotfiles_zsh_plugins": [],
                     "dotfiles_vim_pack_plugins": [
@@ -1004,66 +785,14 @@ class DotfilesVimPackTests(unittest.TestCase):
         self.assertEqual(result.returncode == 0, succeed, output)
         return output
 
-    def clone(self, path):
-        """Clone a plugin as Vundle and tpm did: a branch tracking a remote."""
-        upstream = self.work / "upstream" / path
-        repository(upstream)
-        (upstream / "plugin.vim").write_text(f'" {path}\n')
-        git(upstream, "add", ".")
-        git(upstream, "commit", "-q", "-m", path)
-        target = self.home / path
-        target.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(
-            ["git", "clone", "-q", f"file://{upstream}", str(target)],
-            check=True,
-            capture_output=True,
-        )
-        return target
-
-    def home_from_vundle_and_tpm(self):
-        """A home as the previous version left it: Vundle, tpm, and plugins."""
-        clones = [
-            self.clone(".vim/bundle/Vundle.vim"),
-            self.clone(".vim/bundle/gruvbox"),
-            self.clone(".tmux/plugins/tpm"),
-        ]
-        # What Vundle writes besides its clones.
-        (self.home / ".vim/bundle/.netrwhist").write_text("let g:netrw_dirhistmax\n")
-        return clones
-
-    def snapshot(self, path):
-        return sorted(
-            (str(item.relative_to(path)), item.read_bytes() if item.is_file() else b"")
-            for item in path.rglob("*")
-        )
-
     def vim(self, *commands):
         messages = start_vim(self.home, "scriptnames", *commands)
         self.assertIsNone(VIM_ERROR.search(messages), messages)
         self.assertNotRegex(messages.lower(), r"vundle|/bundle/")
         return messages
 
-    def test_upgrade_removes_vundle_and_tpm_and_loads_the_pack(self):
-        self.home_from_vundle_and_tpm()
-
-        output = self.run_play("--check")
-        # tpm's directory holds only its clone; Vundle's holds .netrwhist too,
-        # which no remote keeps, so it is moved aside rather than deleted.
-        self.assertIn(
-            f"Would remove: {self.home / '.tmux/plugins'}, {self.home / '.tmux'}",
-            output,
-        )
-        self.assertIn(f"Would move to .bak: {self.home / '.vim/bundle'}", output)
-        self.assertTrue((self.home / ".vim/bundle/gruvbox/.git").is_dir())
-        self.assertTrue((self.home / ".tmux/plugins/tpm/.git").is_dir())
-
+    def test_pack_follows_its_pin_and_loads_in_vim(self):
         self.run_play()
-        self.assertFalse((self.home / ".vim/bundle").exists())
-        self.assertEqual(
-            (self.home / ".vim/bundle.bak/.netrwhist").read_text(),
-            "let g:netrw_dirhistmax\n",
-        )
-        self.assertFalse((self.home / ".tmux").exists())
         pack = self.home / self.dest
         self.assertEqual(git(pack, "rev-parse", "HEAD"), self.first)
         self.assertNotRegex((self.home / ".tmux.conf").read_text(), r"tpm|@plugin")
@@ -1085,81 +814,3 @@ class DotfilesVimPackTests(unittest.TestCase):
         messages = self.vim("echo 'fixture=' . g:fixture")
         self.assertIn("fixture=v2", messages)
         self.assertNotIn("dropped.vim", messages)
-
-    def test_local_work_in_a_clone_stops_the_deployment(self):
-        cases = {
-            "uncommitted": lambda clone: (clone / "plugin.vim").write_text("edit\n"),
-            "untracked": lambda clone: (clone / "notes.vim").write_text("new\n"),
-            "unpushed": lambda clone: (
-                (clone / "plugin.vim").write_text("local\n"),
-                git(
-                    clone,
-                    "-c",
-                    "user.name=T",
-                    "-c",
-                    "user.email=t@t.invalid",
-                    "-c",
-                    "commit.gpgsign=false",
-                    "commit",
-                    "-q",
-                    "-am",
-                    "local",
-                ),
-            ),
-        }
-        for name, change in cases.items():
-            with self.subTest(name):
-                if self.home.exists():
-                    shutil.rmtree(self.home)
-                self.home.mkdir()
-                shutil.rmtree(self.work / "upstream", ignore_errors=True)
-                clones = self.home_from_vundle_and_tpm()
-                changed = clones[1]
-                change(changed)
-                before = {clone: self.snapshot(clone) for clone in clones}
-
-                # Check mode takes the same path: one case is enough for it.
-                runs = (("--check",), ()) if name == "uncommitted" else ((),)
-                for arguments in runs:
-                    output = self.run_play(*arguments, succeed=False)
-                    self.assertIn("Refusing to remove the Vundle and tpm", output)
-                    self.assertIn(str(changed), output)
-                    # The clean clones are not named, and nothing moved.
-                    self.assertNotIn(f"{clones[0]} (", output)
-                    for clone in clones:
-                        self.assertEqual(self.snapshot(clone), before[clone])
-                    # The run stopped before deploying anything.
-                    self.assertFalse((self.home / self.dest).exists())
-                    self.assertFalse((self.home / ".vimrc").exists())
-
-    def test_a_tmux_link_into_the_clone_loses_the_link_only(self):
-        dotfiles = self.home / ".dotfiles/ansible/roles/dotfiles/files/home/.tmux"
-        tpm = dotfiles / "plugins/tpm"
-        repository(tpm)
-        (tpm / "tpm").write_text("#!/bin/sh\n")
-        (dotfiles / "resurrect").mkdir()
-        (dotfiles / "resurrect/last").write_text("session\n")
-        before = self.snapshot(dotfiles)
-        (self.home / ".tmux").symlink_to(dotfiles)
-
-        output = self.run_play("--check")
-        self.assertIn(f"Would remove: {self.home / '.tmux'}", output)
-        self.assertTrue((self.home / ".tmux").is_symlink())
-
-        self.run_play()
-        self.assertFalse(os.path.lexists(self.home / ".tmux"))
-        # The target is neither followed nor checked: tpm has no remote
-        # there, which would otherwise stop the run.
-        self.assertEqual(self.snapshot(dotfiles), before)
-
-    def test_a_tmux_directory_with_other_files_is_kept(self):
-        self.clone(".tmux/plugins/tpm")
-        (self.home / ".tmux/resurrect").mkdir()
-        (self.home / ".tmux/resurrect/last").write_text("session\n")
-
-        output = self.run_play()
-        self.assertFalse((self.home / ".tmux/plugins").exists())
-        self.assertEqual((self.home / ".tmux/resurrect/last").read_text(), "session\n")
-        self.assertIn(
-            f"Kept {self.home / '.tmux'}, which still holds resurrect", output
-        )

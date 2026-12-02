@@ -3,8 +3,7 @@ galaxy_info:
   role_name: dns
   author: pad
   description: >-
-    Makes systemd-resolved the only DNS resolver for the host and Docker, and
-    migrates the former dnsmasq relay.
+    Makes systemd-resolved the only DNS resolver for the host and Docker.
   license: Unlicense
   min_ansible_version: '2.21'
   platforms:
