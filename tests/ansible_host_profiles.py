@@ -19,6 +19,9 @@ SETTINGS = [
     "packages_host_groups",
     "hardening_ipv6_enabled",
     "dotfiles_hypridle_enabled",
+    "dotfiles_hypridle_battery_only",
+    "cpu_power_ppd_battery_profile",
+    "iwlwifi_module_options",
 ]
 
 

@@ -6,6 +6,15 @@ Release history and changes planned for the next version.
 
 ### Added
 
+- **Battery (PadsP5560)**:
+  - `cpu_power_ppd_battery_profile` sets a power-profiles-daemon profile on
+    battery (`power-saver` on PadsP5560) and `cpu_power_ppd_ac_profile` back on
+    external power, through a udev rule and a oneshot unit. The profile
+    changes only when the power source does, so a profile picked by hand
+    survives unrelated USB-C events.
+  - `dotfiles_hypridle_battery_only` runs the hypridle lock, screens-off and
+    suspend actions on battery only. PadsP5560 runs hypridle again with it.
+  - The Waybar battery module shows the time left on battery (`2h05`).
 - **AI coding agents**:
   - The `dotfiles_claude` tag merges token-saving settings into
     `~/.claude/settings.json` (autocompact at 60 %, tool search, plugins, a
@@ -104,6 +113,10 @@ Release history and changes planned for the next version.
 
 ### Changed
 
+- **Wi-Fi (PadsP5560)**: `iwlwifi_module_options: []` removes the file that
+  forced `iwlmvm power_scheme=1`. The driver's balanced scheme lets the radio
+  sleep between beacons, at the cost of up to one DTIM period (about 300 ms)
+  on the first packet after an idle spell. Applies at the next boot.
 - **Waybar power profiles**: one `custom/power-profile` module replaces
   `custom/lact-profile` and the native `power-profiles-daemon` module. A click
   switches one power mode: the next power-profiles-daemon profile and its
@@ -317,6 +330,11 @@ Release history and changes planned for the next version.
 
 ### Fixed
 
+- **Audio**: a WirePlumber script (`dotfiles-voice-sources.lua`) keeps the
+  `voice.*` sources out of the default source and of the automatic targets.
+  Without a microphone, the default source fell back to `voice.clean` or a
+  voice effect, and the echo canceller recorded its own chain: PipeWire used
+  about half a core whenever something played, with thousands of xruns.
 - **SAST findings**: `scripts/ci/gen_pages.py` checks its configuration
   without `assert`, which `python -O` drops: `_expect()` returns the checked
   value, and the two internal invariants raise. The remaining GitLab SAST

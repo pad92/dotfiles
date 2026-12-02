@@ -57,11 +57,17 @@ class HostProfileTests(unittest.TestCase):
         self.assertFalse((tree / "inventory.yml").is_symlink())
         self.assertTrue((tree / "roles").is_symlink())
 
-    def test_laptop_adds_the_vpn_and_disables_ipv6_and_hypridle(self):
+    # hypridle runs on the laptop, but acts on battery only.
+    def test_laptop_adds_the_vpn_disables_ipv6_and_idles_on_battery_only(self):
         settings = self.settings("PadsP5560")
         self.assertEqual(settings["packages_host_groups"], WORKSTATION + ["23_vpn"])
         self.assertIs(settings["hardening_ipv6_enabled"], False)
-        self.assertIs(settings["dotfiles_hypridle_enabled"], False)
+        self.assertEqual(settings["dotfiles_hypridle_enabled"], UNSET)
+        self.assertIs(settings["dotfiles_hypridle_battery_only"], True)
+        self.assertEqual(settings["cpu_power_ppd_battery_profile"], "power-saver")
+        # [] removes the file that forced the "active" Wi-Fi power scheme;
+        # null would leave it in place.
+        self.assertEqual(settings["iwlwifi_module_options"], [])
 
     # PadsTower relies on the role default for hypridle so its one-hour
     # suspend runs.
@@ -70,6 +76,8 @@ class HostProfileTests(unittest.TestCase):
         self.assertEqual(settings["packages_host_groups"], WORKSTATION + ["21_steam"])
         self.assertEqual(settings["hardening_ipv6_enabled"], UNSET)
         self.assertEqual(settings["dotfiles_hypridle_enabled"], UNSET)
+        self.assertEqual(settings["dotfiles_hypridle_battery_only"], UNSET)
+        self.assertEqual(settings["cpu_power_ppd_battery_profile"], UNSET)
 
     # A fresh machine must not inherit a known host's packages or settings.
     def test_unknown_host_keeps_every_role_default(self):
@@ -78,6 +86,9 @@ class HostProfileTests(unittest.TestCase):
             "packages_host_groups",
             "hardening_ipv6_enabled",
             "dotfiles_hypridle_enabled",
+            "dotfiles_hypridle_battery_only",
+            "cpu_power_ppd_battery_profile",
+            "iwlwifi_module_options",
         ]:
             with self.subTest(setting=name):
                 self.assertEqual(settings[name], UNSET)

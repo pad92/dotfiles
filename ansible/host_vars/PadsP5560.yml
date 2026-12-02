@@ -2,14 +2,19 @@
 # Laptop with hybrid Intel and NVIDIA graphics.
 packages_host_groups: "{{ packages_workstation_groups + ['23_vpn'] }}"
 hardening_ipv6_enabled: false
-dotfiles_hypridle_enabled: false
+# Lock, turn the screens off and save power on battery only: plugged in at
+# the desk, the session stays as it is.
+dotfiles_hypridle_battery_only: true
+# power-saver as soon as the laptop leaves the mains, balanced once back.
+cpu_power_ppd_battery_profile: power-saver
 
-# Intel AX201: firmware power scheme 1 ("active") keeps the radio awake for
-# the lowest latency, at some battery cost. The role replaces the
-# hand-written /etc/modprobe.d/iwlwifi.conf and keeps a backup of it.
-iwlwifi_module_options:
-  - module: iwlmvm
-    options: [power_scheme=1]
+# Intel AX201: the driver's balanced power scheme (2) lets the radio sleep
+# between beacons, which saves battery at the cost of up to one DTIM period
+# (about 300 ms) on the first packet after an idle spell. The empty list
+# removes /etc/modprobe.d/iwlwifi.conf, which forced the "active" scheme 1.
+# Set [{module: iwlmvm, options: [power_scheme=1]}] back if an access point
+# drops packets.
+iwlwifi_module_options: []
 
 # The laptop panel sits under the Dell. Like the ASUS, it is a wide-gamut
 # HDR panel that takes a 10-bit framebuffer.
