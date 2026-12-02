@@ -111,6 +111,11 @@ Release history and changes planned for the next version.
 
 ### Changed
 
+- **Dotfiles deployment speed**: `copy-directory.yml` compares every
+  deployed file with its source in one call (`dotfiles_stale_files`) and
+  copies only those that differ in content, mode or type. The `copy` module
+  took about 0.4 s per file even when nothing changed: 26.6 s for the 64 Zsh
+  files against 4.1 s now on an unchanged run.
 - **Ansible run time**: `cpu_power` no longer reads the services a second
   time right after `power_profiles_daemon_group.yml` has read them (about two
   seconds per run). `hardening` sets the `kernel_hardening` tag once, on its
