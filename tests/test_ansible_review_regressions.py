@@ -1291,6 +1291,54 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
         # Skipped once (just read), then read after the removal.
         self.assertIn("READS=1", output)
 
+    # A oneshot unit is inactive once it has run: started on every deployment,
+    # it would run each time and the task would never be idempotent.
+    def test_oneshot_graphical_units_are_enabled_but_not_started(self):
+        tasks = yaml.safe_load((ROLES / "dotfiles/tasks/user_systemd.yml").read_text())
+        task = next(
+            t for t in tasks if t["name"] == "Enable and start graphical session units"
+        )
+        state = task.pop("ansible.builtin.systemd_service")["state"]
+        task["ansible.builtin.debug"] = {"msg": "{{ item }} STATE=" + state}
+        task.pop("when", None)
+        defaults = yaml.safe_load((ROLES / "dotfiles/defaults/main.yml").read_text())
+        output = self.run_play(
+            [
+                {
+                    "hosts": "localhost",
+                    "connection": "local",
+                    "gather_facts": False,
+                    "vars": {
+                        "dotfiles_systemd_graphical_units": [
+                            "appimage-integrate.service",
+                            "waybar.service",
+                        ],
+                        "dotfiles_systemd_oneshot_units": defaults[
+                            "dotfiles_systemd_oneshot_units"
+                        ],
+                    },
+                    "tasks": [task],
+                }
+            ]
+        )
+        self.assertIn("waybar.service STATE=started", output)
+        # omit renders empty, or as its placeholder in older Ansible releases.
+        self.assertRegex(
+            output, r'"appimage-integrate\.service STATE=(__omit_place_holder__\w*)?"'
+        )
+
+    # Every shipped oneshot unit of the list is declared, so none is started.
+    def test_oneshot_unit_list_matches_the_shipped_units(self):
+        defaults = yaml.safe_load((ROLES / "dotfiles/defaults/main.yml").read_text())
+        units = ROLES / "dotfiles/files/home/.config/systemd/user"
+        oneshot = [
+            name
+            for name in defaults["dotfiles_systemd_graphical_units"]
+            if (units / name).is_file()
+            and "Type=oneshot" in (units / name).read_text().splitlines()
+        ]
+        self.assertEqual(oneshot, defaults["dotfiles_systemd_oneshot_units"])
+
     def test_removal_stops_every_conflict_and_uninstalls_only_unwanted_owners(self):
         output = self.run_ppd_tasks(
             [

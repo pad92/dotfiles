@@ -140,11 +140,13 @@
 - name: Apply pending user systemd unit changes
   ansible.builtin.meta: flush_handlers
 
+# A oneshot unit is inactive again once it has run, so starting it would run
+# it, and report a change, on every deployment.
 - name: Enable and start graphical session units
   ansible.builtin.systemd_service:
     name: '{{ item }}'
     enabled: true
-    state: started
+    state: "{{ omit if item in dotfiles_systemd_oneshot_units else 'started' }}"
     no_block: true
     scope: user
   loop: '{{ dotfiles_systemd_graphical_units }}'

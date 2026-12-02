@@ -48,6 +48,7 @@ comments each one.
 | `dotfiles_openrazer_enabled`           | `true` when `25_razer` is in `packages_selected_groups`                              | Enable `openrazer-daemon.service`.                                                        |
 | `dotfiles_openrazer_unit`              | `/usr/lib/systemd/user/openrazer-daemon.service`                                     | Unit that must exist before it is enabled.                                                |
 | `dotfiles_hypridle_enabled`            | `true`                                                                               | `false` stops and disables `hypridle.service`.                                            |
+| `dotfiles_systemd_oneshot_units`       | `appimage-integrate.service`                                                         | Units of the list below that are enabled but not started.                                 |
 | `dotfiles_systemd_graphical_units`     | 8 units                                                                              | User units enabled and started with the graphical session.                                |
 | `dotfiles_files`                       | 15 files                                                                             | Single files copied to the home directory.                                                |
 | `dotfiles_templates`                   | 10 templates                                                                         | Templates and their destinations. An entry may set its own `mode`.                        |
@@ -331,6 +332,10 @@ user systemd manager after a change, and runs `try-restart` on the changed
 units, which leaves inactive services stopped. It then enables and starts
 `dotfiles_systemd_graphical_units`. These service jobs are queued without
 waiting for them to finish, so a successful play confirms the submission only.
+The units of `dotfiles_systemd_oneshot_units` are only enabled: a oneshot unit
+is inactive again once it has run, so starting it would run it on every
+deployment. `appimage-integrate.service` runs at login and when
+`appimage-integrate.path` sees a change in `~/Applications`.
 If a service does not start, check `systemctl --user --failed` and
 `journalctl --user -b`.
 
