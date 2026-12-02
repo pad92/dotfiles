@@ -1,0 +1,14 @@
+# {{ ansible_managed }}
+# Applies the power profile of the power source at boot. The udev rule
+# {{ cpu_power_ppd_power_source_rule_path | basename }} starts it again when the source changes.
+[Unit]
+Description=Select the power profile of the power source
+Wants=power-profiles-daemon.service
+After=power-profiles-daemon.service
+
+[Service]
+Type=oneshot
+ExecStart={{ cpu_power_ppd_power_source_switch_path }}
+
+[Install]
+WantedBy=multi-user.target

@@ -61,6 +61,7 @@ comments each one.
 | `dotfiles_hypridle_lock_timeout`       | `300`                                                                                | Seconds before the session locks.                                                                        |
 | `dotfiles_hypridle_dpms_timeout`       | `900`                                                                                | Seconds before the screens turn off.                                                                     |
 | `dotfiles_hypridle_suspend_timeout`    | `0`                                                                                  | Seconds before suspend. `0` adds no suspend listener.                                                    |
+| `dotfiles_hypridle_battery_only`       | `false`                                                                              | `true` runs the idle actions only on battery (`~/.bin/power-on-battery.sh`).                             |
 | `dotfiles_hypr_monitors`               | `[]`                                                                                 | Monitors and where they sit. See [Monitors](#monitors).                                                  |
 | `dotfiles_hypr_monitor_mode`           | `preferred`                                                                          | `preferred`, `highrr` or `highres`.                                                                      |
 | `dotfiles_hypr_workspace_rules`        | `[]`                                                                                 | Hyprland workspace rules: `workspace`, `monitor` (a layout name), `default`.                             |
@@ -212,6 +213,15 @@ turns off blur and shadows.
 
 `hypridle.conf` gets a suspend listener only when
 `dotfiles_hypridle_suspend_timeout` is above 0. PadsTower sets 3600.
+
+With `dotfiles_hypridle_battery_only: true` (PadsP5560), every idle action
+runs behind `~/.bin/power-on-battery.sh`: plugged in, the session neither
+locks nor turns its screens off. Closing the lid or going to sleep by hand
+still locks it (`before_sleep_cmd`). The test counts an online mains or USB
+supply of the machine as external power; any other case, an unreadable one
+included, counts as battery. A timeout that expires while plugged in is not
+replayed after unplugging: the next one runs after the next idle period.
+On battery, the Waybar battery module also shows the time left (`2h05`).
 
 ### Monitors
 

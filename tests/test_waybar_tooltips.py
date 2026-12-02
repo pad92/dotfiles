@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 WAYBAR = ROOT / "ansible/roles/dotfiles/files/home/.config/waybar"
+SYSTEM = WAYBAR / "conf/system.json"
 HEADSET = runpy.run_path(str(WAYBAR / "modules/headsetcontrol"))
 VPN = runpy.run_path(str(WAYBAR / "modules/vpn"))
 RECORD = ROOT / "ansible/roles/dotfiles/files/home/.bin/hypr-record.sh"
@@ -90,6 +91,15 @@ class ConventionTests(unittest.TestCase):
         for module in ("cpu", "memory", "battery", "backlight"):
             self.assertIn(f"{module} tooltip-format", found)
         self.assertIn("time left", found["battery tooltip-format-discharging"])
+
+    def test_battery_shows_the_time_left_on_battery_only(self):
+        battery = json.loads(SYSTEM.read_text(encoding="utf-8"))["battery"]
+        # Waybar estimates {time} from the discharge rate; plugged in or
+        # charging, the bar keeps the percentage alone.
+        self.assertEqual(battery["format-discharging"], "{icon} {capacity}% {time}")
+        self.assertNotIn("{time}", battery["format"])
+        self.assertNotIn("{time}", battery["format-charging"])
+        self.assertEqual(battery["format-time"].format(H=2, M=5), "2h05")
         self.assertIn(": {temperatureC}°C", TEMPERATURE.read_text(encoding="utf-8"))
 
     def test_bar_text_is_english_only(self):

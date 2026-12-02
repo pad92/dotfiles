@@ -1,0 +1,25 @@
+# {{ ansible_managed }}
+# Loads {{ audio_wireplumber_script }}, which keeps the "{{ audio_node_prefix }}.*" sources
+# out of the default source and of the automatic targets.
+#
+# A profile loads an optional feature only when a loaded component wants it,
+# and a required one that fails stops WirePlumber, and all audio with it. The
+# required virtual component below wants the script: a script that fails to
+# load only drops the hooks, with a warning in the WirePlumber journal.
+
+wireplumber.components = [
+  {
+    name = {{ audio_wireplumber_script | to_json }}, type = script/lua
+    provides = custom.dotfiles-voice-sources
+  }
+  {
+    type = virtual, provides = custom.dotfiles-voice-sources.wanted
+    wants = [ custom.dotfiles-voice-sources ]
+  }
+]
+
+wireplumber.profiles = {
+  main = {
+    custom.dotfiles-voice-sources.wanted = required
+  }
+}

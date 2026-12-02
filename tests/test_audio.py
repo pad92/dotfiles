@@ -133,6 +133,8 @@ class AudioRoleTests(unittest.TestCase):
         self.config = self.work / "home/.config"
         self.pipewire = self.config / "pipewire/pipewire.conf.d"
         self.wireplumber = self.config / "wireplumber/wireplumber.conf.d"
+        self.data = self.work / "home/.local/share"
+        self.script = self.data / "wireplumber/scripts/dotfiles-voice-sources.lua"
         binary = self.work / "bin"
         binary.mkdir()
         self.log = self.work / "systemctl.log"
@@ -154,6 +156,7 @@ class AudioRoleTests(unittest.TestCase):
                     vars={
                         "packages_selected_groups": list(groups),
                         "audio_config_home": str(self.config),
+                        "audio_data_home": str(self.data),
                         **extra,
                     },
                     pre_tasks=[
@@ -359,6 +362,169 @@ class AudioRoleTests(unittest.TestCase):
         effects = (self.pipewire / "30-voice-effects.conf").read_text()
         self.assertIn('node.description = "Voix \\"test\\""', effects)
         self.assertIn('node.name = "voice.quoted.capture"', effects)
+
+    def test_voice_sources_script_is_written_and_wanted(self):
+        self.run_role()
+        script = self.script.read_text()
+        self.assertIn('local PREFIX = "voice."', script)
+        conf = (self.wireplumber / "60-voice-sources.conf").read_text()
+        self.assertIn('name = "dotfiles-voice-sources.lua", type = script/lua', conf)
+        # Nothing loads an optional feature that no component wants, and a
+        # required script that fails stops WirePlumber: a required virtual
+        # component wants the script instead.
+        self.assertNotRegex(conf, r"custom\.dotfiles-voice-sources = required")
+        self.assertIn("wants = [ custom.dotfiles-voice-sources ]", conf)
+        self.assertIn("custom.dotfiles-voice-sources.wanted = required", conf)
+        if shutil.which("luac"):
+            result = subprocess.run(
+                ["luac", "-p", str(self.script)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_node_prefix_outside_the_lua_safe_set_is_refused(self):
+        output = self.run_role(succeed=False, audio_node_prefix='voice" ..')
+        self.assertIn("Check the node prefix", output)
+        self.assertFalse(self.script.exists())
+
+
+# Runs the rendered WirePlumber script under plain Lua with stand-ins for the
+# WirePlumber API, then feeds its hooks the events WirePlumber would send.
+LUA_HARNESS = r"""
+local hooks = {}
+local smart_groups = { ["ec-group"] = true, ["rn-group"] = true }
+Log = { open_topic = function ()
+  return { info = function () end, debug = function () end }
+end }
+function Constraint (t) return t end
+function EventInterest (t) return t end
+function SimpleEventHook (spec)
+  return { register = function () hooks [spec.name] = spec end }
+end
+local modules = {
+  ["node-utils"] = {
+    get_node_ranking = function (p)
+      return { priority = tonumber (p ["priority.session"]) or 0, route_priority = 0 }
+    end,
+    compare_nodes = function (a, b) return a.priority > b.priority end,
+  },
+  ["filter-utils"] = {
+    is_filter_smart = function (_, group) return smart_groups [group] == true end,
+  },
+  ["linking-utils"] = {
+    unwrap_select_target_event = function (_, event)
+      return nil, nil, event.si, event.si.properties, event.flags, event.data.target
+    end,
+  },
+}
+function require (name) return modules [name] end
+
+local function event (data, extra)
+  local e = extra or {}
+  e.data = data
+  e.get_data = function (self, key) return self.data [key] end
+  e.set_data = function (self, key, value) self.data [key] = value end
+  return e
+end
+local function json (list)
+  return { parse = function () return list end }
+end
+local function linkable (name, group)
+  local props = { ["node.name"] = name, ["node.link-group"] = group }
+  return { properties = props,
+           get_associated_proxy = function () return { properties = props } end }
+end
+
+dofile (arg [1])
+
+local available = json {
+  { ["node.name"] = "voice.clean", ["media.class"] = "Audio/Source", ["node.link-group"] = "rn-group" },
+  { ["node.name"] = "voice.vader", ["media.class"] = "Audio/Source", ["node.link-group"] = "fx-group" },
+  { ["node.name"] = "alsa_input.mic", ["media.class"] = "Audio/Source", ["priority.session"] = "2000" },
+  { ["node.name"] = "alsa_output.speakers", ["media.class"] = "Audio/Sink", ["priority.session"] = "3000" },
+}
+local only_voice = json {
+  { ["node.name"] = "voice.vader", ["media.class"] = "Audio/Source", ["node.link-group"] = "fx-group" },
+}
+local default = hooks ["dotfiles/voice-default-source"].execute
+local cases = {
+  { "voice.clean", available }, { "voice.vader", only_voice },
+  { "alsa_input.mic", available }, { nil, available },
+}
+for _, case in ipairs (cases) do
+  local e = event { ["selected-node"] = case [1], ["available-nodes"] = case [2] }
+  default (e)
+  print ("default", tostring (case [1]), tostring (e.data ["selected-node"]))
+end
+
+local targets = hooks ["dotfiles/voice-effect-targets"].execute
+local stream = { properties = { ["node.name"] = "voice.echo-cancel.capture" } }
+local link_cases = {
+  { linkable ("voice.radio", "fx-group"), false },
+  { linkable ("voice.radio", "fx-group"), true },
+  { linkable ("voice.echo-cancel", "ec-group"), false },
+  { linkable ("alsa_input.mic", nil), false },
+}
+for _, case in ipairs (link_cases) do
+  local e = event ({ target = case [1] },
+      { si = stream, flags = { has_defined_target = case [2] } })
+  targets (e)
+  print ("target", case [1].properties ["node.name"], tostring (case [2]),
+      e.data.target and e.data.target.properties ["node.name"] or "nil")
+end
+"""
+
+
+@unittest.skipUnless(shutil.which("ansible-playbook"), "requires ansible-playbook")
+@unittest.skipUnless(shutil.which("lua"), "requires lua")
+class VoiceSourcesHookTests(unittest.TestCase):
+    """The WirePlumber hooks keep the chain from recording itself."""
+
+    # The same isolated role run, without inheriting the role tests.
+    setUp = AudioRoleTests.setUp
+    run_role = AudioRoleTests.run_role
+
+    def run_hooks(self):
+        self.run_role()
+        harness = self.work / "harness.lua"
+        harness.write_text(LUA_HARNESS)
+        result = subprocess.run(
+            ["lua", str(harness), str(self.script)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return [line.split("\t") for line in result.stdout.splitlines()]
+
+    def test_a_voice_source_never_stays_the_default_source(self):
+        defaults = [line[1:] for line in self.run_hooks() if line[0] == "default"]
+        self.assertEqual(
+            defaults,
+            [
+                # The stored choice voice.clean gives way to the real microphone,
+                # not to the sink, the smart filter or an effect.
+                ["voice.clean", "alsa_input.mic"],
+                # Without a microphone there is no default source at all.
+                ["voice.vader", "nil"],
+                ["alsa_input.mic", "alsa_input.mic"],
+                ["nil", "nil"],
+            ],
+        )
+
+    def test_only_an_explicit_target_links_a_stream_to_a_voice_effect(self):
+        targets = [line[1:] for line in self.run_hooks() if line[0] == "target"]
+        self.assertEqual(
+            targets,
+            [
+                ["voice.radio", "false", "nil"],
+                ["voice.radio", "true", "voice.radio"],
+                ["voice.echo-cancel", "false", "voice.echo-cancel"],
+                ["alsa_input.mic", "false", "alsa_input.mic"],
+            ],
+        )
 
 
 if __name__ == "__main__":

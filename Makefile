@@ -187,6 +187,7 @@ test-shell: ## Run the shell integration tests
 	bash tests/awww-monitor-scale.sh
 	bash tests/hyprlock-playerctlock.sh
 	bash tests/hyprlock-carousel-idle.sh
+	bash tests/power-on-battery.sh
 	bash tests/claude-statusline.sh
 	bash tests/hypr-keybinds.sh
 	bash tests/hypr-screenshot.sh

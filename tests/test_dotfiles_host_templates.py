@@ -167,6 +167,8 @@ class HostTemplateTests(unittest.TestCase):
             r"timeout = 3600\n\s+on-timeout = ~/.bin/hyprlock-carousel-idle.sh suspend",
         )
         self.assertNotIn("is-host", hypridle)
+        # The desktop locks and suspends whatever the power supply.
+        self.assertNotIn("power-on-battery", hypridle)
         self.assertIn('monitor_mode = "highrr"', settings)
         self.assertIn("steam_app_", settings)
         self.assertIsNone(GEOMETRY.search(settings))
@@ -197,6 +199,13 @@ class HostTemplateTests(unittest.TestCase):
             temperature["temperature#gpu"]["input-filename"], "temp12_input"
         )
         self.assertNotIn("suspend", hypridle)
+        # Plugged in, the laptop neither locks nor turns its screens off;
+        # every idle action runs behind the battery test.
+        actions = re.findall(r"on-timeout = (.+)", hypridle)
+        self.assertEqual(len(actions), 2)
+        for action in actions:
+            self.assertTrue(action.startswith("~/.bin/power-on-battery.sh && "), action)
+        self.assertIn("before_sleep_cmd = loginctl lock-session", hypridle)
         self.assertIn('touch_monitor = "laptop"', settings)
         self.assertIn('monitor_mode = "preferred"', settings)
         self.assertIsNone(GEOMETRY.search(settings))
@@ -339,6 +348,7 @@ class HostTemplateTests(unittest.TestCase):
                 ]
             },
             "negative timeout": {"dotfiles_hypridle_suspend_timeout": -1},
+            "battery only as text": {"dotfiles_hypridle_battery_only": "yes"},
             "relative home": {"dotfiles_home": "relative/home"},
         }
         for name, extra_vars in cases.items():

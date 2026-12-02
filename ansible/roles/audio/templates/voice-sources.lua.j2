@@ -1,0 +1,105 @@
+-- {{ ansible_managed }}
+--
+-- Keeps the sources of the audio role ("{{ audio_node_prefix }}.*") out of the
+-- automatic choices of WirePlumber.
+--
+-- The echo canceller is a smart filter: WirePlumber links it to the default
+-- source, or to the best one when there is no default. Without a physical
+-- microphone (a Bluetooth headset in A2DP, an unplugged USB microphone),
+-- that source was "{{ audio_clean_source }}" or a voice effect, so the echo
+-- canceller recorded its own chain. The loop kept the whole chain running
+-- with every played sound and filled it with xruns.
+--
+-- Applications still record the clean source: WirePlumber puts the smart
+-- filters in front of the default microphone for them.
+
+log = Log.open_topic ("s-default-nodes")
+nutils = require ("node-utils")
+futils = require ("filter-utils")
+lutils = require ("linking-utils")
+
+local PREFIX = {{ (audio_node_prefix ~ '.') | to_json }}
+
+local function is_voice (name)
+  return name ~= nil and name:sub (1, #PREFIX) == PREFIX
+end
+
+local function is_smart_filter (props)
+  local link_group = props ["node.link-group"]
+  return link_group ~= nil and futils.is_filter_smart ("output", link_group)
+end
+
+-- A voice source chosen as the default, by a user or by the stored state, is
+-- replaced with the best other source, or with none.
+SimpleEventHook {
+  name = "dotfiles/voice-default-source",
+  after = { "default-nodes/find-best-default-node",
+            "default-nodes/find-selected-default-node",
+            "default-nodes/find-stored-default-node" },
+  before = "default-nodes/apply-default-node",
+  interests = {
+    EventInterest {
+      Constraint { "event.type", "=", "select-default-node" },
+      Constraint { "default-node.type", "=", "audio.source" },
+    },
+  },
+  execute = function (event)
+    local selected = event:get_data ("selected-node")
+    if not is_voice (selected) then
+      return
+    end
+
+    local available = event:get_data ("available-nodes")
+    available = available and available:parse () or {}
+    local best_name, best = nil, nil
+    for _, props in ipairs (available) do
+      local name = props ["node.name"]
+      if not is_voice (name) and props ["media.class"] ~= "Audio/Sink"
+          and not is_smart_filter (props) then
+        local ranking = nutils.get_node_ranking (props)
+        if best == nil or nutils.compare_nodes (ranking, best) then
+          best, best_name = ranking, name
+        end
+      end
+    end
+
+    log:info ("voice source " .. selected .. " is never the default source; using "
+        .. tostring (best_name))
+    event:set_data ("selected-node", best_name)
+    event:set_data ("selected-node-priority", best and best.priority or 0)
+    event:set_data ("selected-route-priority", best and best.route_priority or 0)
+  end
+}:register ()
+
+-- A stream that names no target is never linked to a voice source that is
+-- not a smart filter (a voice effect). Smart filters still chain together,
+-- and an application can still record from an effect by name.
+SimpleEventHook {
+  name = "dotfiles/voice-effect-targets",
+  after = { "linking/find-best-target", "linking/get-filter-from-target" },
+  before = "linking/prepare-link",
+  interests = {
+    EventInterest {
+      Constraint { "event.type", "=", "select-target" },
+    },
+  },
+  execute = function (event)
+    local _, _, si, si_props, si_flags, target =
+        lutils:unwrap_select_target_event (event)
+    if target == nil or si_flags.has_defined_target then
+      return
+    end
+    local name = target.properties ["node.name"]
+    if not is_voice (name) then
+      return
+    end
+    local node = target:get_associated_proxy ("node")
+    if node ~= nil and is_smart_filter (node.properties) then
+      return
+    end
+
+    log:info (si, "voice source " .. name .. " is never picked for "
+        .. tostring (si_props ["node.name"]) .. " without an explicit target")
+    event:set_data ("target", nil)
+  end
+}:register ()

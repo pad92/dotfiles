@@ -51,3 +51,32 @@ argument_specs:
         description: >-
           systemd drop-in that makes power-profiles-daemon skip its amd_pstate
           driver while the firmware refuses the CPU boost.
+      cpu_power_ppd_battery_profile:
+        type: str
+        choices: [null, power-saver, balanced, performance]
+        description: >-
+          power-profiles-daemon profile applied on battery, or null to leave
+          the profile alone when the power source changes.
+      cpu_power_ppd_ac_profile:
+        type: str
+        choices: [power-saver, balanced, performance]
+        description: Profile applied back on external power.
+      cpu_power_ppd_profiles:
+        type: list
+        elements: str
+        description: Profiles that power-profiles-daemon offers.
+      cpu_power_ppd_on_battery_path:
+        type: path
+        description: Installed battery test, shared with the hypridle actions.
+      cpu_power_ppd_power_source_switch_path:
+        type: path
+        description: Script that sets the profile of the current power source.
+      cpu_power_ppd_power_source_unit_path:
+        type: path
+        description: systemd unit that runs the switch at boot and on udev events.
+      cpu_power_ppd_power_source_rule_path:
+        type: path
+        description: udev rule that starts the unit when a mains or USB supply changes.
+      cpu_power_ppd_power_source_state_path:
+        type: path
+        description: File under /run that holds the last power source applied.

@@ -14,17 +14,21 @@ mode, and restores them at boot.
 
 ## Role Variables
 
-| Variable                                  | Default                                                                     | Description                                                                                           |
-| :---------------------------------------- | :-------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------- |
-| `cpu_power_amd_pstate_epp`                | `balance_performance`                                                       | `performance`, `balance_performance`, `balance_power` or `power`. `null` disables EPP management.     |
-| `cpu_power_amd_x3d_mode`                  | `null`                                                                      | `frequency` or `cache`. `null` leaves the X3D mode unchanged.                                         |
-| `cpu_power_amd_tmpfiles_path`             | `/etc/tmpfiles.d/dotfiles-amd-cpu.conf`                                     | Boot-time copy of the applied settings.                                                               |
-| `cpu_power_managers`                      | See below.                                                                  | Power managers that own EPP while they are active or enabled.                                         |
-| `cpu_power_ppd_group`                     | `27_power_profiles`                                                         | Package group whose selection makes power-profiles-daemon the only CPU power manager.                 |
-| `cpu_power_ppd_conflict_action`           | `ask`                                                                       | Another CPU power manager is active or enabled: `ask`, `remove` (stop, disable, uninstall) or `fail`. |
-| `cpu_power_sysfs_cpu_root`                | `/sys/devices/system/cpu`                                                   | CPU sysfs directory read before the power-profiles-daemon AMD block.                                  |
-| `cpu_power_ppd_boost_einval_last_version` | `'0.30'`                                                                    | Last power-profiles-daemon release that drops its `amd_pstate` driver on a refused boost write.       |
-| `cpu_power_ppd_amd_pstate_dropin_path`    | `/etc/systemd/system/power-profiles-daemon.service.d/block-amd-pstate.conf` | Drop-in that makes power-profiles-daemon skip `amd_pstate`.                                           |
+| Variable                                  | Default                                                                        | Description                                                                                           |
+| :---------------------------------------- | :----------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------- |
+| `cpu_power_amd_pstate_epp`                | `balance_performance`                                                          | `performance`, `balance_performance`, `balance_power` or `power`. `null` disables EPP management.     |
+| `cpu_power_amd_x3d_mode`                  | `null`                                                                         | `frequency` or `cache`. `null` leaves the X3D mode unchanged.                                         |
+| `cpu_power_amd_tmpfiles_path`             | `/etc/tmpfiles.d/dotfiles-amd-cpu.conf`                                        | Boot-time copy of the applied settings.                                                               |
+| `cpu_power_managers`                      | See below.                                                                     | Power managers that own EPP while they are active or enabled.                                         |
+| `cpu_power_ppd_group`                     | `27_power_profiles`                                                            | Package group whose selection makes power-profiles-daemon the only CPU power manager.                 |
+| `cpu_power_ppd_conflict_action`           | `ask`                                                                          | Another CPU power manager is active or enabled: `ask`, `remove` (stop, disable, uninstall) or `fail`. |
+| `cpu_power_sysfs_cpu_root`                | `/sys/devices/system/cpu`                                                      | CPU sysfs directory read before the power-profiles-daemon AMD block.                                  |
+| `cpu_power_ppd_boost_einval_last_version` | `'0.30'`                                                                       | Last power-profiles-daemon release that drops its `amd_pstate` driver on a refused boost write.       |
+| `cpu_power_ppd_amd_pstate_dropin_path`    | `/etc/systemd/system/power-profiles-daemon.service.d/block-amd-pstate.conf`    | Drop-in that makes power-profiles-daemon skip `amd_pstate`.                                           |
+| `cpu_power_ppd_battery_profile`           | `null`                                                                         | Profile set on battery. `null` removes the switch. See [Power source](#power-source).                 |
+| `cpu_power_ppd_ac_profile`                | `balanced`                                                                     | Profile set back on external power.                                                                   |
+| `cpu_power_ppd_power_source_*_path`       | under `/usr/local/libexec`, `/etc/systemd/system`, `/etc/udev/rules.d`, `/run` | Switch script, unit, udev rule and last-source file.                                                  |
+| `cpu_power_ppd_on_battery_path`           | `/usr/local/libexec/dotfiles-power-on-battery`                                 | Battery test, the same file as `~/.bin/power-on-battery.sh`.                                          |
 
 `cpu_power_managers` defaults to `power-profiles-daemon.service`,
 `auto-cpufreq.service`, `tlp.service`, `tuned.service`, `tuned-ppd.service`,
@@ -57,6 +61,28 @@ still installed, and removes the enablement links it left dangling; see
 These tasks live in `tasks/power_profiles_daemon.yml`; the
 [gaming](../gaming/README.md) role runs them with its own
 `gaming_power_manager_conflict_action`.
+
+## Power source
+
+power-profiles-daemon does not change profile when the power source changes;
+on battery it only lowers the energy preference of `balanced`. With
+`cpu_power_ppd_battery_profile` set (PadsP5560: `power-saver`) and
+`27_power_profiles` selected, the role installs:
+
+- `dotfiles-power-profile.service`, a oneshot unit enabled at boot after the
+  daemon. It runs `/usr/local/libexec/dotfiles-power-profile`.
+- `80-dotfiles-power-profile.rules`, which starts the unit when a mains or USB
+  supply of the machine changes.
+
+The switch sets the battery or AC profile only when the power source differs
+from the last one it applied, kept in `/run/dotfiles-power-profile.source`. A
+profile picked by hand, or by `steam-optimize`, therefore lasts until the next
+plug or unplug, and a boot applies the profile of the current source. A failed
+`powerprofilesctl` call leaves the file as it was, so the next event retries.
+
+The battery test is `power-on-battery.sh` from the dotfiles role: only an
+online mains or USB supply of the machine counts as external power. `null`
+disables the unit and removes the files.
 
 ## EPP
 
