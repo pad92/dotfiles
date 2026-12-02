@@ -122,8 +122,8 @@ documentation.
 
 ## Initramfs
 
-A change to `nvidia.conf` or `i915.conf`, including their removal, or the
-removal of a legacy file, notifies the regeneration handler. The
+A change to `nvidia.conf` or `i915.conf`, including their removal, notifies
+the regeneration handler. The
 `dotfiles_initramfs` module runs the selected generator and reports the images
 written under `gpu_initramfs_report_roots`. An unreadable path fails the task
 rather than give a partial report. Package hooks and other external writers

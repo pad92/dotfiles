@@ -467,6 +467,24 @@ class DotfilesTreeCopyTests(unittest.TestCase):
             self.assertEqual((vim / "config/plugins.vim").read_text(), "new\n")
             self.assertEqual(os.readlink(home / ".vim.bak"), str(target))
 
+    # The copy must not write through a link to an existing directory.
+    def test_link_to_an_existing_directory_is_backed_up_and_its_target_kept(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            home = work / "home"
+            home.mkdir()
+            target = work / "elsewhere/.vim"
+            (target / "config").mkdir(parents=True)
+            (target / "config/plugins.vim").write_text("mine\n")
+            (home / ".vim").symlink_to(target)
+            check, _ = self.deploy_vim(work)
+            self.assertIn(".vim -> .vim.bak", check)
+            vim = home / ".vim"
+            self.assertFalse(vim.is_symlink())
+            self.assertEqual((vim / "config/plugins.vim").read_text(), "new\n")
+            self.assertEqual(os.readlink(home / ".vim.bak"), str(target))
+            self.assertEqual((target / "config/plugins.vim").read_text(), "mine\n")
+
 
 @unittest.skipUnless(shutil.which("ansible-playbook"), "requires ansible-playbook")
 class DotfilesTreeUpdateTests(unittest.TestCase):

@@ -1,6 +1,6 @@
 ---
-# false leaves the resolver setup untouched, for example after undoing the
-# migration; a full run otherwise applies the DNS policy again.
+# false leaves the resolver setup untouched; a full run otherwise applies the
+# DNS policy again.
 dns_manage: true
 # DNS: systemd-resolved is the only resolver. Quote the values: YAML reads a
 # bare no as a boolean. LLMNR stays off so single-label names never reach the
