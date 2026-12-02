@@ -113,6 +113,9 @@ Release history and changes planned for the next version.
 
 ### Changed
 
+- **Claude Code**: the `dotfiles_claude` tag now sets
+  `CLAUDE_CODE_DISABLE_1M_CONTEXT` to `0`, so the 1M-token context stays
+  available instead of being turned off on every run.
 - **Wi-Fi (PadsP5560)**: `iwlwifi_module_options: []` removes the file that
   forced `iwlmvm power_scheme=1`. The driver's balanced scheme lets the radio
   sleep between beacons, at the cost of up to one DTIM period (about 300 ms)
