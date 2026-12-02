@@ -333,6 +333,11 @@ Release history and changes planned for the next version.
 
 ### Fixed
 
+- **Battery (PadsP5560)**: `dotfiles-power-profile.service` is wanted by
+  `graphical.target` instead of `multi-user.target`. power-profiles-daemon
+  orders itself after `multi-user.target`, so the old install made an ordering
+  cycle and the boot never reached `graphical.target`. The role removes the
+  old `multi-user.target.wants` link.
 - **Audio**: a WirePlumber script (`dotfiles-voice-sources.lua`) keeps the
   `voice.*` sources out of the default source and of the automatic targets.
   Without a microphone, the default source fell back to `voice.clean` or a
