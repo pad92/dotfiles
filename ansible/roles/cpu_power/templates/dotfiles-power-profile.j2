@@ -1,0 +1,27 @@
+#!/bin/sh
+# {{ ansible_managed }}
+# Selects the power-profiles-daemon profile of the current power source:
+# {{ cpu_power_ppd_battery_profile }} on battery, {{ cpu_power_ppd_ac_profile }} on external power.
+#
+# The profile changes only when the power source does. udev also reports
+# events that do not unplug anything (USB-C renegotiation, a peripheral), and
+# a profile picked by hand or by steam-optimize must survive them. The last
+# source is kept under /run, so the first run after a boot always applies.
+
+state={{ cpu_power_ppd_power_source_state_path | quote }}
+
+if {{ cpu_power_ppd_on_battery_path | quote }}; then
+    source=battery
+    profile={{ cpu_power_ppd_battery_profile | quote }}
+else
+    source=ac
+    profile={{ cpu_power_ppd_ac_profile | quote }}
+fi
+
+read -r previous 2>/dev/null < "$state" || previous=
+[ "$source" = "$previous" ] && exit 0
+
+# The state is written only once the profile is set, so a failure is retried
+# on the next event.
+powerprofilesctl set "$profile" || exit 1
+printf '%s\n' "$source" > "$state"

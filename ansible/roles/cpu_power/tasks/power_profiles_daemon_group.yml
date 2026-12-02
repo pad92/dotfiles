@@ -27,3 +27,7 @@
 - name: Make power-profiles-daemon the only CPU power manager
   ansible.builtin.include_tasks: power_profiles_daemon.yml
   when: "'power-profiles-daemon.service' in ansible_facts.services"
+
+- name: Switch the power profile with the power source
+  ansible.builtin.include_tasks: ppd_power_source.yml
+  when: "'power-profiles-daemon.service' in ansible_facts.services"

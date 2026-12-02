@@ -175,6 +175,9 @@ argument_specs:
       dotfiles_hypridle_suspend_timeout:
         type: int
         description: Seconds without input before hypridle suspends; 0 never suspends.
+      dotfiles_hypridle_battery_only:
+        type: bool
+        description: Run the hypridle actions only while the machine runs on its battery.
       dotfiles_hypr_monitors:
         type: list
         elements: dict

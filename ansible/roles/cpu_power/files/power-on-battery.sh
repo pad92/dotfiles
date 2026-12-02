@@ -1,0 +1,1 @@
+../../dotfiles/files/home/.bin/power-on-battery.sh

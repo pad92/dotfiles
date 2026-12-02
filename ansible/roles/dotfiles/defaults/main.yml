@@ -203,6 +203,9 @@ dotfiles_is_portable: >-
 dotfiles_hypridle_lock_timeout: 300
 dotfiles_hypridle_dpms_timeout: 900
 dotfiles_hypridle_suspend_timeout: 0
+# true runs the idle actions (lock, screens off, suspend) only while the
+# machine runs on its battery (~/.bin/power-on-battery.sh).
+dotfiles_hypridle_battery_only: false
 
 # Hyprland host settings, rendered into ~/.config/hypr/hosts/settings.lua.
 # No resolution, scale or coordinate is set here: Hyprland picks the mode and

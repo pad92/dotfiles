@@ -1,0 +1,7 @@
+# {{ ansible_managed }}
+# A mains or USB supply of the machine changed: let
+# {{ cpu_power_ppd_power_source_unit_path | basename }} decide whether the power source did. Supplies with
+# the Device scope (a mouse, a headset) are not the machine's own. restart,
+# not start: a start that arrives while the unit runs merges into that run,
+# which may already have read the previous state of the supplies.
+SUBSYSTEM=="power_supply", ACTION=="change", ENV{POWER_SUPPLY_TYPE}=="Mains|USB", ENV{POWER_SUPPLY_SCOPE}!="Device", RUN+="/usr/bin/systemctl --no-block restart {{ cpu_power_ppd_power_source_unit_path | basename }}"

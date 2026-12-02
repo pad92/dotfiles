@@ -26,3 +26,15 @@ cpu_power_ppd_boost_einval_last_version: '0.30'
 # Drop-in that makes power-profiles-daemon skip its amd_pstate driver.
 cpu_power_ppd_amd_pstate_dropin_path: >-
   /etc/systemd/system/power-profiles-daemon.service.d/block-amd-pstate.conf
+# Profile that power-profiles-daemon gets on battery, or null to leave the
+# profile alone when the power source changes. Back on external power it gets
+# cpu_power_ppd_ac_profile. Needs cpu_power_ppd_group.
+cpu_power_ppd_battery_profile: null
+cpu_power_ppd_ac_profile: balanced
+cpu_power_ppd_profiles: [power-saver, balanced, performance]
+cpu_power_ppd_on_battery_path: /usr/local/libexec/dotfiles-power-on-battery
+cpu_power_ppd_power_source_switch_path: /usr/local/libexec/dotfiles-power-profile
+cpu_power_ppd_power_source_unit_path: /etc/systemd/system/dotfiles-power-profile.service
+cpu_power_ppd_power_source_rule_path: /etc/udev/rules.d/80-dotfiles-power-profile.rules
+# Last power source the switch applied; under /run, so a boot applies again.
+cpu_power_ppd_power_source_state_path: /run/dotfiles-power-profile.source

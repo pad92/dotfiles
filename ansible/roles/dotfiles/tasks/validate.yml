@@ -16,6 +16,7 @@
       - dotfiles_hypridle_lock_timeout | string is match('^[0-9]+$')
       - dotfiles_hypridle_dpms_timeout | string is match('^[0-9]+$')
       - dotfiles_hypridle_suspend_timeout | string is match('^[0-9]+$')
+      - dotfiles_hypridle_battery_only is boolean
       - dotfiles_hypr_monitors is sequence and dotfiles_hypr_monitors is not string
       - >-
         dotfiles_hypr_monitors | reject('mapping') | list | length == 0
@@ -126,7 +127,8 @@
     fail_msg: >-
       Invalid dotfiles settings. Check dotfiles_home (an absolute path other
       than /), dotfiles_template_mode (an octal string such as '0644'), the
-      hypridle timeouts (whole seconds), dotfiles_hypr_monitors (a unique
+      hypridle timeouts (whole seconds), dotfiles_hypridle_battery_only
+      (true or false), dotfiles_hypr_monitors (a unique
       name, a non-blank match or internal: true, at most one right_of,
       left_of, above or below naming another monitor, an optional mode, an
       optional bitdepth of 8 or 10, no other key), dotfiles_hypr_monitor_mode and each monitor mode

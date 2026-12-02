@@ -7,6 +7,9 @@
 #  ╚═╝  ╚═╝   ╚═╝   ╚═╝     ╚═╝╚═════╝ ╚══════╝╚══════╝
 #
 # {{ ansible_managed }}
+{# With dotfiles_hypridle_battery_only, each idle action first checks that
+   the machine runs on its battery. #}
+{% set on_battery = '~/.bin/power-on-battery.sh && ' if dotfiles_hypridle_battery_only else '' %}
 
 general {
     lock_cmd = ~/.bin/hyprlock-guard.sh hyprlock --no-fade-in -c ~/.config/hypr/hyprlock.conf
@@ -14,14 +17,19 @@ general {
     after_sleep_cmd = hyprctl dispatch 'hl.dsp.dpms({action = "on"})'
     inhibit_sleep = 3
 }
+{% if dotfiles_hypridle_battery_only %}
+
+# Idle actions run on battery only (dotfiles_hypridle_battery_only). Closing
+# the lid or going to sleep by hand still locks the session (before_sleep_cmd).
+{% endif %}
 listener {
     timeout = {{ dotfiles_hypridle_lock_timeout }}
-    on-timeout = loginctl lock-session
+    on-timeout = {{ on_battery }}loginctl lock-session
 }
 
 listener {
     timeout = {{ dotfiles_hypridle_dpms_timeout }}
-    on-timeout = ~/.bin/hyprlock-carousel-idle.sh dpms
+    on-timeout = {{ on_battery }}~/.bin/hyprlock-carousel-idle.sh dpms
     on-resume  = hyprctl dispatch 'hl.dsp.dpms({action = "on"})'
 }
 {% if dotfiles_hypridle_suspend_timeout | int > 0 %}
@@ -29,7 +37,7 @@ listener {
 # Suspend after inactivity (dotfiles_hypridle_suspend_timeout, in seconds).
 listener {
     timeout = {{ dotfiles_hypridle_suspend_timeout }}
-    on-timeout = ~/.bin/hyprlock-carousel-idle.sh suspend
+    on-timeout = {{ on_battery }}~/.bin/hyprlock-carousel-idle.sh suspend
     on-resume  = hyprctl dispatch 'hl.dsp.dpms({action = "on"})'
 }
 {% endif %}

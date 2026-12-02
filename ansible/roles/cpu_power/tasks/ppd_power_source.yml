@@ -1,0 +1,89 @@
+---
+# Switches power-profiles-daemon to cpu_power_ppd_battery_profile on battery
+# and back to cpu_power_ppd_ac_profile on external power. null removes the
+# switch. power-profiles-daemon has no such policy of its own: on battery it
+# only lowers the energy preference of the "balanced" profile.
+- name: Validate the power profiles of the power sources
+  ansible.builtin.assert:
+    that:
+      - >-
+        cpu_power_ppd_battery_profile is none
+        or cpu_power_ppd_battery_profile in cpu_power_ppd_profiles
+      - cpu_power_ppd_ac_profile in cpu_power_ppd_profiles
+    fail_msg: >-
+      cpu_power_ppd_battery_profile must be null or one of
+      {{ cpu_power_ppd_profiles | join(', ') }}, and cpu_power_ppd_ac_profile
+      one of them.
+    quiet: true
+
+- name: Install the power source switch
+  when: cpu_power_ppd_battery_profile is not none
+  block:
+    # Same test as the hypridle actions of the dotfiles role (one file).
+    - name: Install the battery test
+      ansible.builtin.copy:
+        src: power-on-battery.sh
+        dest: '{{ cpu_power_ppd_on_battery_path }}'
+        mode: '0755'
+      notify: Apply the power profile of the power source
+
+    - name: Install the power profile switch
+      ansible.builtin.template:
+        src: dotfiles-power-profile.j2
+        dest: '{{ cpu_power_ppd_power_source_switch_path }}'
+        mode: '0755'
+      notify: Apply the power profile of the power source
+
+    - name: Install the power profile unit
+      ansible.builtin.template:
+        src: dotfiles-power-profile.service.j2
+        dest: '{{ cpu_power_ppd_power_source_unit_path }}'
+        mode: '0644'
+      register: cpu_power_ppd_power_source_unit_file
+      notify: Apply the power profile of the power source
+
+    - name: Install the power source udev rule
+      ansible.builtin.template:
+        src: power-profile-udev.rules.j2
+        dest: '{{ cpu_power_ppd_power_source_rule_path }}'
+        mode: '0644'
+      notify: Reload the power source udev rule
+
+    # Check mode writes no unit, so systemd would not find a new one.
+    - name: Enable the power profile unit at boot
+      ansible.builtin.systemd_service:
+        name: '{{ cpu_power_ppd_power_source_unit_path | basename }}'
+        enabled: true
+        daemon_reload: true
+      when: not (ansible_check_mode and cpu_power_ppd_power_source_unit_file is changed)
+
+- name: Remove the power source switch
+  when: cpu_power_ppd_battery_profile is none
+  block:
+    - name: Check for the power profile unit
+      ansible.builtin.stat:
+        path: '{{ cpu_power_ppd_power_source_unit_path }}'
+      register: cpu_power_ppd_power_source_unit
+
+    - name: Disable the power profile unit
+      ansible.builtin.systemd_service:
+        name: '{{ cpu_power_ppd_power_source_unit_path | basename }}'
+        enabled: false
+      when: cpu_power_ppd_power_source_unit.stat.exists
+
+    - name: Remove the power source udev rule
+      ansible.builtin.file:
+        path: '{{ cpu_power_ppd_power_source_rule_path }}'
+        state: absent
+      notify: Reload the power source udev rule
+
+    - name: Remove the power profile switch, unit and battery test
+      ansible.builtin.file:
+        path: '{{ item }}'
+        state: absent
+      loop:
+        - '{{ cpu_power_ppd_power_source_unit_path }}'
+        - '{{ cpu_power_ppd_power_source_switch_path }}'
+        - '{{ cpu_power_ppd_on_battery_path }}'
+        - '{{ cpu_power_ppd_power_source_state_path }}'
+      notify: Reload the systemd units
