@@ -704,6 +704,7 @@ class DnsTaskTests(unittest.TestCase):
         self.assertFalse((self.work / "backup").exists())
         self.assertFalse((self.work / "etc/resolv.conf").is_symlink())
         self.assertFalse((self.work / "etc/resolved.conf.d/60-dns.conf").exists())
+        self.assertFalse((self.work / "etc/nm/conf.d/60-dns.conf").exists())
         self.assertEqual(
             json.loads((self.work / "etc/docker/daemon.json").read_text()),
             {"log-driver": "journald"},
