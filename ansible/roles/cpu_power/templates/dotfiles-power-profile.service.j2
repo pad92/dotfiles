@@ -10,5 +10,8 @@ After=power-profiles-daemon.service
 Type=oneshot
 ExecStart={{ cpu_power_ppd_power_source_switch_path }}
 
+# power-profiles-daemon.service orders itself After=multi-user.target, so
+# WantedBy=multi-user.target (which orders this unit before the target) makes
+# an ordering cycle that blocks the boot before graphical.target.
 [Install]
-WantedBy=multi-user.target
+WantedBy=graphical.target

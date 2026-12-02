@@ -169,7 +169,10 @@ class PowerSourceSwitchTests(unittest.TestCase):
         self.assertIn(f"systemctl --no-block restart {UNIT}", rule)
         unit = self.paths["cpu_power_ppd_power_source_unit_path"].read_text()
         self.assertIn("After=power-profiles-daemon.service", unit)
-        self.assertIn("WantedBy=multi-user.target", unit)
+        # power-profiles-daemon orders itself after multi-user.target: being
+        # wanted by it made an ordering cycle that blocked graphical.target.
+        self.assertIn("WantedBy=graphical.target", unit.splitlines())
+        self.assertNotIn("WantedBy=multi-user.target", unit.splitlines())
         # The battery test is the very script the hypridle actions use.
         self.assertEqual(
             self.paths["cpu_power_ppd_on_battery_path"].read_bytes(),
@@ -187,6 +190,15 @@ class PowerSourceSwitchTests(unittest.TestCase):
         output = self.run_role(cpu_power_ppd_battery_profile="power-saver")
         self.assertIn("changed=0", output)
         self.assertNotIn(["start", UNIT], self.calls())
+
+    def test_install_removes_the_multi_user_link(self):
+        unit = self.paths["cpu_power_ppd_power_source_unit_path"]
+        link = unit.parent / "multi-user.target.wants" / UNIT
+        link.parent.mkdir(parents=True)
+        link.symlink_to(unit)
+        self.run_role(cpu_power_ppd_battery_profile="power-saver")
+        self.assertFalse(link.is_symlink())
+        self.assertIn(["daemon-reload"], self.calls())
 
     def test_install_creates_a_missing_libexec_directory(self):
         self.assertFalse(self.libexec.exists())
