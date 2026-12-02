@@ -12,6 +12,15 @@ argument_specs:
       audio_wireplumber_dir:
         type: path
         description: Directory of the WirePlumber drop-in files the role writes.
+      audio_data_home:
+        type: path
+        description: User data directory that holds the WirePlumber scripts.
+      audio_wireplumber_scripts_dir:
+        type: path
+        description: Directory where WirePlumber looks up the user Lua scripts.
+      audio_wireplumber_script:
+        type: str
+        description: File name of the script that keeps the voice sources out of the defaults.
       audio_config_directories:
         type: list
         elements: path

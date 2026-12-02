@@ -6,12 +6,20 @@ audio_config_home: >-
      or ansible_facts['user_dir'] ~ '/.config' }}
 audio_pipewire_dir: '{{ audio_config_home }}/pipewire/pipewire.conf.d'
 audio_wireplumber_dir: '{{ audio_config_home }}/wireplumber/wireplumber.conf.d'
+# WirePlumber looks its Lua scripts up under <data home>/wireplumber/scripts.
+audio_data_home: >-
+  {{ ansible_facts['env'].get('XDG_DATA_HOME')
+     or ansible_facts['user_dir'] ~ '/.local/share' }}
+audio_wireplumber_scripts_dir: '{{ audio_data_home }}/wireplumber/scripts'
+audio_wireplumber_script: dotfiles-voice-sources.lua
 # Directories the role writes under; none of them may be a link.
 audio_config_directories:
   - '{{ audio_pipewire_dir | dirname }}'
   - '{{ audio_pipewire_dir }}'
   - '{{ audio_wireplumber_dir | dirname }}'
   - '{{ audio_wireplumber_dir }}'
+  - '{{ audio_wireplumber_scripts_dir | dirname }}'
+  - '{{ audio_wireplumber_scripts_dir }}'
 audio_rate: 48000
 # Quantum (samples per graph cycle) that the echo canceller asks for. Left
 # unset, it asks for one WebRTC frame (480 at 48 kHz), which PipeWire rounds

@@ -13,6 +13,18 @@
       {{ audio_rate }} Hz), such as 1024 at 48 kHz.
     quiet: true
 
+# The prefix goes into a Lua string and a SPA-JSON file, and the WirePlumber
+# script matches node names on it.
+- name: Check the node prefix
+  ansible.builtin.assert:
+    that:
+      - audio_node_prefix is string
+      - audio_node_prefix is match('^[A-Za-z0-9_-]+$')
+    fail_msg: >-
+      audio_node_prefix is {{ audio_node_prefix }}. Use letters, digits,
+      dashes and underscores only.
+    quiet: true
+
 # Writing through a link would put the files wherever it points, such as the
 # repository clone of an old deployment that linked these directories.
 - name: Inspect the PipeWire and WirePlumber configuration directories
@@ -65,6 +77,20 @@
     path: '{{ audio_pipewire_dir }}/30-voice-effects.conf'
     state: absent
   when: not audio_voice_effects_enabled | bool
+  notify: Apply changed user audio configuration
+
+- name: Write the WirePlumber script that keeps the voice sources out of the defaults
+  ansible.builtin.template:
+    src: voice-sources.lua.j2
+    dest: '{{ audio_wireplumber_scripts_dir }}/{{ audio_wireplumber_script }}'
+    mode: '0644'
+  notify: Apply changed user audio configuration
+
+- name: Load the voice sources script in WirePlumber
+  ansible.builtin.template:
+    src: 60-voice-sources.conf.j2
+    dest: '{{ audio_wireplumber_dir }}/60-voice-sources.conf'
+    mode: '0644'
   notify: Apply changed user audio configuration
 
 - name: Write the Bluetooth configuration

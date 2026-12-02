@@ -20,7 +20,10 @@ and the Bluetooth and suspend settings.
 | `audio_config_home`                    | `XDG_CONFIG_HOME` from the environment, else `user_dir ~ '/.config'`                                                                                                  | Base directory of the written files.                                                                                  |
 | `audio_pipewire_dir`                   | `'{{ audio_config_home }}/pipewire/pipewire.conf.d'`                                                                                                                  | PipeWire drop-ins.                                                                                                    |
 | `audio_wireplumber_dir`                | `'{{ audio_config_home }}/wireplumber/wireplumber.conf.d'`                                                                                                            | WirePlumber drop-ins.                                                                                                 |
-| `audio_config_directories`             | both drop-in directories and their parents                                                                                                                            | Directories the role writes under. None of them may be a link.                                                        |
+| `audio_data_home`                      | `XDG_DATA_HOME` from the environment, else `user_dir ~ '/.local/share'`                                                                                               | Base directory of the WirePlumber script.                                                                             |
+| `audio_wireplumber_scripts_dir`        | `'{{ audio_data_home }}/wireplumber/scripts'`                                                                                                                         | Where WirePlumber looks up user Lua scripts.                                                                          |
+| `audio_wireplumber_script`             | `dotfiles-voice-sources.lua`                                                                                                                                          | Script that keeps the voice sources out of the defaults. See [Voice sources](#voice-sources).                         |
+| `audio_config_directories`             | the drop-in and script directories and their parents                                                                                                                  | Directories the role writes under. None of them may be a link.                                                        |
 | `audio_rate`                           | `48000`                                                                                                                                                               | Sample rate of the filter nodes.                                                                                      |
 | `audio_quantum`                        | `1024`                                                                                                                                                                | Quantum the echo canceller asks for. A power of two of at least `audio_rate / 100`; the role refuses any other value. |
 | `audio_node_prefix`                    | `voice`                                                                                                                                                               | Prefix of every node name.                                                                                            |
@@ -60,10 +63,40 @@ default source. The wiring does not depend on the order in which the nodes
 appear. `filter.smart.targetable` lets a voice effect record from
 `voice.clean` by name.
 
-Keep the microphone as the default source, since selecting `voice.clean`
-would make the echo canceller read its own chain. An application set to a
-specific microphone records it unfiltered. If the echo canceller fails to
-load, RNNoise reads the microphone directly.
+Applications that record from the default source already get
+`voice.clean`. The default source itself stays a microphone: a voice source
+there would make the echo canceller read its own chain (see
+[Voice sources](#voice-sources)). An application set to a specific microphone
+records it unfiltered. If the echo canceller fails to load, RNNoise reads the
+microphone directly.
+
+## Voice sources
+
+`dotfiles-voice-sources.lua`, loaded by `60-voice-sources.conf`, adds two
+WirePlumber hooks:
+
+- A `voice.*` source never stays the default source, whether picked by hand
+  (pavucontrol, `wpctl set-default`) or restored from the WirePlumber state.
+  The best other source replaces it, or none.
+- A stream that names no target is never linked to a voice effect. Smart
+  filters still chain, and an application can still record from an effect by
+  name.
+
+Without them, a machine with no microphone (a Bluetooth headset in A2DP, the
+USB microphone unplugged) fell back to `voice.clean` or a voice effect. The
+echo canceller then recorded its own chain: every played sound ran the whole
+chain, with thousands of xruns. On PadsP5560, PipeWire went from 49 % to about
+9 % of a core during playback once the loop was gone.
+
+The chain still runs while something plays, because the echo canceller
+listens to the speakers. Without the chain, PipeWire took under 2 % in the
+same test.
+
+WirePlumber loads an `optional` feature only when a loaded component wants
+it, and a `required` one that fails to load stops WirePlumber. The profile
+therefore requires a virtual component that wants the script: if the script
+breaks, after a WirePlumber upgrade for example, the hooks are dropped with a
+warning in `journalctl --user -u wireplumber` and audio keeps working.
 
 ## Voice effects
 
