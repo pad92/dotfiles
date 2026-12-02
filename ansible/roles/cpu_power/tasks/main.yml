@@ -7,6 +7,12 @@
   ansible.builtin.include_tasks: power_profiles_daemon_group.yml
   when: cpu_power_ppd_group in (packages_selected_groups | default([]))
 
+- name: Switch the power profile with the power source
+  ansible.builtin.include_tasks: ppd_power_source.yml
+  when:
+    - cpu_power_ppd_group in (packages_selected_groups | default([]))
+    - "'power-profiles-daemon.service' in (ansible_facts.services | default({}))"
+
 # Without power-profiles-daemon selected, remove a switch left by an earlier
 # run: it would call powerprofilesctl on every power event.
 - name: Remove the power source switch without power-profiles-daemon

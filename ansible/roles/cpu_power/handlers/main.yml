@@ -9,12 +9,12 @@
   changed_when: true
 
 # The switch acts only when the power source changes; forgetting the last
-# source makes it apply a changed profile or script right away.
+# source makes it apply a changed profile or script right away. Tasks notify
+# both handlers, which run in this order.
 - name: Forget the last power source
   ansible.builtin.file:
     path: '{{ cpu_power_ppd_power_source_state_path }}'
     state: absent
-  listen: Apply the power profile of the power source
 
 # Check mode writes no unit, so systemd would not find a new one.
 - name: Run the power profile switch
@@ -23,4 +23,3 @@
     state: started
     daemon_reload: true
   when: not (ansible_check_mode and cpu_power_ppd_power_source_unit_file is changed)
-  listen: Apply the power profile of the power source

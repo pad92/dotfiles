@@ -25,14 +25,16 @@
         src: power-on-battery.sh
         dest: '{{ cpu_power_ppd_on_battery_path }}'
         mode: '0755'
-      notify: Apply the power profile of the power source
+      notify: &apply_profile
+        - Forget the last power source
+        - Run the power profile switch
 
     - name: Install the power profile switch
       ansible.builtin.template:
         src: dotfiles-power-profile.j2
         dest: '{{ cpu_power_ppd_power_source_switch_path }}'
         mode: '0755'
-      notify: Apply the power profile of the power source
+      notify: *apply_profile
 
     - name: Install the power profile unit
       ansible.builtin.template:
@@ -40,7 +42,7 @@
         dest: '{{ cpu_power_ppd_power_source_unit_path }}'
         mode: '0644'
       register: cpu_power_ppd_power_source_unit_file
-      notify: Apply the power profile of the power source
+      notify: *apply_profile
 
     - name: Install the power source udev rule
       ansible.builtin.template:
