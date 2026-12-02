@@ -110,6 +110,10 @@ dotfiles_openrazer_enabled: >-
 dotfiles_openrazer_unit: /usr/lib/systemd/user/openrazer-daemon.service
 # Set it to false in host_vars/<hostname>.yml to stop hypridle.
 dotfiles_hypridle_enabled: true
+# Oneshot units of the list below: enabled, so they run at login or when their
+# .path unit fires, but not started by the deployment.
+dotfiles_systemd_oneshot_units:
+  - appimage-integrate.service
 dotfiles_systemd_graphical_units:
   - appimage-integrate.path
   - appimage-integrate.service

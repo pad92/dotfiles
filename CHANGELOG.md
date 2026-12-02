@@ -372,6 +372,10 @@ Release history and changes planned for the next version.
 
 ### Fixed
 
+- **dotfiles**: `appimage-integrate.service` is enabled but no longer started
+  by the deployment (`dotfiles_systemd_oneshot_units`). A oneshot unit is
+  inactive again once it has run, so every deployment ran the script and
+  reported a change. It still runs at login and when `~/Applications` changes.
 - **cpu_power**: after removing a conflicting CPU power manager, the role
   reads the services again. The skipped first read used an include parameter,
   which outranked the variable that forces the second read, so the role failed

@@ -113,6 +113,12 @@ argument_specs:
       dotfiles_hypridle_enabled:
         type: bool
         description: Whether hypridle runs.
+      dotfiles_systemd_oneshot_units:
+        type: list
+        elements: str
+        description: >-
+          Oneshot units of dotfiles_systemd_graphical_units, enabled but not
+          started by the deployment.
       dotfiles_systemd_graphical_units:
         type: list
         elements: str
