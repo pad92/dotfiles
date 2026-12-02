@@ -42,8 +42,9 @@ Release history and changes planned for the next version.
   (`audio_voice_effects`, `26_voice_effects` group) and
   `audio_disable_suspend` (default `true`).
 - **DNS**: the `dns` tag makes systemd-resolved the only resolver;
-  `dns_manage: false` opts out. `dist/arch/dns-migration.md` covers hosts set up
-  with openresolv and dnsmasq.
+  `dns_manage: false` opts out. The migration keeps dnsmasq running while
+  NetworkManager profiles still use the loopback relay. `dist/arch/dns-migration.md`
+  covers hosts set up with openresolv and dnsmasq.
 - **Hyprland**:
   - Screen recording (`CTRL + Print`, `CTRL + SHIFT + Print`) to
     `~/Videos/Recordings`, with a Waybar `REC` indicator.

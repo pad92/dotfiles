@@ -35,7 +35,7 @@ The play runs with `become: true`. The three home roles (`dotfiles`, `audio`,
 | Order | Role               | Tags                         | Runs when                                           |
 | ----: | :----------------- | :--------------------------- | :-------------------------------------------------- |
 |     1 | `package_manager`  | `package_manager`            | not `plan`                                          |
-|     2 | `packages`         | `packages`, `obs`            | always                                              |
+|     2 | `packages`         | `packages`, `obs`            | always; apply and reconcile skip `plan`             |
 |     3 | `lact`             | `system`, `lact`             | not `plan`                                          |
 |     4 | `gaming`           | `system`, `gaming`           | not `plan`, Arch Linux, `21_steam` selected         |
 |     5 | `package_services` | `system`, `package_services` | not `plan`                                          |
@@ -50,17 +50,18 @@ The play runs with `become: true`. The three home roles (`dotfiles`, `audio`,
 |    14 | `iwlwifi`          | `system`, `iwlwifi`          | not `plan`                                          |
 |    15 | `wireless_regdom`  | `system`, `wireless_regdom`  | not `plan`, Arch Linux                              |
 |    16 | `gnome_keyring`    | `system`, `gnome_keyring`    | not `plan`, Arch Linux, `gnome_keyring_pam_enabled` |
-|    17 | `dotfiles`         | `dotfiles`                   | always                                              |
+|    17 | `dotfiles`         | `dotfiles`                   | not `plan`                                          |
 |    18 | `audio`            | `dotfiles`, `audio`          | not `plan`                                          |
-|    19 | `agent_cli`        | `dotfiles`, `agent_cli`      | always                                              |
-|    20 | `obs`              | `obs`                        | `22_obs` selected                                   |
+|    19 | `agent_cli`        | `dotfiles`, `agent_cli`      | not `plan`                                          |
+|    20 | `obs`              | `obs`                        | not `plan`, `22_obs` selected                       |
 |    21 | `print3d`          | `3dprint`                    | not `plan`, Arch Linux, `24_3dprint` selected       |
 
 "not `plan`" means `packages_action` is not `plan`. `make plan` sets it. The
 `packages` role then prints the package plan and ends the play with
-`ansible.builtin.meta: end_play`, so no later role runs. That is why
-`dotfiles`, `agent_cli` and `obs` have no plan condition, and why `make plan`
-refuses tags: a tag selection that skips `packages` would skip that stop.
+`ansible.builtin.meta: end_play`, so no later role runs. The site pre-task
+rejects tag selection during a plan, and every mutating role checks
+`packages_action` as a second guard. `make plan` also refuses extra arguments,
+which could override the plan action or select roles.
 `vpn` reads `packages_host_groups` when `packages_selected_groups` is not
 defined.
 

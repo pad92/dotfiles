@@ -300,6 +300,36 @@ def nm_reapply_targets(active: str, reset: list[dict[str, Any]]) -> dict[str, li
     return {"devices": devices, "reconnect": reconnect}
 
 
+def nm_live_loopback_connections(
+    results: list[dict[str, Any]], reset: list[dict[str, Any]]
+) -> list[str]:
+    """Name the active connections that still send DNS to a loopback server.
+
+    Each result holds `item` (the active connection UUID) and the `stdout` of
+    `nmcli -e no -t -f connection.id,IP4.DNS,IP6.DNS connection show <uuid>`,
+    whose live servers come as `IP4.DNS[1]:127.0.0.1` lines. A profile edited
+    on an earlier run keeps its former servers until it reconnects, so the
+    profile alone does not show that the relay is still in use. Connections
+    whose profile is reset in this run are left out: they are reapplied or
+    already reported as needing a reconnect.
+    """
+    resetting = {profile["uuid"] for profile in reset}
+    names = []
+    for result in results:
+        uuid = result["item"]
+        if uuid in resetting:
+            continue
+        fields = _keyed_fields(uuid, result["stdout"])
+        servers = [
+            value
+            for key, value in fields.items()
+            if key.startswith(("IP4.DNS[", "IP6.DNS["))
+        ]
+        if any(_is_loopback_server(server) for server in servers):
+            names.append(fields.get("connection.id", uuid))
+    return names
+
+
 def docker_bridge_address(bridge_ip: str) -> str:
     """Return the host address of a Docker `bip` value such as 10.184.1.1/28."""
     try:
@@ -367,6 +397,7 @@ class FilterModule:
         return {
             "nm_loopback_dns_profiles": nm_loopback_dns_profiles,
             "nm_reapply_targets": nm_reapply_targets,
+            "nm_live_loopback_connections": nm_live_loopback_connections,
             "dnsmasq_upstream_servers": dnsmasq_upstream_servers,
             "nm_legacy_dns_files": nm_legacy_dns_files,
             "resolv_conf_origin": resolv_conf_origin,

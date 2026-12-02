@@ -30,6 +30,18 @@
       when: site_obs_only | bool
       tags: [always]
 
+    - name: Refuse tagged package plans
+      ansible.builtin.assert:
+        that:
+          - ansible_run_tags | default(['all']) | list == ['all']
+          - ansible_skip_tags | default([]) | list | length == 0
+        fail_msg: >-
+          packages_action=plan cannot run with tag selection. Run the package
+          plan without --tags or --skip-tags.
+        quiet: true
+      when: packages_action | default('install') == 'plan'
+      tags: [always]
+
     - name: Gather the facts of the target
       ansible.builtin.import_tasks: tasks/target.yml
       tags: [always]
@@ -138,6 +150,7 @@
       tags: [system, gnome_keyring]
     - role: dotfiles
       become: false
+      when: packages_action | default('install') != 'plan'
       tags: [dotfiles]
     - role: audio
       become: false
@@ -145,9 +158,12 @@
       tags: [dotfiles, audio]
     - role: agent_cli
       become: false
+      when: packages_action | default('install') != 'plan'
       tags: [dotfiles, agent_cli]
     - role: obs
-      when: "'22_obs' in (packages_selected_groups | default([]))"
+      when:
+        - packages_action | default('install') != 'plan'
+        - "'22_obs' in (packages_selected_groups | default([]))"
       tags: [obs]
     # The tag names the section; role names cannot start with a digit.
     - role: print3d

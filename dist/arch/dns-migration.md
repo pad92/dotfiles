@@ -52,17 +52,17 @@ make check TAGS=dns BECOME_PASS=1
 Check mode changes nothing and creates no backup. Read these messages if they
 appear:
 
-| Message                                                                             | What to do                                                                                                                                                          |
-| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DNS policy skipped, nothing was changed`                                           | Install or start what the message names (systemd-resolved, NetworkManager, `nmcli`), then run again.                                                                |
-| `Require the Docker bridge address to be free for resolved` fails                   | Another program listens on port 53 on the Docker bridge address or on all addresses. Stop or reconfigure it.                                                        |
-| `Require systemd-resolved to listen on the Docker bridge` fails (not in check mode) | resolved did not bind port 53 on the bridge address, and `daemon.json` was not changed. Read `journalctl -u systemd-resolved`, fix the cause, then run again.       |
-| `Pin the Docker bridge and its DNS server` fails on `fixed-cidr`                    | The `fixed-cidr` lies outside the new bridge network. Change `fixed-cidr` in `/etc/docker/daemon.json`, or set `dns_docker_bridge_ip`.                              |
-| `Report legacy NetworkManager settings left in place`                               | These files set more than the DNS mode. Remove their `dns=` and `rc-manager=` lines yourself, or they keep overriding resolved.                                     |
-| `Report profiles moved to DHCP DNS`                                                 | With the relay. Nothing to do: these profiles will take their DNS servers from DHCP. Check that each one gets servers from its network.                             |
-| `Report static profiles that pointed at the relay`                                  | With the relay. These profiles do not use automatic addressing and would have no DNS left. Set their servers yourself, using the `server=` lines the message lists. |
-| `Report profiles that mix loopback and remote DNS servers`                          | With the relay. Remove the loopback server from these profiles yourself.                                                                                            |
-| `Report a resolv.conf owned by another program`                                     | A VPN client is probably still connected. Disconnect it and run again.                                                                                              |
+| Message                                                                             | What to do                                                                                                                                                                               |
+| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DNS policy skipped, nothing was changed`                                           | Install or start what the message names (systemd-resolved, NetworkManager, `nmcli`), then run again.                                                                                     |
+| `Require the Docker bridge address to be free for resolved` fails                   | Another program listens on port 53 on the Docker bridge address or on all addresses. Stop or reconfigure it.                                                                             |
+| `Require systemd-resolved to listen on the Docker bridge` fails (not in check mode) | resolved did not bind port 53 on the bridge address, and `daemon.json` was not changed. Read `journalctl -u systemd-resolved`, fix the cause, then run again.                            |
+| `Pin the Docker bridge and its DNS server` fails on `fixed-cidr`                    | The `fixed-cidr` lies outside the new bridge network. Change `fixed-cidr` in `/etc/docker/daemon.json`, or set `dns_docker_bridge_ip`.                                                   |
+| `Report legacy NetworkManager settings left in place`                               | These files set more than the DNS mode. Remove their `dns=` and `rc-manager=` lines yourself, or they keep overriding resolved.                                                          |
+| `Report profiles moved to DHCP DNS`                                                 | With the relay. Nothing to do: these profiles will take their DNS servers from DHCP. Check that each one gets servers from its network.                                                  |
+| `Report static profiles that pointed at the relay`                                  | With the relay. These profiles do not use automatic addressing. Set their servers yourself using the listed `server=` values, then run the tag again. The relay stays active until then. |
+| `Report profiles that mix loopback and remote DNS servers`                          | With the relay. Remove the loopback server from these profiles, then run the tag again. The relay stays active until then.                                                               |
+| `Report a resolv.conf owned by another program`                                     | A VPN client is probably still connected. Disconnect it and run again.                                                                                                                   |
 
 ## 3. Apply
 
@@ -75,9 +75,15 @@ set -o pipefail
 make deploy TAGS=dns BECOME_PASS=1 2>&1 | tee ~/dns-migration.log
 ```
 
-With the relay, DNS lookups may fail for a few seconds between the dnsmasq stop
-and the `resolv.conf` switch. The play then checks that resolved answers, and
-fails if it does not.
+With the relay, the role keeps dnsmasq and its files while a static or mixed
+profile still uses the loopback address, or an active connection still uses a
+loopback DNS server, such as a VPN that needs reconnecting. Update those
+profiles or reconnect the connection, then run the tag again. A relay that
+stays and listens on all addresses blocks resolved on the Docker bridge: the
+play stops before any change and names it. Once no
+profile uses the relay, DNS lookups may fail for a few seconds between the
+dnsmasq stop and the `resolv.conf` switch. The play then checks that resolved
+answers, and fails if it does not.
 
 If the output asks you to reconnect VPN, WireGuard or tun connections, do it.
 With Docker selected, restart it when no container needs to stay up:
@@ -91,7 +97,7 @@ sudo systemctl restart docker.service
 ```sh
 readlink -f /etc/resolv.conf          # /run/systemd/resolve/stub-resolv.conf
 systemctl is-enabled systemd-resolved # enabled
-systemctl is-enabled dnsmasq          # disabled or not found, with the relay
+systemctl is-enabled dnsmasq          # disabled or not found after relay migration completes
 resolvectl status                     # each link lists its DNS servers
 resolvectl query --cache=no archlinux.org
 ```
