@@ -12,7 +12,7 @@ agent_cli_claude_statusline:
 # OTEL variables and their credentials are not listed, so they stay out of Git.
 agent_cli_claude_env:
   CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '60'
-  CLAUDE_CODE_DISABLE_1M_CONTEXT: '1'
+  CLAUDE_CODE_DISABLE_1M_CONTEXT: '0'
   ENABLE_TOOL_SEARCH: 'true'
 # Plugins loaded in every session; each one adds tokens to every turn.
 agent_cli_claude_enabled_plugins:

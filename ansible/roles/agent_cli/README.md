@@ -21,7 +21,7 @@ configuration file and keeps the rest of the file.
 | `agent_cli_claude_binary`           | `claude`                                                                                                     | Claude Code is configured only when this binary is found. |
 | `agent_cli_claude_settings`         | `.claude/settings.json`                                                                                      | Settings file, relative to the home.                      |
 | `agent_cli_claude_statusline`       | `{type: command, command: '{{ agent_cli_home }}/.bin/claude-statusline'}`                                    | Value of the `statusLine` key.                            |
-| `agent_cli_claude_env`              | `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '60'`, `CLAUDE_CODE_DISABLE_1M_CONTEXT: '1'`, `ENABLE_TOOL_SEARCH: 'true'` | Variables merged into the `env` table.                    |
+| `agent_cli_claude_env`              | `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '60'`, `CLAUDE_CODE_DISABLE_1M_CONTEXT: '0'`, `ENABLE_TOOL_SEARCH: 'true'` | Variables merged into the `env` table.                    |
 | `agent_cli_claude_enabled_plugins`  | `frontend-design@claude-plugins-official: true`, `humanizer@humanizer: true`                                 | Entries merged into `enabledPlugins`.                     |
 | `agent_cli_claude_permissions_deny` | `Read(**/node_modules/**)`, `Read(**/.venv/**)`, `Read(**/__pycache__/**)`                                   | Entries appended to `permissions.deny`.                   |
 | `agent_cli_claude_state`            | `.claude.json`                                                                                               | Claude Code state file, relative to the home.             |
