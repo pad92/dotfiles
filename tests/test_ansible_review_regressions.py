@@ -1191,6 +1191,61 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
             *(["--check"] if check else []),
         )
 
+    # service_facts takes about two seconds: power_profiles_daemon_group.yml
+    # has just read them, so the first read of power_profiles_daemon.yml is
+    # skipped, but the read after a removal and every other caller read again.
+    def test_service_facts_are_read_again_only_when_they_may_have_changed(self):
+        facts = yaml.safe_load(
+            (ROLES / "cpu_power/tasks/power_manager_facts.yml").read_text()
+        )
+        for task in facts:
+            if "ansible.builtin.service_facts" in task:
+                del task["ansible.builtin.service_facts"]
+                task["ansible.builtin.debug"] = {"msg": "READ SERVICES"}
+            elif "ansible.builtin.systemd_service" in task:
+                del task["ansible.builtin.systemd_service"]
+                task["ansible.builtin.debug"] = {"msg": "QUERY {{ item }}"}
+        cases = {None: True, False: True, True: False}
+        for current, reads in cases.items():
+            with self.subTest(current=current):
+                variables = {
+                    "cpu_power_managers": ["tlp.service"],
+                    "ansible_facts": {"services": {}},
+                }
+                if current is not None:
+                    variables["cpu_power_services_current"] = current
+                output = self.run_play(
+                    [
+                        {
+                            "hosts": "localhost",
+                            "connection": "local",
+                            "gather_facts": False,
+                            "vars": variables,
+                            "tasks": facts,
+                        }
+                    ]
+                )
+                self.assertEqual("READ SERVICES" in output, reads, output)
+
+        group = yaml.safe_load(
+            (ROLES / "cpu_power/tasks/power_profiles_daemon_group.yml").read_text()
+        )
+        include = next(t for t in group if "ansible.builtin.include_tasks" in t)
+        self.assertIs(include["vars"]["cpu_power_services_current"], True)
+        ppd = yaml.safe_load(
+            (ROLES / "cpu_power/tasks/power_profiles_daemon.yml").read_text()
+        )
+        pending, reads = list(ppd), []
+        while pending:
+            task = pending.pop(0)
+            pending[:0] = task.get("block", [])
+            if task.get("ansible.builtin.import_tasks") == "power_manager_facts.yml":
+                reads.append(task)
+        self.assertEqual(
+            [task.get("vars", {}).get("cpu_power_services_current") for task in reads],
+            [None, False],
+        )
+
     def test_removal_stops_every_conflict_and_uninstalls_only_unwanted_owners(self):
         output = self.run_ppd_tasks(
             [

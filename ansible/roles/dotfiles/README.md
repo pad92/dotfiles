@@ -90,9 +90,11 @@ The role validates its settings before it changes anything
 (`tasks/validate.yml`) and stops with a message that names the expected
 format.
 
-Directories are checked and copied one file at a time. The read-only
-`dotfiles_tree` module lists their content, including hidden files, empty
-directories and source symlinks, and detects link cycles. Each changed path
+The read-only `dotfiles_tree` module lists the content of each directory,
+including hidden files, empty directories and source symlinks, detects link
+cycles and gives each file its SHA-1 and mode. `dotfiles_stale_files` then
+compares the deployed files with them in one call, and only the files that
+differ in content, mode or type are copied. Each changed path
 shows in the task output and notifies the directory's handlers. A file is
 backed up before its content is replaced. Existing directory permissions and
 files you added stay untouched.

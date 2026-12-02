@@ -31,6 +31,8 @@ aur = load_module("aur_module", "ansible/library/dotfiles_aur.py")
 
 obsolete = load_module("obsolete_module", "ansible/library/dotfiles_obsolete_files.py")
 
+stale = load_module("stale_module", "ansible/library/dotfiles_stale_files.py")
+
 
 class Result(Exception):
     def __init__(self, failed=False, **data):
@@ -353,6 +355,59 @@ class ModuleTests(unittest.TestCase):
 
         result = self.invoke(obsolete, {"files": files})
         self.assertFalse(result.data["changed"])
+
+    def test_stale_files_lists_only_destinations_that_differ(self):
+        def sha1(data):
+            return hashlib.sha1(data, usedforsecurity=False).hexdigest()
+
+        def entry(path, data=b"shipped\n", mode="0644"):
+            return {"dest": str(path), "checksum": sha1(data), "mode": mode}
+
+        same = self.root / "same"
+        same.write_bytes(b"shipped\n")
+        same.chmod(0o644)
+        # Same size and mode, other content: only the checksum tells them apart.
+        edited = self.root / "edited"
+        edited.write_bytes(b"shippex\n")
+        edited.chmod(0o644)
+        script = self.root / "script"
+        script.write_bytes(b"shipped\n")
+        script.chmod(0o644)
+        link = self.root / "link"
+        link.symlink_to(same)
+        directory = self.root / "directory"
+        directory.mkdir()
+        files = [
+            entry(same),
+            entry(edited),
+            entry(script, mode="0755"),
+            entry(link),
+            entry(directory),
+            entry(self.root / "absent"),
+        ]
+
+        for check in (False, True):
+            with self.subTest(check=check):
+                result = self.invoke(stale, {"files": files}, check=check)
+                self.assertFalse(result.failed, result.data)
+                self.assertFalse(result.data["changed"])
+                self.assertEqual(
+                    result.data["stale"],
+                    [str(p) for p in (edited, script, link, directory)]
+                    + [str(self.root / "absent")],
+                )
+        # A read changes nothing.
+        self.assertEqual(edited.read_bytes(), b"shippex\n")
+        self.assertEqual(script.stat().st_mode & 0o777, 0o644)
+
+    def test_stale_files_refuses_incomplete_entries(self):
+        for files in (
+            [{"dest": "relative", "checksum": "0" * 40, "mode": "0644"}],
+            [{"dest": str(self.root / "x"), "mode": "0644"}],
+            [{"dest": str(self.root / "x"), "checksum": "0" * 40, "mode": "rw"}],
+        ):
+            with self.subTest(files=files):
+                self.assertTrue(self.invoke(stale, {"files": files}).failed)
 
     def test_obsolete_files_refuses_relative_paths(self):
         result = self.invoke(obsolete, {"files": {"relative": "0" * 40}})
