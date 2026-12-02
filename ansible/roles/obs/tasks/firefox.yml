@@ -1,4 +1,9 @@
 ---
+- name: Decide whether Firefox reads cameras through V4L2
+  ansible.builtin.set_fact:
+    obs_firefox_v4l2_wanted: >-
+      {{ obs_virtualcam_enabled | bool and obs_virtualcam_firefox_v4l2 | bool }}
+
 - name: Check whether Firefox is installed
   ansible.builtin.stat:
     path: '{{ obs_firefox_binary_path }}'
@@ -25,18 +30,30 @@
     owner: root
     group: root
     mode: '0755'
-  when: obs_firefox_binary.stat.exists
+  when:
+    - obs_firefox_binary.stat.exists
+    - obs_firefox_v4l2_wanted | bool
 
-# Other policies in the file are kept; invalid JSON stops the run.
-- name: Let Firefox read the virtual camera through V4L2
+# Other policies in the file are kept; invalid JSON stops the run. Turned off,
+# the role only rewrites a file that holds the value it wrote, as "clear".
+- name: Set the Firefox V4L2 camera policy
+  vars:
+    obs_firefox_policies_text: >-
+      {{ obs_firefox_policies_current.content | b64decode
+         if obs_firefox_policies_stat.stat.exists else '' }}
+    obs_firefox_policies_wanted: >-
+      {{ obs_firefox_policies_text
+         | obs_firefox_policies(obs_firefox_v4l2_wanted | bool) }}
   ansible.builtin.copy:
     content: >
-      {{ (obs_firefox_policies_current.content | b64decode
-          if obs_firefox_policies_stat.stat.exists else '')
-         | obs_firefox_policies | to_nice_json(indent=2) }}
+      {{ obs_firefox_policies_wanted | to_nice_json(indent=2) }}
     dest: '{{ obs_firefox_policies_file }}'
     owner: root
     group: root
     mode: '0644'
     backup: true
-  when: obs_firefox_binary.stat.exists
+  when:
+    - obs_firefox_binary.stat.exists
+    - obs_firefox_v4l2_wanted | bool
+      or (obs_firefox_policies_stat.stat.exists
+      and obs_firefox_policies_wanted != obs_firefox_policies_text | from_json)

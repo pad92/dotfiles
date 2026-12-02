@@ -11,11 +11,9 @@
   when: obs_virtualcam_enabled | bool
   tags: [obs, obs_virtualcam]
 
+# Also runs turned off, to clear the preference an earlier run set.
 - name: Let Firefox use the OBS virtual camera
   ansible.builtin.import_tasks: firefox.yml
-  when:
-    - obs_virtualcam_enabled | bool
-    - obs_virtualcam_firefox_v4l2 | bool
   tags: [obs, obs_virtualcam]
 
 - name: Detect host capabilities for OBS
