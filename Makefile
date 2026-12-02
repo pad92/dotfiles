@@ -38,11 +38,9 @@ ANSIBLE_LINT ?= ansible-lint
 COVERAGE ?= $(PYTHON) -m coverage
 YAMLLINT ?= yamllint
 YAMLLINT_CONFIG := .yamllint
-# Home whose dotfile backups and broken links make clean removes. The former
-# name ANSIBLE_BACKUP_ROOT still selects it. DRY_RUN=1 only lists; 0 or
-# empty removes, and any other value is refused.
-ANSIBLE_BACKUP_ROOT ?= $(HOME)
-CLEAN_ROOT ?= $(ANSIBLE_BACKUP_ROOT)
+# Home whose dotfile backups and broken links make clean removes. DRY_RUN=1
+# only lists; 0 or empty removes, and any other value is refused.
+CLEAN_ROOT ?= $(HOME)
 DRY_RUN ?=
 # Interpreter of ansible-playbook, which clean_obsolete.py needs to import
 # Ansible: PYTHON may lack it when Ansible comes from pipx or a virtualenv.
@@ -83,7 +81,7 @@ run_playbook = $(if $(and $(filter 1,$(words $(PLAYBOOK))),$(if $(filter-out $(P
 
 .PHONY: help deploy check plan tags tasks install install-obs galaxy galaxy-force \
 	verify lint lint-ansible test test-python test-shell coverage pages screenshot \
-	ansible-backup-ls ansible-backup-rm clean
+	clean
 
 help: ## Show this help
 	@printf 'Usage: make <target> [VARIABLE=value ...]\n\nTargets:\n'
@@ -141,14 +139,6 @@ clean_obsolete = $(ANSIBLE_ENV) "$(ANSIBLE_PYTHON)" scripts/clean_obsolete.py --
 clean: ## Remove dotfile and /etc backups, migration leftovers and broken links (DRY_RUN=1 lists)
 	$(if $(filter-out 0 1,$(DRY_RUN)),$(error DRY_RUN=$(DRY_RUN) is not 0 or 1))
 	@$(call clean_obsolete,$(if $(filter 1,$(DRY_RUN)),--dry-run))
-
-# Former names, kept for scripts and habits: they now cover every leftover
-# that make clean removes, not only the backups.
-ansible-backup-ls: ## Same as make clean DRY_RUN=1
-	@$(call clean_obsolete,--dry-run)
-
-ansible-backup-rm: ## Same as make clean
-	@$(call clean_obsolete)
 
 ## Ansible collections ------------------------------------------------------
 

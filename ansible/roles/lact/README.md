@@ -63,17 +63,12 @@ The `lact_config` filter (`filter_plugins/lact.py`) then merges the defaults
 into the existing file:
 
 - The file must be at `version: 7`, or the run fails.
-- AMD entries that still hold the earlier defaults (`performance_level: auto`
-  for `Auto` and `Adaptive`, `high` for `PreferMaximumPerformance`, with no
-  power profile mode) take the new ones, and so do entries holding the fixed
-  mode indexes of the previous release (0 for `Auto`, 2 for `Adaptive`, 1 for
-  `PreferMaximumPerformance`, with the `manual` level), which are recomputed
-  for each GPU. Their fan settings are kept. Any other value is a user choice
-  and stays.
-- Earlier profile names are renamed: `Balance` to `Auto`, `Silence` to
-  `Adaptive`, and `Performance` or `Jeux-perf` to `PreferMaximumPerformance`.
-  When the new name already exists, that profile is kept and the old one is
-  dropped. A `current_profile` that pointed to an old name follows the rename.
+- AMD entries that hold what the role writes, the resolved power profile
+  mode of their profile or its fallback level, follow the GPU: they get the
+  mode index the GPU reports now, or the fallback when the mode is missing.
+  Their fan settings are kept. Any other value is a user choice and stays.
+- Settings for a GPU that LACT does not list, such as a replaced card, stop
+  the run instead of being given to another GPU.
 - Defaults fill only the missing GPU entries of each profile. Saved per-GPU
   settings and other keys are kept.
 - When the file had no profile and no `current_profile`, `Auto` is selected and

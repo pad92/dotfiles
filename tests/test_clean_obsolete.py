@@ -355,6 +355,91 @@ class RetiredServiceTests(HomeTestCase):
         self.assertTrue(any("still enabled" in line for line in plan.kept))
 
 
+class RetiredLeftoverTests(HomeTestCase):
+    """Files of earlier versions: listed, removed only once REMOVE is typed."""
+
+    def setUp(self):
+        super().setUp()
+        self.system = self.root / "system"
+        self.sysctl = self.system / "etc/sysctl.d/zz-dotfiles-hardening.conf"
+        self.sysctl.parent.mkdir(parents=True)
+        self.sysctl.write_text("kernel.kptr_restrict = 2\n")
+        # A link: removed itself, never what it points to.
+        self.unit = self.system / "etc/systemd/system/dotfiles-power-profile.service"
+        self.unit.parent.mkdir(parents=True)
+        self.unit.write_text("[Unit]\n")
+        self.wants = (
+            self.system
+            / "etc/systemd/system/multi-user.target.wants"
+            / "dotfiles-power-profile.service"
+        )
+        self.wants.parent.mkdir()
+        self.wants.symlink_to(self.unit)
+        self.bundle = self.home / ".vim/bundle/Vundle.vim"
+        self.bundle.mkdir(parents=True)
+        (self.bundle / "plugin.vim").write_text('" Vundle\n')
+        # Current files of the same directories are not leftovers.
+        (self.sysctl.parent / "60-hardening.conf").write_text("vm.x = 1\n")
+        (self.home / ".vim/vimrc").write_text("set nocompatible\n")
+
+    def plan(self):
+        plan = clean.Plan()
+        clean.retired_leftovers(self.home, self.system, plan)
+        return plan
+
+    def test_leftovers_are_listed_with_what_they_were(self):
+        plan = self.plan()
+        self.assertEqual(
+            plan.retired,
+            {
+                self.sysctl: "former name of 60-hardening.conf",
+                self.wants: "former enablement link that blocked the boot",
+                self.home
+                / ".vim/bundle": ("Vundle plugins, replaced by the Vim package"),
+            },
+        )
+        self.assertTrue(plan.needs_confirmation())
+        self.assertIn("3 leftovers of earlier versions", clean.confirmed_items(plan))
+
+    def test_nothing_goes_without_remove(self):
+        plan = self.plan()
+        with redirect_stdout(io.StringIO()):
+            clean.confirm_removal(plan, prompt=lambda _: "yes", interactive=True)
+        self.assertEqual(plan.retired, {})
+        self.assertTrue(self.sysctl.exists() and self.wants.is_symlink())
+        self.assertTrue(self.bundle.is_dir())
+
+    def test_remove_deletes_the_leftovers_only(self):
+        plan = self.plan()
+        clean.confirm_removal(plan, prompt=lambda _: "REMOVE", interactive=True)
+        clean.apply(plan, self.home)
+        self.assertFalse(self.sysctl.exists())
+        self.assertFalse(os.path.lexists(self.wants))
+        self.assertTrue(self.unit.exists())
+        self.assertFalse((self.home / ".vim/bundle").exists())
+        self.assertTrue((self.sysctl.parent / "60-hardening.conf").exists())
+        self.assertTrue((self.home / ".vim/vimrc").exists())
+
+    def test_a_file_the_user_cannot_remove_is_reported(self):
+        with patch.object(clean.os, "access", return_value=False):
+            plan = self.plan()
+        self.assertEqual(plan.retired, {})
+        self.assertTrue(
+            any(
+                str(self.sysctl) in line and "run clean as root" in line
+                for line in plan.kept
+            ),
+            plan.kept,
+        )
+
+    def test_build_plan_includes_the_leftovers(self):
+        repository = self.root / "empty"
+        repository.mkdir()
+        subprocess.run(["git", "init", "-q", str(repository)], check=True)
+        plan = clean.build_plan(self.home, self.config(), repository, self.system)
+        self.assertIn(self.sysctl, plan.retired)
+
+
 class ObsoleteFileTests(HomeTestCase):
     SHIPPED = b"context.properties = {}\n"
     RELATIVE = "pipewire/pipewire.conf.d/10-realtime.conf"

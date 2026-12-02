@@ -6,23 +6,6 @@ from typing import Any
 from ansible.errors import AnsibleFilterError
 from ansible.utils.display import Display
 
-# AMD settings the role wrote before it used power profile modes, then the
-# fixed indexes it wrote next. An entry that still holds exactly one of these
-# values, or the resolved value or fallback of its profile, follows the role;
-# any other value is a user choice and is kept.
-PREVIOUS_AMD_DEFAULTS = {
-    "Auto": {"performance_level": "auto"},
-    "Adaptive": {"performance_level": "auto"},
-    "PreferMaximumPerformance": {"performance_level": "high"},
-}
-FIXED_INDEX_AMD_DEFAULTS = {
-    "Auto": {"performance_level": "manual", "power_profile_mode_index": 0},
-    "Adaptive": {"performance_level": "manual", "power_profile_mode_index": 2},
-    "PreferMaximumPerformance": {
-        "performance_level": "manual",
-        "power_profile_mode_index": 1,
-    },
-}
 # Keys the role manages in an AMD entry; other keys, such as fans, are kept.
 AMD_MODE_KEYS = ("performance_level", "power_profile_mode_index")
 # Role-only keys, resolved per GPU and never written to the LACT file.
@@ -35,13 +18,6 @@ DEFAULT_FALLBACK = {"performance_level": "auto"}
 # "0(  GFXCLK)" and table headers do not match.
 _MODE_LINE = re.compile(r"^\s*(\d+)\s+((?=[0-9_]*[A-Z])[A-Z0-9_]+)\s*\*?\s*(?::|$)")
 _PCI_SLOT = re.compile(r"^[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-7]$")
-
-LEGACY_PROFILE_NAMES = {
-    "Balance": "Auto",
-    "Silence": "Adaptive",
-    "Performance": "PreferMaximumPerformance",
-    "Jeux-perf": "PreferMaximumPerformance",
-}
 
 
 def lact_gpu_ids(output: str) -> list[str]:
@@ -153,9 +129,6 @@ def lact_config(
         raise AnsibleFilterError("No validated AMD or NVIDIA GPU selection for LACT")
     if not set(supported_gpu_ids).issubset(gpu_ids):
         raise AnsibleFilterError("LACT profile GPU selection contains an unknown GPU")
-    canonical = {gpu.casefold(): gpu for gpu in gpu_ids}
-    if len(canonical) != len(gpu_ids):
-        raise AnsibleFilterError("LACT reported ambiguous GPU identifiers")
     amd_settings = _resolve_amd_profiles(profiles, amd_gpu_ids, amd_power_profile_modes)
 
     config = _plain_copy(existing)
@@ -167,37 +140,26 @@ def lact_config(
         raise AnsibleFilterError("LACT profiles must be a mapping")
     had_profiles = bool(stored_profiles)
 
-    def remap(container: dict[str, Any]) -> None:
+    # LACT writes the IDs as it lists them. Settings for a GPU it no longer
+    # lists, such as a replaced card, are never given to another GPU.
+    def check_gpus(container: dict[str, Any]) -> None:
         settings = container.get("gpus", {})
         if not isinstance(settings, dict):
             raise AnsibleFilterError("LACT GPU settings must be a mapping")
-        mapped = {}
         for gpu, values in settings.items():
             if not isinstance(gpu, str) or not isinstance(values, dict):
                 raise AnsibleFilterError("Invalid LACT GPU configuration")
-            if gpu.casefold() not in canonical:
+            if gpu not in gpu_ids:
                 raise AnsibleFilterError(
-                    f"GPU {gpu} is not detected. Review its settings before migration; "
+                    f"GPU {gpu} is not detected. Review its settings; "
                     "they will not be assigned to another GPU automatically."
                 )
-            target = canonical[gpu.casefold()]
-            if target in mapped:
-                raise AnsibleFilterError(f"Conflicting LACT entries for GPU {target}")
-            mapped[target] = values
-        if "gpus" in container:
-            container["gpus"] = mapped
 
-    remap(config)
+    check_gpus(config)
     for profile in stored_profiles.values():
         if not isinstance(profile, dict):
             raise AnsibleFilterError("Each LACT profile must be a mapping")
-        remap(profile)
-    for old_name, new_name in LEGACY_PROFILE_NAMES.items():
-        if old_name in stored_profiles:
-            old_profile = stored_profiles.pop(old_name)
-            stored_profiles.setdefault(new_name, old_profile)
-            if config.get("current_profile") == old_name:
-                config["current_profile"] = new_name
+        check_gpus(profile)
     for name, defaults in profiles.items():
         stored = stored_profiles.get(name)
         if (
@@ -211,9 +173,9 @@ def lact_config(
             if not isinstance(entry, dict):
                 continue
             target = amd_settings[gpu][name]
+            # The resolved value or fallback of the profile follows the role;
+            # any other value is a user choice and is kept.
             role_values = [
-                PREVIOUS_AMD_DEFAULTS.get(name),
-                FIXED_INDEX_AMD_DEFAULTS.get(name),
                 _mode_projection(target),
                 _mode_projection(defaults.get(FALLBACK_KEY, DEFAULT_FALLBACK)),
             ]

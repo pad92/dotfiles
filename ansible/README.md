@@ -222,6 +222,14 @@ files the roles manage, as listed in `SYSTEM_MANAGED_FILES` of
 `sudo make clean CLEAN_ROOT=$HOME` to remove them. A plain run keeps and
 reports them.
 
+Files that earlier versions of the roles wrote under other names, or that the
+setups they replaced left, are listed in `RETIRED_SYSTEM_FILES` and
+`RETIRED_HOME_PATHS` of `scripts/clean_obsolete.py`: the former sysctl,
+modprobe and DNS relay files, the `multi-user.target.wants` link of the power
+profile unit, the Vundle and tpm plugins and the former OBS demo launcher. The
+roles no longer look for them. Like the backups, they go only after you type
+`REMOVE`; those under `/etc` need `sudo make clean CLEAN_ROOT=$HOME`.
+
 Under `/etc/systemd/system`, it removes the `.wants` and `.requires` links that a
 retired service left dangling after its package went, today
 `auto-cpufreq.service`. While that service is still installed, it only reports
@@ -260,15 +268,11 @@ metadata and worktree records are removed only after you type `REMOVE` on a
 terminal; without a terminal they stay. Caches, broken links and unchanged
 obsolete files go without asking.
 
-| Variable              | Effect                                                            |
-| :-------------------- | :---------------------------------------------------------------- |
-| `DRY_RUN`             | `1` lists only, `0` or empty removes. Any other value is refused. |
-| `CLEAN_ROOT`          | Home directory to clean. Default: `ANSIBLE_BACKUP_ROOT`.          |
-| `ANSIBLE_BACKUP_ROOT` | Former name of `CLEAN_ROOT`, still read. Default: `$HOME`.        |
-| `ANSIBLE_PYTHON`      | Python interpreter that runs the script.                          |
-
-`make ansible-backup-ls` and `make ansible-backup-rm` remain as aliases of
-`make clean DRY_RUN=1` and `make clean`.
+| Variable         | Effect                                                            |
+| :--------------- | :---------------------------------------------------------------- |
+| `DRY_RUN`        | `1` lists only, `0` or empty removes. Any other value is refused. |
+| `CLEAN_ROOT`     | Home directory to clean. Default: `$HOME`.                        |
+| `ANSIBLE_PYTHON` | Python interpreter that runs the script.                          |
 
 ## Roles
 

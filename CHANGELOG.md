@@ -334,6 +334,17 @@ Release history and changes planned for the next version.
 
 ### Removed
 
+- **More compatibility code**: `lact` no longer renames the `Balance`,
+  `Silence`, `Performance` and `Jeux-perf` profiles, no longer recognizes the
+  AMD values of earlier releases, and no longer repairs the case of GPU IDs
+  (LACT writes them as it lists them; settings for a GPU it does not list
+  still stop the run). `obs` clears only the Firefox preference it writes
+  (`user` status). `dotfiles_obsolete_user_unit_links` and the Makefile names
+  `ANSIBLE_BACKUP_ROOT`, `ansible-backup-ls` and `ansible-backup-rm` are gone:
+  use `CLEAN_ROOT` and `make clean`.
+- **Leftovers of earlier versions** now go through `make clean`
+  (`RETIRED_SYSTEM_FILES`, `RETIRED_HOME_PATHS` in `scripts/clean_obsolete.py`)
+  instead of the roles, after `REMOVE` is typed.
 - **Migration code**, now that every host runs the current layout. The roles
   no longer look for, back up or remove what earlier versions left:
   - `dns`: the dnsmasq relay, its NetworkManager profiles and the legacy
