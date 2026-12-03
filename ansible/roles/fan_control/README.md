@@ -13,12 +13,15 @@ The role:
 - writes `/etc/udev/rules.d/90-fan-control.rules`, which sets the curve points
   then Smart Fan IV mode each time the chip appears, after the firmware has
   set its own curves;
+- enables `/etc/systemd/system/fan-control-resume.service`, which replays the
+  chip's `add` event after each resume from sleep, so the rule writes the
+  curves again: the firmware puts its own curves back on resume;
 - with `fan_control_apply_now`, loads the modules and writes the same values
   to the running chip through `dotfiles_sysfs`, which lists each control it
   changes.
 
-With an empty `fan_control_chips`, the rule is removed and the firmware curves
-come back at the next boot. With an empty `fan_control_modules`, the
+With an empty `fan_control_chips`, the rule and the resume unit are removed,
+and the firmware curves come back at the next boot or resume. With an empty `fan_control_modules`, the
 modules-load file is removed.
 
 ## Requirements
@@ -30,14 +33,15 @@ modules-load file is removed.
 
 ## Role Variables
 
-| Variable                        | Default                                  | Description                                                 |
-| :------------------------------ | :--------------------------------------- | :---------------------------------------------------------- |
-| `fan_control_modules`           | `[]`                                     | Kernel modules of the fan controller, loaded at boot.       |
-| `fan_control_modules_load_path` | `/etc/modules-load.d/fan-control.conf`   | File that lists the modules.                                |
-| `fan_control_chips`             | `[]`                                     | Chips and channels with their curve. See [Curves](#curves). |
-| `fan_control_udev_rule_path`    | `/etc/udev/rules.d/90-fan-control.rules` | udev rule that writes the curves when the chip appears.     |
-| `fan_control_hwmon_directory`   | `/sys/class/hwmon`                       | Where the hwmon devices are listed.                         |
-| `fan_control_apply_now`         | `true`                                   | Also write the curves to the running chip.                  |
+| Variable                        | Default                                          | Description                                                 |
+| :------------------------------ | :----------------------------------------------- | :---------------------------------------------------------- |
+| `fan_control_modules`           | `[]`                                             | Kernel modules of the fan controller, loaded at boot.       |
+| `fan_control_modules_load_path` | `/etc/modules-load.d/fan-control.conf`           | File that lists the modules.                                |
+| `fan_control_chips`             | `[]`                                             | Chips and channels with their curve. See [Curves](#curves). |
+| `fan_control_udev_rule_path`    | `/etc/udev/rules.d/90-fan-control.rules`         | udev rule that writes the curves when the chip appears.     |
+| `fan_control_resume_unit_path`  | `/etc/systemd/system/fan-control-resume.service` | Unit that writes the curves again after a resume.           |
+| `fan_control_hwmon_directory`   | `/sys/class/hwmon`                               | Where the hwmon devices are listed.                         |
+| `fan_control_apply_now`         | `true`                                           | Also write the curves to the running chip.                  |
 
 ## Curves
 
@@ -78,10 +82,6 @@ To find the channels, load the module and read `fanN_input` and
 `pwmN_enable` in `/sys/class/hwmon/hwmonX`. Then lower one `pwmN` by hand and
 watch which fan slows down. Too low a duty cycle can stall a fan, so check
 `fanN_input` after a deploy.
-
-The chip only runs the curves the udev rule wrote at boot. A resume from
-suspend has not been tested: if the firmware rewrites its curves on resume,
-they stay until the next reboot.
 
 ## Tags
 

@@ -111,6 +111,49 @@
     state: absent
   when: fan_control_settings | length == 0
 
+# The firmware writes its own curves back on resume from suspend, and the
+# driver does not restore the curve registers.
+- name: Write the fan curves resume unit
+  ansible.builtin.template:
+    src: fan-control-resume.service.j2
+    dest: '{{ fan_control_resume_unit_path }}'
+    owner: root
+    group: root
+    mode: '0644'
+  register: fan_control_resume_unit_file
+  when: fan_control_settings | length > 0
+
+# Check mode writes no unit, so systemd would not find a new one.
+- name: Enable the fan curves resume unit
+  ansible.builtin.systemd_service:
+    name: '{{ fan_control_resume_unit_path | basename }}'
+    enabled: true
+    daemon_reload: true
+  when:
+    - fan_control_settings | length > 0
+    - not (ansible_check_mode and fan_control_resume_unit_file is changed)
+
+- name: Check for the fan curves resume unit
+  ansible.builtin.stat:
+    path: '{{ fan_control_resume_unit_path }}'
+  register: fan_control_resume_unit
+  when: fan_control_settings | length == 0
+
+- name: Disable the fan curves resume unit
+  ansible.builtin.systemd_service:
+    name: '{{ fan_control_resume_unit_path | basename }}'
+    enabled: false
+  when:
+    - fan_control_settings | length == 0
+    - fan_control_resume_unit.stat.exists
+
+- name: Remove the fan curves resume unit
+  ansible.builtin.file:
+    path: '{{ fan_control_resume_unit_path }}'
+    state: absent
+  when: fan_control_settings | length == 0
+  notify: Reload the systemd units
+
 - name: Apply the fan curves to the running chips
   when:
     - fan_control_apply_now | bool

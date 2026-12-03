@@ -54,6 +54,8 @@ class FanControlRoleTests(unittest.TestCase):
         self.work = Path(self.temporary.name)
         self.rule = self.work / "rules.d/90-fan-control.rules"
         self.modules = self.work / "modules-load.d/fan-control.conf"
+        self.unit = self.work / "system/fan-control-resume.service"
+        self.unit.parent.mkdir()
         self.rule.parent.mkdir()
         self.modules.parent.mkdir()
         self.hwmon = self.work / "hwmon"
@@ -67,8 +69,15 @@ class FanControlRoleTests(unittest.TestCase):
                 (device / f"pwm{channel}_auto_point{point}_temp").write_text("0\n")
 
     def run_role(self, expect_success=True, **extra_vars):
-        tasks = yaml.safe_load((ROLE / "tasks/main.yml").read_text())
+        # systemctl would act on the machine running the tests: the unit is
+        # checked as a file, without enabling it or reloading systemd.
+        tasks = [
+            task
+            for task in yaml.safe_load((ROLE / "tasks/main.yml").read_text())
+            if "ansible.builtin.systemd_service" not in task
+        ]
         for task in tasks:
+            task.pop("notify", None)
             module = task.get("ansible.builtin.template")
             if module:
                 module["src"] = str(ROLE / "templates" / module["src"])
@@ -86,6 +95,7 @@ class FanControlRoleTests(unittest.TestCase):
                             **yaml.safe_load((ROLE / "defaults/main.yml").read_text()),
                             "fan_control_udev_rule_path": str(self.rule),
                             "fan_control_modules_load_path": str(self.modules),
+                            "fan_control_resume_unit_path": str(self.unit),
                             "fan_control_hwmon_directory": str(self.hwmon),
                             "fan_control_apply_now": False,
                             **extra_vars,
@@ -132,6 +142,19 @@ class FanControlRoleTests(unittest.TestCase):
             ["nct6775"],
         )
 
+    def test_resume_unit_replays_the_chip_once(self):
+        self.run_role(fan_control_chips=CHIPS, fan_control_modules=["nct6775"])
+        unit = self.unit.read_text()
+        self.assertEqual(
+            [line for line in unit.splitlines() if line.startswith("ExecStart=")],
+            [
+                "ExecStart=/usr/bin/udevadm trigger --action=add --settle"
+                " --subsystem-match=hwmon --attr-match=name=nct6798"
+            ],
+        )
+        self.assertIn("WantedBy=suspend.target hibernate.target", unit)
+        self.assertIn("After=suspend.target hibernate.target", unit)
+
     def test_second_run_changes_nothing(self):
         self.run_role(fan_control_chips=CHIPS, fan_control_modules=["nct6775"])
         output = self.run_role(fan_control_chips=CHIPS, fan_control_modules=["nct6775"])
@@ -140,7 +163,9 @@ class FanControlRoleTests(unittest.TestCase):
     def test_empty_configuration_removes_the_files(self):
         self.rule.write_text("old\n")
         self.modules.write_text("nct6775\n")
+        self.unit.write_text("[Unit]\n")
         self.run_role()
+        self.assertFalse(self.unit.exists())
         self.assertFalse(self.rule.exists())
         self.assertFalse(self.modules.exists())
 

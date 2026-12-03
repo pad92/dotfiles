@@ -40,8 +40,9 @@ Release history and changes planned for the next version.
     files).
   - New role `fan_control`: the motherboard chip (`nct6775` driver) runs the
     fan curves itself, with no daemon. The driver loads at boot from
-    `modules-load.d`, a udev rule writes the curves when the chip appears, and
-    a deploy applies them at once. An invalid curve stops the run before
+    `modules-load.d`, a udev rule writes the curves when the chip appears and
+    after each resume (the firmware puts its own back), and a deploy applies
+    them at once. An invalid curve stops the run before
     anything is written.
   - Every role has a `meta/argument_specs.yml` that types and describes its
     defaults. A wrong type, a value outside a closed set or an unknown key in

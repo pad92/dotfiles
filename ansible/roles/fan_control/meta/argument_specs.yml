@@ -52,6 +52,9 @@ argument_specs:
       fan_control_udev_rule_path:
         type: path
         description: udev rule that writes the curves when the chip appears.
+      fan_control_resume_unit_path:
+        type: path
+        description: systemd unit that writes the curves again after a resume.
       fan_control_hwmon_directory:
         type: path
         description: Directory where the hwmon devices are listed.
