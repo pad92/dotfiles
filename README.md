@@ -32,6 +32,7 @@ config in this repository. Click it for the full-size still.
   Linux/CachyOS, Debian/Ubuntu, and Fedora.
 - Gaming and GPU tuning: `ananicy-cpp`, `power-profiles-daemon`, AMD CPU
   settings, and LACT profiles for AMD and NVIDIA.
+- Motherboard fan curves per host, run by the fan chip itself (`nct6775`).
 
 ## Quick start
 
@@ -251,6 +252,14 @@ backs up changes, and restarts `lactd` when needed. It adds `Auto`, `Adaptive`,
 and `PreferMaximumPerformance` profiles, named after LACT's PowerMizer modes,
 for detected AMD and NVIDIA GPUs. On AMD they select the `BOOTUP_DEFAULT`,
 `POWER_SAVING` and `3D_FULL_SCREEN` power profile modes. Intel GPU settings are left unchanged.
+
+The `fan_control` tag sets the motherboard fan curves that a host lists in
+`fan_control_chips`. The chip (`nct6775` driver, Nuvoton NCT67xx) runs them
+itself, without a daemon. They follow the CPU temperature: the chip cannot
+read the GPU's. The driver loads at boot, and a udev rule writes the curves
+when the chip appears and again after each resume from sleep. See
+[fan_control](./ansible/roles/fan_control/README.md) to find the channels and
+write a curve.
 
 See the [gaming setup](./ansible/roles/gaming/README.md) for overrides and
 dependencies.

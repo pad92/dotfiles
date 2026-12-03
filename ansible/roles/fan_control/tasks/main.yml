@@ -1,0 +1,249 @@
+---
+# The chip interpolates between consecutive points, and the nct6775 driver
+# forces the last point of a Smart Fan IV curve to full speed, so a curve
+# that does not end at 100 % would not read back as written.
+- name: List the fan curve errors
+  ansible.builtin.set_fact:
+    fan_control_errors: >-
+      {%- set errors = [] -%}
+      {%- set names = fan_control_chips | map(attribute='name') | list -%}
+      {%- if names | unique | list | length != names | length -%}
+      {%-   set _ = errors.append('a chip is listed twice') -%}
+      {%- endif -%}
+      {%- for chip in fan_control_chips -%}
+      {%-   set numbers = chip.channels | map(attribute='pwm') | list -%}
+      {%-   if numbers | unique | list | length != numbers | length -%}
+      {%-     set _ = errors.append(chip.name ~ ': a pwm channel is listed twice') -%}
+      {%-   endif -%}
+      {%-   for channel in chip.channels -%}
+      {%-     set where = chip.name ~ ' pwm' ~ channel.pwm -%}
+      {%-     set temps = channel.curve | map(attribute='temp') | map('int') | list -%}
+      {%-     set duties = channel.curve | map(attribute='pwm') | map('int') | list -%}
+      {%-     if temps | length < 2 -%}
+      {%-       set _ = errors.append(where ~ ': the curve needs at least two points') -%}
+      {%-     else -%}
+      {%-       for index in range(1, temps | length) -%}
+      {%-         if temps[index] <= temps[index - 1] -%}
+      {%-           set _ = errors.append(where ~ ': temperatures must rise') -%}
+      {%-         endif -%}
+      {%-         if duties[index] < duties[index - 1] -%}
+      {%-           set _ = errors.append(where ~ ': duty cycles must not fall') -%}
+      {%-         endif -%}
+      {%-       endfor -%}
+      {%-       if temps | min < 0 or temps | max > 125 -%}
+      {%-         set _ = errors.append(where ~ ': temperatures must be 0-125 C') -%}
+      {%-       endif -%}
+      {%-       if duties | min < 0 or duties | max > 100 -%}
+      {%-         set _ = errors.append(where ~ ': duty cycles must be between 0 and 100 %') -%}
+      {%-       endif -%}
+      {%-       if duties[-1] != 100 -%}
+      {%-         set _ = errors.append(where ~ ': the last point must be 100 %') -%}
+      {%-       endif -%}
+      {%-     endif -%}
+      {%-   endfor -%}
+      {%- endfor -%}
+      {{ errors | unique | list }}
+
+- name: Validate the fan curves
+  ansible.builtin.assert:
+    that:
+      - fan_control_errors | length == 0
+    fail_msg: "Invalid fan_control_chips: {{ fan_control_errors | join('; ') }}."
+    quiet: true
+
+# One list feeds both the udev rule and the live writes, in the order the chip
+# takes them: the curve points, then the switch to Smart Fan IV.
+- name: Build the fan channel settings
+  ansible.builtin.set_fact:
+    fan_control_settings: >-
+      {%- set settings = [] -%}
+      {%- for chip in fan_control_chips -%}
+      {%-   for channel in chip.channels -%}
+      {%-     set prefix = 'pwm' ~ channel.pwm -%}
+      {%-     set attributes = [] -%}
+      {%-     for point in channel.curve -%}
+      {%-       set name = prefix ~ '_auto_point' ~ loop.index -%}
+      {%-       set _ = attributes.append({'name': name ~ '_temp',
+                                           'value': (point.temp | int) * 1000}) -%}
+      {#-       Integer rounding, half up: Jinja's round() rounds 76.5 to 76. -#}
+      {%-       set _ = attributes.append({'name': name ~ '_pwm',
+                                           'value': ((point.pwm | int) * 255 + 50)
+                                                    // 100}) -%}
+      {%-     endfor -%}
+      {%-     set _ = attributes.append({'name': prefix ~ '_enable', 'value': 5}) -%}
+      {%-     set _ = settings.append({'chip': chip.name, 'pwm': channel.pwm,
+                                       'label': channel.label,
+                                       'points': channel.curve | length,
+                                       'attributes': attributes}) -%}
+      {%-   endfor -%}
+      {%- endfor -%}
+      {{ settings }}
+
+- name: List the fan controller modules to load at boot
+  ansible.builtin.template:
+    src: fan-control-modules.conf.j2
+    dest: '{{ fan_control_modules_load_path }}'
+    owner: root
+    group: root
+    mode: '0644'
+  when: fan_control_modules | length > 0
+
+- name: Remove the fan controller modules list
+  ansible.builtin.file:
+    path: '{{ fan_control_modules_load_path }}'
+    state: absent
+  when: fan_control_modules | length == 0
+
+# udev applies the curves each time the driver registers the chip, after the
+# firmware has written its own curves at boot.
+- name: Write the fan curves udev rule
+  ansible.builtin.template:
+    src: fan-control.rules.j2
+    dest: '{{ fan_control_udev_rule_path }}'
+    owner: root
+    group: root
+    mode: '0644'
+  when: fan_control_settings | length > 0
+
+- name: Remove the fan curves udev rule
+  ansible.builtin.file:
+    path: '{{ fan_control_udev_rule_path }}'
+    state: absent
+  when: fan_control_settings | length == 0
+
+# The firmware writes its own curves back on resume from suspend, and the
+# driver does not restore the curve registers.
+- name: Write the fan curves resume unit
+  ansible.builtin.template:
+    src: fan-control-resume.service.j2
+    dest: '{{ fan_control_resume_unit_path }}'
+    owner: root
+    group: root
+    mode: '0644'
+  register: fan_control_resume_unit_file
+  when: fan_control_settings | length > 0
+
+# Check mode writes no unit, so systemd would not find a new one.
+- name: Enable the fan curves resume unit
+  ansible.builtin.systemd_service:
+    name: '{{ fan_control_resume_unit_path | basename }}'
+    enabled: true
+    daemon_reload: true
+  when:
+    - fan_control_settings | length > 0
+    - not (ansible_check_mode and fan_control_resume_unit_file is changed)
+
+- name: Check for the fan curves resume unit
+  ansible.builtin.stat:
+    path: '{{ fan_control_resume_unit_path }}'
+  register: fan_control_resume_unit
+  when: fan_control_settings | length == 0
+
+- name: Disable the fan curves resume unit
+  ansible.builtin.systemd_service:
+    name: '{{ fan_control_resume_unit_path | basename }}'
+    enabled: false
+  when:
+    - fan_control_settings | length == 0
+    - fan_control_resume_unit.stat.exists
+
+- name: Remove the fan curves resume unit
+  ansible.builtin.file:
+    path: '{{ fan_control_resume_unit_path }}'
+    state: absent
+  when: fan_control_settings | length == 0
+  notify: Reload systemd after removing the fan resume unit
+
+- name: Apply the fan curves to the running chips
+  when:
+    - fan_control_apply_now | bool
+    - fan_control_settings | length > 0
+  block:
+    - name: Load the fan controller modules
+      community.general.modprobe:
+        name: '{{ item }}'
+        state: present
+      loop: '{{ fan_control_modules }}'
+
+    - name: Find the hwmon devices
+      ansible.builtin.find:
+        paths: '{{ fan_control_hwmon_directory }}'
+        patterns: hwmon*
+        file_type: any
+      register: fan_control_hwmon
+
+    # Some drivers keep their name under device/ only: skip those devices
+    # instead of failing the run.
+    - name: Read the hwmon device names
+      ansible.builtin.slurp:
+        src: '{{ item }}/name'
+      loop: '{{ fan_control_hwmon.files | map(attribute="path") | sort }}'
+      register: fan_control_hwmon_names
+      failed_when: false
+
+    - name: Locate the fan chips
+      ansible.builtin.set_fact:
+        fan_control_chip_paths: >-
+          {%- set paths = {} -%}
+          {%- for result in fan_control_hwmon_names.results
+                | selectattr('content', 'defined') -%}
+          {%-   set name = result.content | b64decode | trim -%}
+          {%-   set _ = paths.update({name: paths.get(name, []) + [result.item]}) -%}
+          {%- endfor -%}
+          {{ paths }}
+
+    # In check mode a module listed for the first time is not loaded, so its
+    # chip cannot be there yet.
+    - name: Check that every fan chip is present once
+      ansible.builtin.assert:
+        that:
+          - >-
+            fan_control_chips | map(attribute='name')
+            | reject('in', fan_control_chip_paths) | list | length == 0
+            or ansible_check_mode
+          - >-
+            fan_control_chips | map(attribute='name')
+            | select('in', fan_control_chip_paths)
+            | map('extract', fan_control_chip_paths)
+            | map('length') | select('gt', 1) | list | length == 0
+        fail_msg: >-
+          Each chip of fan_control_chips must appear once under
+          {{ fan_control_hwmon_directory }}. Found:
+          {{ fan_control_chip_paths | dict2items
+             | map(attribute='key') | sort | join(', ') }}.
+        quiet: true
+
+    - name: Count the curve points of each channel
+      ansible.builtin.find:
+        paths: '{{ fan_control_chip_paths[item.chip][0] }}/'
+        patterns: 'pwm{{ item.pwm }}_auto_point*_temp'
+        file_type: any
+      loop: >-
+        {{ fan_control_settings
+           | selectattr('chip', 'in', fan_control_chip_paths) | list }}
+      loop_control:
+        label: '{{ item.chip }} pwm{{ item.pwm }}'
+      register: fan_control_points
+
+    - name: Check that each curve has as many points as its channel
+      ansible.builtin.assert:
+        that:
+          - item.matched == item.item.points
+        fail_msg: >-
+          {{ item.item.chip }} pwm{{ item.item.pwm }} has {{ item.matched }}
+          curve points, the curve lists {{ item.item.points }}.
+        quiet: true
+      loop: '{{ fan_control_points.results }}'
+      loop_control:
+        label: '{{ item.item.chip }} pwm{{ item.item.pwm }}'
+
+    - name: Write the fan curves
+      dotfiles_sysfs:
+        path: '{{ fan_control_chip_paths[item.0.chip][0] }}/{{ item.1.name }}'
+        value: '{{ item.1.value }}'
+      loop: >-
+        {{ fan_control_settings
+           | selectattr('chip', 'in', fan_control_chip_paths) | list
+           | subelements('attributes') }}
+      loop_control:
+        label: '{{ item.0.chip }} {{ item.1.name }}={{ item.1.value }}'

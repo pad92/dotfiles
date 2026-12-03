@@ -505,6 +505,17 @@ or enabled, it asks before it stops, disables and uninstalls it
 (`cpu_power_ppd_conflict_action`). `make clean` reports an auto-cpufreq that
 is still installed.
 
+## Fan control
+
+Motherboard fans follow the curves set in the BIOS. To set them from Linux,
+list the chip and its curves in `fan_control_chips` in the host's
+`host_vars`, then run `make deploy TAGS=fan_control BECOME_PASS=1`. The
+[`fan_control` role](../../ansible/roles/fan_control/README.md) supports
+chips of the `nct6775` driver (Nuvoton NCT67xx) and explains how to find which
+`pwmN` drives which fan. See also the
+[ArchWiki fan speed control](https://wiki.archlinux.org/title/Fan_speed_control)
+page.
+
 ## Firewall
 
 The CachyOS installer enables `ufw`, which denies incoming and allows outgoing

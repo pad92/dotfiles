@@ -1,0 +1,20 @@
+---
+# Kernel modules that expose the fan controller. They are listed in
+# fan_control_modules_load_path, so they load at every boot, and loaded now
+# when fan_control_apply_now is true. Empty: the file is removed.
+fan_control_modules: []
+fan_control_modules_load_path: /etc/modules-load.d/fan-control.conf
+# hwmon chips of the nct6775 driver whose channels follow a curve that the chip
+# runs itself (Smart Fan IV, pwmN_enable=5): no daemon. Each chip has a name
+# (its hwmon name file) and channels, each with pwm (the N of pwmN), label and
+# curve (points of temp in degrees Celsius and pwm in percent). The chip keeps
+# the temperature source the firmware chose. Empty: the udev rule is removed
+# and the firmware curves come back at the next boot.
+fan_control_chips: []
+fan_control_udev_rule_path: /etc/udev/rules.d/90-fan-control.rules
+# The firmware writes its own curves back on resume from sleep: this unit
+# replays the hwmon add event after each resume, so the udev rule runs again.
+fan_control_resume_unit_path: /etc/systemd/system/fan-control-resume.service
+fan_control_hwmon_directory: /sys/class/hwmon
+# Also write the curves to the running chip. false leaves them to the next boot.
+fan_control_apply_now: true

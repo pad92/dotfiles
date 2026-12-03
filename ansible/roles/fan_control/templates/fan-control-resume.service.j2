@@ -1,0 +1,16 @@
+# Managed by dotfiles. Local changes will be overwritten.
+# The firmware writes its own fan curves back on resume from sleep. Replaying
+# the hwmon add event makes {{ fan_control_udev_rule_path | basename }} write
+# the curves again.
+[Unit]
+Description=Write the fan curves again after a resume
+After=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+
+[Service]
+Type=oneshot
+{% for chip in fan_control_settings | map(attribute='chip') | unique %}
+ExecStart=/usr/bin/udevadm trigger --action=add --settle --subsystem-match=hwmon --attr-match=name={{ chip }}
+{% endfor %}
+
+[Install]
+WantedBy=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target

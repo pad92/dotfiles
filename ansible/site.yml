@@ -126,6 +126,9 @@
     - role: cpu_power
       when: packages_action | default('install') != 'plan'
       tags: [system, cpu_power]
+    - role: fan_control
+      when: packages_action | default('install') != 'plan'
+      tags: [system, fan_control]
     - role: time_sync
       when: packages_action | default('install') != 'plan'
       tags: [system, time_sync]
