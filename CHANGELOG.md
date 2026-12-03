@@ -14,6 +14,8 @@ Release history and changes planned for the next version.
   - `dotfiles_hypridle_battery_only` runs the hypridle lock, screens-off and
     suspend actions on battery only.
   - The Waybar battery module shows the time left on battery (`2h05`).
+  - Its tooltip adds the battery health against its design capacity and
+    the clock time at which it will be empty or full.
 - **AI coding agents**:
   - The `dotfiles_claude` tag merges token-saving settings into
     `~/.claude/settings.json` (autocompact at 60 %, tool search, plugins, a

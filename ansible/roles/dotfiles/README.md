@@ -170,6 +170,9 @@ supply of the machine as external power; any other case, an unreadable one
 included, counts as battery. A timeout that expires while plugged in is not
 replayed after unplugging: the next one runs after the next idle period.
 On battery, the Waybar battery module also shows the time left (`2h05`).
+Its tooltip adds the health (full charge against design capacity) and the
+clock time at which the battery will be empty or full. Waybar estimates that
+time to 100 %: it does not know the firmware charge threshold.
 
 ### Monitors
 

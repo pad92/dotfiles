@@ -29,6 +29,10 @@ PLACEHOLDERS = {
     "device_battery_percentage": 50,
     "device_enumerate": "",
     "driver": "intel_pstate",
+    # Waybar formats eta with format-eta before handing it over.
+    "eta": "17:40",
+    # Waybar hands health over as text already rounded to three digits.
+    "health": "72.9",
     "load": 1.5,
     "num_connections": 1,
     "percent": 40,
@@ -91,6 +95,16 @@ class ConventionTests(unittest.TestCase):
         for module in ("cpu", "memory", "battery", "backlight"):
             self.assertIn(f"{module} tooltip-format", found)
         self.assertIn("time left", found["battery tooltip-format-discharging"])
+        self.assertIn("(empty at {eta})", found["battery tooltip-format-discharging"])
+        self.assertIn("(at {eta})", found["battery tooltip-format-charging"])
+
+    def test_every_battery_tooltip_shows_health_as_waybar_text(self):
+        battery = {k: v for k, v in tooltips().items() if k.startswith("battery ")}
+        self.assertEqual(len(battery), 4)
+        for label, tooltip in battery.items():
+            self.assertIn("health: {health}% of design", tooltip, label)
+            # A numeric spec such as {health:.0f} would make Waybar throw.
+            self.assertNotRegex(tooltip, r"\{health:", label)
 
     def test_battery_shows_the_time_left_on_battery_only(self):
         battery = json.loads(SYSTEM.read_text(encoding="utf-8"))["battery"]

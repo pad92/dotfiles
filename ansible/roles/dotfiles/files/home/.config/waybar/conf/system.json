@@ -53,10 +53,10 @@
     "format-charging": " {capacity}%",
     "format-plugged": " {capacity}%",
     "format-icons": ["", "", "", "", ""],
-    "tooltip-format": "Battery: {capacity}%",
-    "tooltip-format-discharging": "Battery: {capacity}%, {power:.1f} W\ntime left: {time}",
-    "tooltip-format-charging": "Battery: {capacity}% (charging)\nfull in {time}",
-    "tooltip-format-full": "Battery: full"
+    "tooltip-format": "Battery: {capacity}%\nhealth: {health}% of design",
+    "tooltip-format-discharging": "Battery: {capacity}%, {power:.1f} W\ntime left: {time} (empty at {eta})\nhealth: {health}% of design",
+    "tooltip-format-charging": "Battery: {capacity}% (charging)\nfull in {time} (at {eta})\nhealth: {health}% of design",
+    "tooltip-format-full": "Battery: full\nhealth: {health}% of design"
   },
   "backlight": {
     "device": "intel_backlight",
