@@ -4,6 +4,7 @@ import json
 import runpy
 import subprocess
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -29,6 +30,11 @@ PLACEHOLDERS = {
     "device_battery_percentage": 50,
     "device_enumerate": "",
     "driver": "intel_pstate",
+    # Waybar formats eta with format-eta before handing it over, and hands
+    # over an empty string while it has no estimate yet.
+    "eta": "(at 17:40)",
+    # Waybar hands health over as text already rounded to three digits.
+    "health": "72.9",
     "load": 1.5,
     "num_connections": 1,
     "percent": 40,
@@ -91,6 +97,27 @@ class ConventionTests(unittest.TestCase):
         for module in ("cpu", "memory", "battery", "backlight"):
             self.assertIn(f"{module} tooltip-format", found)
         self.assertIn("time left", found["battery tooltip-format-discharging"])
+        for key in ("discharging", "charging"):
+            tooltip = found[f"battery tooltip-format-{key}"]
+            self.assertRegex(tooltip, r"\{time\} \{eta\}\n", key)
+            # Without an estimate Waybar hands over {time} and {eta} empty:
+            # the eta wording lives in format-eta, so nothing of it is left.
+            text = tooltip.format(**{**PLACEHOLDERS, "time": "", "eta": ""})
+            self.assertNotRegex(text.split("\n")[1], r"\(|at", key)
+        battery = config("system.json")["battery"]
+        # fmt's chrono specs match strftime, which datetime.__format__ uses.
+        self.assertEqual(
+            battery["format-eta"].format(datetime(2026, 1, 1, 17, 40)),
+            PLACEHOLDERS["eta"],
+        )
+
+    def test_every_battery_tooltip_shows_health_as_waybar_text(self):
+        battery = {k: v for k, v in tooltips().items() if k.startswith("battery ")}
+        self.assertEqual(len(battery), 4)
+        for label, tooltip in battery.items():
+            self.assertIn("health: {health}% of design", tooltip, label)
+            # A numeric spec such as {health:.0f} would make Waybar throw.
+            self.assertNotRegex(tooltip, r"\{health:", label)
 
     def test_battery_shows_the_time_left_on_battery_only(self):
         battery = json.loads(SYSTEM.read_text(encoding="utf-8"))["battery"]
