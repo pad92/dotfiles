@@ -50,7 +50,7 @@
     "format": "{icon} {capacity}%",
     "format-discharging": "{icon} {capacity}% {time}",
     "format-time": "{H}h{M:02}",
-    "format-eta": "(until {:%H:%M})",
+    "format-eta": "(at {:%H:%M})",
     "format-charging": " {capacity}%",
     "format-plugged": " {capacity}%",
     "format-icons": ["", "", "", "", ""],

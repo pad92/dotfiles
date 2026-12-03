@@ -32,7 +32,7 @@ PLACEHOLDERS = {
     "driver": "intel_pstate",
     # Waybar formats eta with format-eta before handing it over, and hands
     # over an empty string while it has no estimate yet.
-    "eta": "(until 17:40)",
+    "eta": "(at 17:40)",
     # Waybar hands health over as text already rounded to three digits.
     "health": "72.9",
     "load": 1.5,
@@ -103,7 +103,7 @@ class ConventionTests(unittest.TestCase):
             # Without an estimate Waybar hands over {time} and {eta} empty:
             # the eta wording lives in format-eta, so nothing of it is left.
             text = tooltip.format(**{**PLACEHOLDERS, "time": "", "eta": ""})
-            self.assertNotRegex(text.split("\n")[1], r"\(|until|at", key)
+            self.assertNotRegex(text.split("\n")[1], r"\(|at", key)
         battery = config("system.json")["battery"]
         # fmt's chrono specs match strftime, which datetime.__format__ uses.
         self.assertEqual(
