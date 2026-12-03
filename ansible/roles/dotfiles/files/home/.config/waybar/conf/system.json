@@ -50,12 +50,13 @@
     "format": "{icon} {capacity}%",
     "format-discharging": "{icon} {capacity}% {time}",
     "format-time": "{H}h{M:02}",
+    "format-eta": "(until {:%H:%M})",
     "format-charging": " {capacity}%",
     "format-plugged": " {capacity}%",
     "format-icons": ["", "", "", "", ""],
     "tooltip-format": "Battery: {capacity}%\nhealth: {health}% of design",
-    "tooltip-format-discharging": "Battery: {capacity}%, {power:.1f} W\ntime left: {time} (empty at {eta})\nhealth: {health}% of design",
-    "tooltip-format-charging": "Battery: {capacity}% (charging)\nfull in {time} (at {eta})\nhealth: {health}% of design",
+    "tooltip-format-discharging": "Battery: {capacity}%, {power:.1f} W\ntime left: {time} {eta}\nhealth: {health}% of design",
+    "tooltip-format-charging": "Battery: {capacity}% (charging)\nfull in {time} {eta}\nhealth: {health}% of design",
     "tooltip-format-full": "Battery: full\nhealth: {health}% of design"
   },
   "backlight": {
