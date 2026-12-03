@@ -21,8 +21,8 @@ The role:
   changes.
 
 With an empty `fan_control_chips`, the rule and the resume unit are removed,
-and the firmware curves come back at the next boot or resume. With an empty `fan_control_modules`, the
-modules-load file is removed.
+and the firmware curves come back at the next boot or resume. With an empty
+`fan_control_modules`, the modules-load file is removed.
 
 ## Requirements
 

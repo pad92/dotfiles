@@ -1,4 +1,4 @@
 ---
-- name: Reload the systemd units
+- name: Reload systemd after removing the fan resume unit
   ansible.builtin.systemd_service:
     daemon_reload: true

@@ -257,8 +257,9 @@ The `fan_control` tag sets the motherboard fan curves that a host lists in
 `fan_control_chips`. The chip (`nct6775` driver, Nuvoton NCT67xx) runs them
 itself, without a daemon. They follow the CPU temperature: the chip cannot
 read the GPU's. The driver loads at boot, and a udev rule writes the curves
-when the chip appears and again after each resume from sleep. See [fan_control](./ansible/roles/fan_control/README.md) to
-find the channels and write a curve.
+when the chip appears and again after each resume from sleep. See
+[fan_control](./ansible/roles/fan_control/README.md) to find the channels and
+write a curve.
 
 See the [gaming setup](./ansible/roles/gaming/README.md) for overrides and
 dependencies.

@@ -152,7 +152,7 @@
     path: '{{ fan_control_resume_unit_path }}'
     state: absent
   when: fan_control_settings | length == 0
-  notify: Reload the systemd units
+  notify: Reload systemd after removing the fan resume unit
 
 - name: Apply the fan curves to the running chips
   when:
