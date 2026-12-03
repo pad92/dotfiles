@@ -38,6 +38,11 @@ Release history and changes planned for the next version.
   - New roles `iwlwifi` (per-host module options), `print3d` (`24_3dprint`
     group, F3D thumbnails in Nautilus) and `audio` (PipeWire and WirePlumber
     files).
+  - New role `fan_control`: the motherboard chip (`nct6775` driver) runs the
+    fan curves itself, with no daemon. The driver loads at boot from
+    `modules-load.d`, a udev rule writes the curves when the chip appears, and
+    a deploy applies them at once. An invalid curve stops the run before
+    anything is written.
   - Every role has a `meta/argument_specs.yml` that types and describes its
     defaults. A wrong type, a value outside a closed set or an unknown key in
     a structured item stops the run before the first task of the role.

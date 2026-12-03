@@ -16,6 +16,33 @@ dotfiles_hypr_window_rules:
       class: ^(?i)(gamescope|steam_app_.*)$
     monitor: asus
 
+# ASUS TUF GAMING B550-PLUS: Nuvoton NCT6798D, five curve points per channel.
+# The curves follow the CPU temperature the firmware selects. Quieter than the
+# firmware at idle; the chassis fans (intake and exhaust) share one curve.
+fan_control_modules: [nct6775]
+fan_control_chips:
+  - name: nct6798
+    channels:
+      - pwm: 2
+        label: CPU_FAN
+        curve:
+          - { temp: 30, pwm: 20 }
+          - { temp: 50, pwm: 25 }
+          - { temp: 65, pwm: 45 }
+          - { temp: 78, pwm: 80 }
+          - { temp: 90, pwm: 100 }
+      - pwm: 3
+        label: CHA_FAN2
+        curve: &fan_control_chassis_curve
+          - { temp: 30, pwm: 30 }
+          - { temp: 50, pwm: 32 }
+          - { temp: 65, pwm: 50 }
+          - { temp: 78, pwm: 80 }
+          - { temp: 90, pwm: 100 }
+      - pwm: 4
+        label: CHA_FAN3
+        curve: *fan_control_chassis_curve
+
 dotfiles_waybar_temperature_sensors:
   - name: cpu
     label: CPU

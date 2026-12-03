@@ -1,0 +1,19 @@
+---
+galaxy_info:
+  role_name: fan_control
+  author: pad
+  description: >-
+    Writes fan curves that an nct6775 hwmon chip runs itself, at boot and now.
+  license: Unlicense
+  min_ansible_version: '2.21'
+  platforms:
+    - name: ArchLinux
+      versions: [all]
+    - name: Debian
+      versions: [all]
+    - name: Ubuntu
+      versions: [all]
+    - name: Fedora
+      versions: [all]
+  galaxy_tags: [fan, hwmon, cooling]
+dependencies: []

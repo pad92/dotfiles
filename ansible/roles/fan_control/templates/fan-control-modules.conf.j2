@@ -1,0 +1,5 @@
+# Managed by dotfiles. Local changes will be overwritten.
+# Fan controller drivers, loaded at boot.
+{% for module in fan_control_modules %}
+{{ module }}
+{% endfor %}

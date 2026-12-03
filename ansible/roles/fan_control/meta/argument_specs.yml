@@ -1,0 +1,60 @@
+---
+argument_specs:
+  main:
+    short_description: Write fan curves that an nct6775 hwmon chip runs itself.
+    options:
+      fan_control_modules:
+        type: list
+        elements: str
+        description: Kernel modules of the fan controller, loaded at boot and now.
+      fan_control_modules_load_path:
+        type: path
+        description: modules-load.d file that lists fan_control_modules.
+      fan_control_chips:
+        type: list
+        elements: dict
+        description: hwmon chips whose channels follow a Smart Fan IV curve.
+        options:
+          name:
+            type: str
+            required: true
+            description: The chip's hwmon name, as its name file reads.
+          channels:
+            type: list
+            elements: dict
+            required: true
+            description: Fan channels of the chip.
+            options:
+              pwm:
+                type: int
+                required: true
+                description: N of the pwmN control.
+              label:
+                type: str
+                required: true
+                description: Header or fan name, shown in the rule and the output.
+              curve:
+                type: list
+                elements: dict
+                required: true
+                description: >-
+                  As many points as the channel has, rising temperatures and
+                  duty cycles, the last one at 100 %.
+                options:
+                  temp:
+                    type: int
+                    required: true
+                    description: Temperature in degrees Celsius.
+                  pwm:
+                    type: int
+                    required: true
+                    description: Duty cycle in percent.
+      fan_control_udev_rule_path:
+        type: path
+        description: udev rule that writes the curves when the chip appears.
+      fan_control_hwmon_directory:
+        type: path
+        description: Directory where the hwmon devices are listed.
+      fan_control_apply_now:
+        type: bool
+        description: Also write the curves to the running chips.

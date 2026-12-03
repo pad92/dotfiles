@@ -1,0 +1,11 @@
+# Managed by dotfiles. Local changes will be overwritten.
+# Fan curves that the chip runs itself, written when its hwmon device appears.
+# Temperatures in millidegrees Celsius, duty cycles out of 255.
+{% for channel in fan_control_settings %}
+
+# {{ channel.chip }} pwm{{ channel.pwm }} ({{ channel.label }})
+ACTION=="add", SUBSYSTEM=="hwmon", ATTR{name}=="{{ channel.chip }}", \
+{% for attribute in channel.attributes %}
+  ATTR{{ '{' }}{{ attribute.name }}{{ '}' }}="{{ attribute.value }}"{{ ', \\' if not loop.last }}
+{% endfor %}
+{% endfor %}

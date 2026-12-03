@@ -292,6 +292,7 @@ their tags, `when` conditions and `become` setting.
 | [`vpn`](roles/vpn/README.md)                           | Configure the openfortivpn SAML VPN from the Ansible Vault.                                 |
 | [`gpu`](roles/gpu/README.md)                           | Configure the NVIDIA and i915 kernel modules and hybrid runtime PM.                         |
 | [`cpu_power`](roles/cpu_power/README.md)               | Make power-profiles-daemon the only CPU power manager, apply the AMD EPP and X3D settings.  |
+| [`fan_control`](roles/fan_control/README.md)           | Write the fan curves that an `nct6775` motherboard chip runs itself.                        |
 | [`time_sync`](roles/time_sync/README.md)               | Enable systemd-timesyncd when no other NTP client is enabled or running.                    |
 | [`power_save`](roles/power_save/README.md)             | Write audio (and opt-in Wi-Fi) power-saving module options on a portable machine.           |
 | [`iwlwifi`](roles/iwlwifi/README.md)                   | Write the Intel Wi-Fi module options a host lists in `/etc/modprobe.d/iwlwifi.conf`.        |
