@@ -187,7 +187,7 @@ startup, GNOME Keyring PAM, UWSM, and the systemd session.
 | `SUPER + ALT + [0-9]`                               | Send the window to a workspace and stay (keypad too)            |
 | `CTRL + SUPER + Left / Right`                       | Previous / next workspace                                       |
 | `SUPER + L` / `SUPER + Delete`                      | Lock / logout menu                                              |
-| `SUPER + SHIFT + V`                                 | Clipboard history                                               |
+| `SUPER + SHIFT + V`                                 | Clipboard history in Rofi, with a preview of the selected image |
 | `SUPER + ALT + Right`                               | Change wallpaper                                                |
 | `SUPER + N`                                         | Dismiss notifications; `Shift` restores the last                |
 | `Print` / `SUPER + P`                               | Screenshot of a region, then edit it in Swappy                  |
