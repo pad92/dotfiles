@@ -88,7 +88,8 @@ printf 'hello world' >"$MOCK/data/11"
 # Image rows are "line NUL icon US path"; print them as "line|icon".
 rows_as_text()
 {
-    sed 's/\x00icon\x1f/|/' "$1"
+    # tr, not sed: busybox sed (the Alpine CI image) has no \x00 escape.
+    tr '\000\037' '|#' <"$1" | sed 's/|icon#/|/'
 }
 
 # --- Rows: thumbnail for images, no icon for the rest ------------------------
@@ -146,7 +147,7 @@ grep -q -- '-dmenu' "$MOCK/rofi.args" || fail "rofi did not run in dmenu mode"
 grep -qw -- '-no-custom' "$MOCK/rofi.args" || fail "rofi accepts typed text as a choice"
 grep -qF -- "-theme $CLIPHIST_ROFI_THEME" "$MOCK/rofi.args" || fail "rofi did not get the theme"
 # The icon metadata must reach rofi intact, NUL byte included.
-grep -qaP '^12\t.*\x00icon\x1f/' "$MOCK/rofi.in" || fail "rofi did not get the thumbnail rows"
+rows_as_text "$MOCK/rofi.in" | grep -q "^12"$'\t'".*|/" || fail "rofi did not get the thumbnail rows"
 
 rm -f -- "$MOCK/copied"
 MOCK_ROFI_CHOICE=$IMG main || fail "main failed on an image choice"
