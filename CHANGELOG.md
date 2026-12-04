@@ -51,7 +51,8 @@ Release history and changes planned for the next version.
     a structured item stops the run before the first task of the role.
 - **AppImage**: `appimage-integrate.path` watches `~/Applications` and adds
   each AppImage to the application menu (`appimage-<id>.desktop`, with its
-  icon). The desktop entry is read with 7-Zip, so the AppImage never runs. A
+  icon). The desktop entry is read with 7-Zip, so the AppImage never runs,
+  then the AppImage is made executable (no manual `chmod +x`). A
   new version replaces the old entry, a removed AppImage loses it, and an
   AppImage that integrated itself is left alone. `7zip` moves from `20_apps`
   to `11_hyprland`.
