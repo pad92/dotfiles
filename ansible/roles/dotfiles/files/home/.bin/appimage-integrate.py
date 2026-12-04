@@ -407,28 +407,44 @@ def log(message: str) -> None:
     print(f"appimage-integrate: {message}", file=sys.stderr)
 
 
-def make_executable(path: Path) -> bool:
+FileIdentity = tuple[int, int, int, int]
+
+
+def file_identity(status: os.stat_result) -> FileIdentity:
+    """What tells the file that was read from another one renamed over it."""
+    return (status.st_dev, status.st_ino, status.st_size, status.st_mtime_ns)
+
+
+def make_executable(path: Path, identity: FileIdentity) -> bool:
     """Add an execute bit wherever the AppImage has a read bit.
 
     The file is opened without following a symbolic link and changed through
     that descriptor, so a link swapped in after the check cannot redirect the
-    chmod. Return whether the mode changed.
+    chmod, and only when it is still the file whose image was read (identity).
+    A refusal is logged only when the file still lacks an execute bit, so an
+    already executable link does not log on every run. Return whether the
+    mode changed.
     """
     try:
         # O_NONBLOCK: opening a FIFO swapped in for the file must not hang.
         descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except OSError as error:
-        reason = "symbolic link" if error.errno == errno.ELOOP else error.strerror
-        log(f"{path.name}: {reason}, not made executable")
+        if error.errno != errno.ELOOP:
+            log(f"{path.name}: {error.strerror}, not made executable")
+        elif not os.access(path, os.X_OK):
+            log(f"{path.name}: symbolic link, not made executable")
         return False
     try:
         status = os.fstat(descriptor)
-        if not stat.S_ISREG(status.st_mode) or status.st_uid != os.getuid():
-            log(f"{path.name}: not a regular file of this user, not made executable")
-            return False
         mode = stat.S_IMODE(status.st_mode)
         wanted = mode | ((mode & READ_BITS) >> 2)
         if wanted == mode:
+            return False
+        if not stat.S_ISREG(status.st_mode) or status.st_uid != os.getuid():
+            log(f"{path.name}: not a regular file of this user, not made executable")
+            return False
+        if file_identity(status) != identity:
+            log(f"{path.name}: replaced since it was read, not made executable")
             return False
         os.fchmod(descriptor, wanted)
     except OSError as error:
@@ -466,10 +482,15 @@ def integrate(
     for path in sorted(skipped):
         log(f"{path.name}: launched by its own desktop entry, skipped")
 
-    integrations: dict[str, tuple[Path, float, Integration]] = {}
+    integrations: dict[str, tuple[Path, float, Integration, FileIdentity]] = {}
     unreadable: set[Path] = set()
     for path in appimages:
         if path in skipped:
+            continue
+        try:
+            before = path.stat()
+        except OSError as error:
+            log(f"{path.name}: {error.strerror}, skipped")
             continue
         try:
             integration = read_integration(open_reader(path))
@@ -478,11 +499,20 @@ def integrate(
             unreadable.add(path)
             continue
         try:
-            mtime = path.stat().st_mtime
+            after = path.stat()
         except OSError as error:
             # Removed or renamed while it was being read.
             log(f"{path.name}: {error.strerror}, skipped")
             continue
+        identity = file_identity(before)
+        if file_identity(after) != identity:
+            # Replaced or rewritten while it was being read: what was read may
+            # not be this file. The change triggers another run; keep the
+            # current entry until then.
+            log(f"{path.name}: changed while it was read, skipped")
+            unreadable.add(path)
+            continue
+        mtime = after.st_mtime
         previous = integrations.get(integration.entry_id)
         # Two versions of one application: the newest file wins.
         if previous is None or mtime > previous[1]:
@@ -490,15 +520,15 @@ def integrate(
                 log(
                     f"{previous[0].name}: older copy of {integration.entry_id}, ignored"
                 )
-            integrations[integration.entry_id] = (path, mtime, integration)
+            integrations[integration.entry_id] = (path, mtime, integration, identity)
         else:
             log(f"{path.name}: older copy of {integration.entry_id}, ignored")
 
     changed = False
     written: set[Path] = set()
     kept_icons: set[Path] = set()
-    for entry_id, (path, _mtime, integration) in integrations.items():
-        changed |= make_executable(path)
+    for entry_id, (path, _mtime, integration, identity) in integrations.items():
+        changed |= make_executable(path, identity)
         icon_path = None
         if integration.icon is not None and integration.icon_extension is not None:
             icon_path = icons / (entry_id + integration.icon_extension)

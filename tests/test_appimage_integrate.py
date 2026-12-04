@@ -4,6 +4,7 @@ import stat
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPT = runpy.run_path(
     str(
@@ -334,6 +335,33 @@ class AppImageIntegrationTests(unittest.TestCase):
         self.run_integration()
         self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o644)
         self.assertTrue(self.entry("app").exists(), "the entry is still written")
+
+    def test_appimage_of_another_user_is_not_made_executable(self):
+        appimage = self.add("App.AppImage", {"app.desktop": desktop("App")})
+        appimage.chmod(0o644)
+        with mock.patch("os.getuid", return_value=os.getuid() + 1):
+            self.run_integration()
+        self.assertEqual(stat.S_IMODE(appimage.stat().st_mode), 0o644)
+        self.assertTrue(self.entry("app").exists(), "the entry is still written")
+
+    def test_appimage_replaced_while_read_is_not_made_executable(self):
+        appimage = self.add("App.AppImage", {"app.desktop": desktop("App")})
+        appimage.chmod(0o644)
+        reader = self.images[appimage]
+        read = reader.read
+
+        def replace_then_read(name: str) -> bytes:
+            # A new download renamed over the file while its image is read.
+            fresh = self.source / ".fresh"
+            fresh.write_bytes(b"not validated")
+            fresh.chmod(0o644)
+            fresh.replace(appimage)
+            return read(name)
+
+        with mock.patch.object(reader, "read", side_effect=replace_then_read):
+            self.run_integration()
+        self.assertEqual(stat.S_IMODE(appimage.stat().st_mode), 0o644)
+        self.assertFalse(self.entry("app").exists())
 
     def test_missing_source_directory_removes_generated_entries(self):
         self.add("App.AppImage", {"app.desktop": desktop("App")})
