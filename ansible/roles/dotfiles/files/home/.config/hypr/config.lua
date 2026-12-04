@@ -124,10 +124,8 @@ local config = {
     -- Critical notifications never expire, so they need a keyboard dismissal.
     notification_dismiss = "makoctl dismiss --all",
     notification_restore = "makoctl restore",
-    clipboard = "tmp=$(mktemp) || exit 1; trap 'rm -f -- \"$tmp\"' EXIT"
-      .. '; if selection=$(cliphist list | %s -m) && [ -n "$selection" ]'
-      .. ' && printf \'%%s\\n\' "$selection" | cliphist decode > "$tmp"'
-      .. ' && [ -s "$tmp" ]; then wl-copy < "$tmp"; fi',
+    -- Rofi, not Hyprlauncher: its dmenu mode shows images as thumbnails.
+    clipboard = "~/.bin/cliphist-rofi.sh",
     -- Lua parser disables `hyprctl keyword`, so push zoom via `hyprctl eval` + hl.config (partial merge).
     zoom_in = zoom_cmd(".float * 1.3"),
     zoom_out = zoom_cmd("if .float / 1.3 < 1 then 1 else .float / 1.3 end"),

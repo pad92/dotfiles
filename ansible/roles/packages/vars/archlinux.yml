@@ -232,6 +232,7 @@ packages_family_groups:
       - qt5-wayland
       - qt6-wayland
       - qt6ct
+      - rofi
       - slurp
       - swappy
       - swayosd

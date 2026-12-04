@@ -152,6 +152,8 @@ dotfiles_templates:
     dest: .config/hypr/hyprtoolkit.conf
   - src: home/.config/mako/config.j2
     dest: .config/mako/config
+  - src: home/.config/rofi/clipboard.rasi.j2
+    dest: .config/rofi/clipboard.rasi
   - src: home/.config/hypr/hypridle.conf.j2
     dest: .config/hypr/hypridle.conf
   - src: home/.config/hypr/hosts/settings.lua.j2

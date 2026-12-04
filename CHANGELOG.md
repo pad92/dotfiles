@@ -65,6 +65,12 @@ Release history and changes planned for the next version.
     `~/Videos/Recordings`, with a Waybar `REC` indicator.
   - `bitdepth: 10` in a monitor entry for a 10-bit framebuffer.
   - `SUPER + F1` lists the keybindings; every bind needs a description.
+  - The clipboard history (`SUPER + SHIFT + V`) opens in Rofi
+    (`~/.bin/cliphist-rofi.sh`, installed by `11_hyprland`). The list stays
+    text only, and the selected image is shown large beside it instead of
+    `[[ binary data ]]`.
+    Thumbnails are cached in `~/.cache/cliphist/thumbs` and removed with
+    their history entry. Hyprlauncher still launches applications.
 - **Hyprlock**:
   - A faint Winamp-style spectrum follows the audio across the bottom third
     of the screen, under the clock and the music block, over the whole width

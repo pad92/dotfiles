@@ -110,7 +110,7 @@ hl.bind(
 )
 hl.bind(
   config.mainMod .. " + SHIFT + V",
-  hl.dsp.exec_cmd(string.format(config.utils.clipboard, config.apps.menu)),
+  hl.dsp.exec_cmd(config.utils.clipboard),
   { description = "Clipboard history" }
 )
 

@@ -179,6 +179,7 @@ test-shell: ## Run the shell integration tests
 	bash tests/hyprlock-carousel-idle.sh
 	bash tests/power-on-battery.sh
 	bash tests/claude-statusline.sh
+	bash tests/cliphist-rofi.sh
 	bash tests/hypr-keybinds.sh
 	bash tests/hypr-screenshot.sh
 	bash tests/hypr-record.sh
