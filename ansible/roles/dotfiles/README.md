@@ -369,6 +369,9 @@ and icon with 7-Zip, without running the AppImage, and writes
 desktop file, so a new version replaces the old entry. The script removes only
 the entries it wrote (`X-AppImage-Integrate-Source`) once their AppImage is
 gone, and it skips an AppImage that another desktop entry already launches.
+An AppImage that gets an entry is made executable (`644` becomes `755`), so a
+download launches from the menu without a manual `chmod +x`. A file 7-Zip
+cannot read, a symbolic link and a file owned by another user keep their mode.
 Run it by hand with `systemctl --user start appimage-integrate.service`.
 
 ## GPU selection

@@ -1,5 +1,6 @@
 import os
 import runpy
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -302,6 +303,37 @@ class AppImageIntegrationTests(unittest.TestCase):
             [path.name for path in (self.data / "applications").iterdir()],
             ["appimage-lower.desktop"],
         )
+
+    def test_downloaded_appimage_is_made_executable(self):
+        appimage = self.add("App.AppImage", {"app.desktop": desktop("App")})
+        appimage.chmod(0o644)
+        private = self.add("Private.AppImage", {"private.desktop": desktop("P")})
+        private.chmod(0o600)
+        self.assertTrue(self.run_integration())
+        self.assertEqual(stat.S_IMODE(appimage.stat().st_mode), 0o755)
+        self.assertEqual(stat.S_IMODE(private.stat().st_mode), 0o700)
+        self.assertFalse(self.run_integration(), "a second run changes nothing")
+
+    def test_unreadable_appimage_is_not_made_executable(self):
+        appimage = self.add("App.AppImage", {"app.desktop": desktop("App")})
+        appimage.chmod(0o644)
+        del self.images[appimage]  # not a SquashFS image, or still downloading
+        junk = self.add("Junk.AppImage", {"AppRun": b""})  # no desktop entry
+        junk.chmod(0o644)
+        self.run_integration()
+        self.assertEqual(stat.S_IMODE(appimage.stat().st_mode), 0o644)
+        self.assertEqual(stat.S_IMODE(junk.stat().st_mode), 0o644)
+
+    def test_symlinked_appimage_target_is_not_made_executable(self):
+        target = self.source.parent / "elsewhere.AppImage"
+        target.write_bytes(b"\x7fELF")
+        target.chmod(0o644)
+        link = self.source / "App.AppImage"
+        link.symlink_to(target)
+        self.images[link] = FakeReader({"app.desktop": desktop("App")})
+        self.run_integration()
+        self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o644)
+        self.assertTrue(self.entry("app").exists(), "the entry is still written")
 
     def test_missing_source_directory_removes_generated_entries(self):
         self.add("App.AppImage", {"app.desktop": desktop("App")})

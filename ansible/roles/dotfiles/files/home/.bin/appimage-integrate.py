@@ -8,7 +8,10 @@ The <id> is the name of the embedded desktop file, not the AppImage file name,
 so a new version of an application replaces its entry instead of adding one.
 
 The image is read with 7-Zip: an AppImage is never executed, so dropping a
-file into the directory does not run its code.
+file into the directory does not run its code. Once its image has been read,
+an AppImage that gets an entry is made executable (an execute bit wherever it
+has a read bit), so a fresh download launches from the menu. Only a regular
+file owned by the user is changed; a symbolic link and its target are not.
 
 Generated entries carry X-AppImage-Integrate-Source. An entry is deleted only
 when that AppImage no longer exists, or when the same AppImage now produces
@@ -19,10 +22,12 @@ launches (one that integrated itself) is skipped, to avoid a duplicate.
 from __future__ import annotations
 
 import argparse
+import errno
 import os
 import posixpath
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -38,6 +43,8 @@ MAX_DESKTOP_BYTES = 64 * 1024
 MAX_ICON_BYTES = 4 * 1024 * 1024
 MAX_LINK_HOPS = 8
 SEVEN_ZIP_TIMEOUT_SECONDS = 120
+# r-- bits of user, group and other; shifted right by two they give the x bits.
+READ_BITS = 0o444
 SAFE_ID = re.compile(r"[^A-Za-z0-9._-]")
 # Characters the desktop entry specification requires to be escaped inside a
 # quoted Exec argument.
@@ -400,6 +407,39 @@ def log(message: str) -> None:
     print(f"appimage-integrate: {message}", file=sys.stderr)
 
 
+def make_executable(path: Path) -> bool:
+    """Add an execute bit wherever the AppImage has a read bit.
+
+    The file is opened without following a symbolic link and changed through
+    that descriptor, so a link swapped in after the check cannot redirect the
+    chmod. Return whether the mode changed.
+    """
+    try:
+        # O_NONBLOCK: opening a FIFO swapped in for the file must not hang.
+        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError as error:
+        reason = "symbolic link" if error.errno == errno.ELOOP else error.strerror
+        log(f"{path.name}: {reason}, not made executable")
+        return False
+    try:
+        status = os.fstat(descriptor)
+        if not stat.S_ISREG(status.st_mode) or status.st_uid != os.getuid():
+            log(f"{path.name}: not a regular file of this user, not made executable")
+            return False
+        mode = stat.S_IMODE(status.st_mode)
+        wanted = mode | ((mode & READ_BITS) >> 2)
+        if wanted == mode:
+            return False
+        os.fchmod(descriptor, wanted)
+    except OSError as error:
+        log(f"{path.name}: {error.strerror}, not made executable")
+        return False
+    finally:
+        os.close(descriptor)
+    log(f"{path.name}: made executable ({mode:o} -> {wanted:o})")
+    return True
+
+
 def integrate(
     source_directory: Path,
     data_home: Path,
@@ -458,6 +498,7 @@ def integrate(
     written: set[Path] = set()
     kept_icons: set[Path] = set()
     for entry_id, (path, _mtime, integration) in integrations.items():
+        changed |= make_executable(path)
         icon_path = None
         if integration.icon is not None and integration.icon_extension is not None:
             icon_path = icons / (entry_id + integration.icon_extension)
