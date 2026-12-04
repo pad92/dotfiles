@@ -147,7 +147,10 @@ grep -q -- '-dmenu' "$MOCK/rofi.args" || fail "rofi did not run in dmenu mode"
 grep -qw -- '-no-custom' "$MOCK/rofi.args" || fail "rofi accepts typed text as a choice"
 grep -qF -- "-theme $CLIPHIST_ROFI_THEME" "$MOCK/rofi.args" || fail "rofi did not get the theme"
 # The icon metadata must reach rofi intact, NUL byte included.
-rows_as_text "$MOCK/rofi.in" | grep -q "^12"$'\t'".*|/" || fail "rofi did not get the thumbnail rows"
+# Captured first: with pipefail, grep -q exiting early can SIGPIPE the writer
+# and fail the pipeline although the row matched.
+rofi_rows=$(rows_as_text "$MOCK/rofi.in")
+grep -q "^12"$'\t'".*|/" <<<"$rofi_rows" || fail "rofi did not get the thumbnail rows"
 
 rm -f -- "$MOCK/copied"
 MOCK_ROFI_CHOICE=$IMG main || fail "main failed on an image choice"
