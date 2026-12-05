@@ -27,13 +27,13 @@ These leftovers are removed:
 - the enablement links (.wants, .requires) that a retired system service
   left dangling in /etc/systemd/system once its package was removed. Such a
   service that is still installed is only reported, with the deployment that
-  removes it: uninstalling a package is the job of the roles, not of clean;
+  removes it: removing the package of a service is left to the roles;
 - on Arch Linux, the packages the repository installed and then replaced
-  (RETIRED_PACKAGES). The reconcile of the packages role cannot see them: their name changed or
-  they were installed before it recorded what it owns. They go with
-  pacman -R (through sudo unless clean runs as root), never their
-  dependencies, and pacman must first accept the transaction: a package
-  that another one requires is kept and reported;
+  (RETIRED_PACKAGES). The reconcile of the packages role cannot see them:
+  their name changed or they were installed before it recorded what it
+  owns. They go with pacman -R (through sudo unless clean runs as root),
+  never their dependencies, and pacman must first accept the transaction:
+  a package that another one requires is kept and reported;
 - the obsolete launchers (.desktop files) of ~/.local/share/applications and
   ~/.config/autostart: their TryExec or program is gone, the command is no
   longer installed, their WINEPREFIX is deleted or their Steam game is
@@ -144,7 +144,7 @@ RETIRED_HOME_PATHS = {
     ".local/share/applications/obs-demo.desktop": "former OBS demo launcher",
 }
 # Arch packages the repository installed, then replaced, mapped to what
-# replaces them. A package lists of the packages role must not name them.
+# replaces them. The package lists of the roles must not name them.
 RETIRED_PACKAGES = {
     "gitea-cli": "forgejo-cli replaces it",
 }
@@ -772,6 +772,9 @@ def retired_leftovers(root: Path, system_root: Path, plan: Plan) -> None:
                 plan.kept.append(f"{path} ({reason}): run clean as root to remove it")
 
 
+PACMAN_NOT_FOUND = re.compile(r"^error: package '[^']*' was not found$")
+
+
 def run_pacman(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
         ["pacman", *args],
@@ -788,6 +791,14 @@ def retired_packages(plan: Plan, pacman=run_pacman) -> None:
         return
     # pacman -Q fails when one name is missing but still lists the others.
     query = pacman("-Q", "--", *sorted(RETIRED_PACKAGES))
+    errors = [
+        line
+        for line in query.stderr.splitlines()
+        if line.strip() and not PACMAN_NOT_FOUND.match(line)
+    ]
+    if errors:
+        plan.kept.append(f"retired packages: pacman -Q failed: {errors[-1]}")
+        return
     installed = {
         line.split()[0] for line in query.stdout.splitlines() if line.strip()
     } & RETIRED_PACKAGES.keys()
@@ -867,25 +878,22 @@ def refresh_desktop_database(directories: set[Path]) -> None:
 
 
 def remove_packages(names: list[str], run=subprocess.run) -> None:
-    """Remove the packages with pacman; a failure keeps them and is reported."""
+    """Remove the packages with pacman; a failure keeps them and stops clean."""
     if not names:
         return
     command = ["pacman", "-R", "--noconfirm", "--", *names]
     if os.geteuid() != 0:
         if shutil.which("sudo") is None:
-            print(
-                f"keep packages {', '.join(names)}: sudo is missing, run clean as root",
-                file=sys.stderr,
+            raise RuntimeError(
+                f"packages {', '.join(names)} kept: sudo is missing, run clean as root"
             )
-            return
         command = ["sudo", *command]
     # Not captured: sudo asks for the password on the terminal.
     result = run(command, check=False, timeout=600)
     if result.returncode != 0:
-        print(
-            f"keep packages {', '.join(names)}: pacman failed "
-            f"with status {result.returncode}",
-            file=sys.stderr,
+        raise RuntimeError(
+            f"packages {', '.join(names)} kept: pacman failed "
+            f"with status {result.returncode}"
         )
 
 

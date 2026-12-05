@@ -110,7 +110,7 @@ describes the variables they take (`HOST`, `TAGS`, `SKIP_TAGS`,
 | Install only OBS and its demo scenes | `make deploy TAGS=obs BECOME_PASS=1`                         |
 | Upgrade the whole system on Arch     | `make deploy ANSIBLE_ARGS="-e packages_upgrade_system=true"` |
 | Install the pinned collections       | `make galaxy`, or `make galaxy-force` to reinstall them      |
-| Remove backups and leftovers         | `make clean`, or `make clean DRY_RUN=1` to list them only    |
+| Remove leftovers, retired packages   | `make clean`, or `make clean DRY_RUN=1` to list them only    |
 | Build and open the documentation     | `make pages`                                                 |
 
 `make install` is an alias of `make deploy`, and `make install-obs` of

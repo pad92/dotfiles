@@ -377,7 +377,11 @@ class RetiredPackageTests(unittest.TestCase):
                     args,
                     0 if len(found) == len(names) else 1,
                     "".join(f"{name} 1.0-1\n" for name in found),
-                    "",
+                    "".join(
+                        f"error: package '{name}' was not found\n"
+                        for name in names
+                        if name not in installed
+                    ),
                 )
             if names[0] in refused:
                 return subprocess.CompletedProcess(
@@ -460,17 +464,32 @@ class RetiredPackageTests(unittest.TestCase):
         def run(command, **_):
             return subprocess.CompletedProcess(command, 1)
 
-        stderr = io.StringIO()
-        with patch.object(clean.os, "geteuid", return_value=0), redirect_stderr(stderr):
+        with (
+            patch.object(clean.os, "geteuid", return_value=0),
+            self.assertRaisesRegex(RuntimeError, "old-cli kept: pacman failed"),
+        ):
             clean.remove_packages(["old-cli"], run=run)
 
-        self.assertIn("keep packages old-cli: pacman failed", stderr.getvalue())
+    def test_reports_a_failed_package_query(self):
+        def pacman(*args):
+            return subprocess.CompletedProcess(
+                args, 1, "", "error: could not open database\n"
+            )
+
+        plan = self.plan(pacman)
+
+        self.assertEqual(plan.packages, {})
+        self.assertIn("could not open database", plan.kept[0])
 
 
 class RetiredPackageListTests(unittest.TestCase):
     def test_retired_packages_are_no_longer_listed(self):
         names = set()
-        for path in (ROOT / "ansible/roles/packages/vars").glob("*.yml"):
+        roles = ROOT / "ansible/roles"
+        for path in [
+            *roles.glob("packages/vars/*.yml"),
+            *roles.glob("*/defaults/main.yml"),
+        ]:
             for line in path.read_text().splitlines():
                 stripped = line.strip()
                 if stripped.startswith("- "):
