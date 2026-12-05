@@ -85,7 +85,8 @@ OBS_PROFILE_SHARED_PACKAGES = {
 }
 PROHIBITED_PACKAGE_NAMES = {
     # Conflicts with power-profiles-daemon (27_power_profiles); make clean
-    # reports it while it is still installed.
+    # reports auto-cpufreq while it is still installed and uninstalls tlp
+    # (RETIRED_PACKAGES).
     "auto-cpufreq",
     "hunspell-fr",
     "lib32-libvdpau",

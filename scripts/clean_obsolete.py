@@ -146,7 +146,11 @@ RETIRED_HOME_PATHS = {
 # Arch packages the repository installed, then replaced, mapped to what
 # replaces them. The package lists of the roles must not name them.
 RETIRED_PACKAGES = {
+    "dunst": "mako replaces it",
     "gitea-cli": "forgejo-cli replaces it",
+    "hyprshot": "grim and slurp replace it",
+    "spotify-launcher": "Spotify was removed",
+    "tlp": "power-profiles-daemon (27_power_profiles) replaces it",
 }
 # The deployment that stops and disables an enabled retired service, then
 # uninstalls the package that owns its unit file, if any.
