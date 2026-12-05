@@ -28,14 +28,20 @@ These leftovers are removed:
   left dangling in /etc/systemd/system once its package was removed. Such a
   service that is still installed is only reported, with the deployment that
   removes it: uninstalling a package is the job of the roles, not of clean;
+- on Arch Linux, the packages the repository installed and then replaced
+  (RETIRED_PACKAGES). The reconcile of the packages role cannot see them: their name changed or
+  they were installed before it recorded what it owns. They go with
+  pacman -R (through sudo unless clean runs as root), never their
+  dependencies, and pacman must first accept the transaction: a package
+  that another one requires is kept and reported;
 - the obsolete launchers (.desktop files) of ~/.local/share/applications and
   ~/.config/autostart: their TryExec or program is gone, the command is no
   longer installed, their WINEPREFIX is deleted or their Steam game is
   uninstalled. A path under a filesystem that is not mounted, or that cannot
   be read, is not proof of absence: the launcher is kept.
 
-Backups, leftovers of earlier versions, launchers, submodule metadata and
-worktree records go only after REMOVE is
+Backups, leftovers of earlier versions, retired packages, launchers,
+submodule metadata and worktree records go only after REMOVE is
 typed on a terminal: a backup holds the previous content of a file, and a
 worktree record may name a checkout on a drive that is not mounted. Caches,
 broken links and unchanged obsolete files are regenerated or hold no content
@@ -137,6 +143,11 @@ RETIRED_HOME_PATHS = {
     ".tmux/plugins": "tpm plugins, replaced by the tmux settings",
     ".local/share/applications/obs-demo.desktop": "former OBS demo launcher",
 }
+# Arch packages the repository installed, then replaced, mapped to what
+# replaces them. A package lists of the packages role must not name them.
+RETIRED_PACKAGES = {
+    "gitea-cli": "forgejo-cli replaces it",
+}
 # The deployment that stops and disables an enabled retired service, then
 # uninstalls the package that owns its unit file, if any.
 RETIRED_SERVICE_DEPLOY = "make deploy TAGS=packages,cpu_power BECOME_PASS=1"
@@ -168,6 +179,8 @@ class Plan:
     launchers: dict[Path, str] = field(default_factory=dict)
     # Launcher mapped to the directory clean searched (applications...).
     launcher_directories: dict[Path, Path] = field(default_factory=dict)
+    # Installed retired package mapped to what replaces it.
+    packages: dict[str, str] = field(default_factory=dict)
     submodule_sections: list[str] = field(default_factory=list)
     submodule_directories: list[Path] = field(default_factory=list)
     prunable_worktrees: list[str] = field(default_factory=list)
@@ -179,6 +192,7 @@ class Plan:
             self.backups
             or self.system_backups
             or self.retired
+            or self.packages
             or self.launchers
             or self.submodule_sections
             or self.submodule_directories
@@ -758,6 +772,39 @@ def retired_leftovers(root: Path, system_root: Path, plan: Plan) -> None:
                 plan.kept.append(f"{path} ({reason}): run clean as root to remove it")
 
 
+def run_pacman(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["pacman", *args],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+    )
+
+
+def retired_packages(plan: Plan, pacman=run_pacman) -> None:
+    """Installed retired packages that pacman agrees to remove alone."""
+    if shutil.which("pacman") is None:
+        return
+    # pacman -Q fails when one name is missing but still lists the others.
+    query = pacman("-Q", "--", *sorted(RETIRED_PACKAGES))
+    installed = {
+        line.split()[0] for line in query.stdout.splitlines() if line.strip()
+    } & RETIRED_PACKAGES.keys()
+    for name in sorted(installed):
+        reason = RETIRED_PACKAGES[name]
+        # --print resolves the transaction without changing anything.
+        preview = pacman("-R", "--print", "--print-format", "%n", "--", name)
+        if preview.returncode != 0 or preview.stdout.split() != [name]:
+            detail = preview.stderr.strip().splitlines()
+            plan.kept.append(
+                f"package {name} ({reason}): pacman refuses to remove it alone"
+                + (f": {detail[-1]}" if detail else "")
+            )
+        else:
+            plan.packages[name] = reason
+
+
 def build_plan(
     root: Path,
     configuration: dict,
@@ -769,6 +816,9 @@ def build_plan(
     system_backup_leftovers(system_root, plan)
     retired_system_services(system_root, plan)
     retired_leftovers(root, system_root, plan)
+    # The package database describes the running system only.
+    if system_root == Path("/"):
+        retired_packages(plan)
     plan.paths.extend(home_broken_links(root, configuration))
     role_obsolete_files(configuration, plan)
     obsolete_launchers(root, configuration, system_root, plan)
@@ -816,7 +866,30 @@ def refresh_desktop_database(directories: set[Path]) -> None:
             )
 
 
-def apply(plan: Plan, repository: Path) -> None:
+def remove_packages(names: list[str], run=subprocess.run) -> None:
+    """Remove the packages with pacman; a failure keeps them and is reported."""
+    if not names:
+        return
+    command = ["pacman", "-R", "--noconfirm", "--", *names]
+    if os.geteuid() != 0:
+        if shutil.which("sudo") is None:
+            print(
+                f"keep packages {', '.join(names)}: sudo is missing, run clean as root",
+                file=sys.stderr,
+            )
+            return
+        command = ["sudo", *command]
+    # Not captured: sudo asks for the password on the terminal.
+    result = run(command, check=False, timeout=600)
+    if result.returncode != 0:
+        print(
+            f"keep packages {', '.join(names)}: pacman failed "
+            f"with status {result.returncode}",
+            file=sys.stderr,
+        )
+
+
+def apply(plan: Plan, repository: Path, remove=remove_packages) -> None:
     for path in plan.backups + plan.system_backups:
         remove_path(path)
     refreshed = set()
@@ -869,6 +942,7 @@ def apply(plan: Plan, repository: Path) -> None:
             remove_path(path)
         except OSError as error:
             print(f"keep {path}: {error}, run clean as root", file=sys.stderr)
+    remove(sorted(plan.packages))
 
 
 def report(plan: Plan, dry_run: bool) -> None:
@@ -877,6 +951,8 @@ def report(plan: Plan, dry_run: bool) -> None:
         print(f"{verb} backup {path}")
     for path, reason in plan.retired.items():
         print(f"{verb} {path} ({reason})")
+    for name, reason in plan.packages.items():
+        print(f"{verb} package {name} ({reason})")
     for path, reason in plan.launchers.items():
         print(f"{verb} obsolete launcher {path} ({reason})")
     for path in plan.paths:
@@ -902,6 +978,8 @@ def confirmed_items(plan: Plan) -> list[str]:
         items.append(f"{len(plan.backups) + len(plan.system_backups)} backups")
     if plan.retired:
         items.append(f"{len(plan.retired)} leftovers of earlier versions")
+    if plan.packages:
+        items.append(f"{len(plan.packages)} retired packages")
     if plan.launchers:
         items.append(f"{len(plan.launchers)} obsolete launchers")
     if plan.submodule_sections or plan.submodule_directories:
@@ -933,6 +1011,7 @@ def confirm_removal(plan: Plan, prompt=input, interactive: bool | None = None) -
     plan.backups.clear()
     plan.system_backups.clear()
     plan.retired.clear()
+    plan.packages.clear()
     plan.launchers.clear()
     plan.launcher_directories.clear()
     plan.submodule_sections.clear()
