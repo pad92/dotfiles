@@ -88,7 +88,9 @@ Release history and changes planned for the next version.
     missing Steam library, and skips the check under `sudo`.
   - `make clean` also uninstalls the Arch packages the repository replaced
     (`RETIRED_PACKAGES` in `scripts/clean_obsolete.py`) after `REMOVE`. It runs `pacman -R` through `sudo`, without
-    the dependencies, and keeps a package that another one requires.
+    the dependencies, and keeps a package that another one requires. The
+    list covers `tlp`, `dunst`, `hyprshot` and `spotify-launcher`, besides
+    `gitea-cli`.
   - `make pages` builds and opens the site.
 - **OBS**: `make install-obs` installs OBS and configures it from the host
   (encoder, canvas, webcam, profiles, three scene collections). The virtual
