@@ -355,6 +355,149 @@ class RetiredServiceTests(HomeTestCase):
         self.assertTrue(any("still enabled" in line for line in plan.kept))
 
 
+class RetiredPackageTests(unittest.TestCase):
+    def setUp(self):
+        retired = patch.dict(
+            clean.RETIRED_PACKAGES, {"old-cli": "new-cli replaces it"}, clear=True
+        )
+        retired.start()
+        self.addCleanup(retired.stop)
+
+    @staticmethod
+    def pacman(installed, refused=()):
+        """A fake pacman knowing the installed packages."""
+        calls = []
+
+        def run(*args):
+            calls.append(args)
+            names = list(args[args.index("--") + 1 :])
+            if args[0] == "-Q":
+                found = [name for name in names if name in installed]
+                return subprocess.CompletedProcess(
+                    args,
+                    0 if len(found) == len(names) else 1,
+                    "".join(f"{name} 1.0-1\n" for name in found),
+                    "".join(
+                        f"error: package '{name}' was not found\n"
+                        for name in names
+                        if name not in installed
+                    ),
+                )
+            if names[0] in refused:
+                return subprocess.CompletedProcess(
+                    args,
+                    1,
+                    "",
+                    "error: failed to prepare transaction\n"
+                    f":: removing {names[0]} breaks dependency required by other\n",
+                )
+            return subprocess.CompletedProcess(args, 0, f"{names[0]}\n", "")
+
+        return run, calls
+
+    def plan(self, pacman):
+        plan = clean.Plan()
+        with patch.object(clean.shutil, "which", return_value="/usr/bin/pacman"):
+            clean.retired_packages(plan, pacman=pacman)
+        return plan
+
+    def test_lists_installed_retired_packages(self):
+        pacman, calls = self.pacman({"old-cli", "new-cli"})
+
+        plan = self.plan(pacman)
+
+        self.assertEqual(plan.packages, {"old-cli": "new-cli replaces it"})
+        self.assertTrue(plan.needs_confirmation())
+        self.assertIn(("-R", "--print", "--print-format", "%n", "--", "old-cli"), calls)
+
+    def test_ignores_retired_packages_that_are_not_installed(self):
+        pacman, _ = self.pacman({"new-cli"})
+
+        self.assertTrue(self.plan(pacman).is_empty())
+
+    def test_keeps_a_package_that_pacman_refuses_to_remove(self):
+        pacman, _ = self.pacman({"old-cli"}, refused={"old-cli"})
+
+        plan = self.plan(pacman)
+
+        self.assertEqual(plan.packages, {})
+        self.assertIn("breaks dependency", plan.kept[0])
+
+    def test_skips_systems_without_pacman(self):
+        plan = clean.Plan()
+        with patch.object(clean.shutil, "which", return_value=None):
+            clean.retired_packages(plan, pacman=self.fail)
+
+        self.assertTrue(plan.is_empty())
+
+    def test_packages_need_remove(self):
+        removed = []
+        plan = clean.Plan(packages={"old-cli": "new-cli replaces it"})
+        with redirect_stdout(io.StringIO()):
+            clean.confirm_removal(plan, prompt=lambda _: "yes", interactive=True)
+        clean.apply(plan, Path("/nonexistent"), remove=removed.extend)
+        self.assertEqual(removed, [])
+
+        plan = clean.Plan(packages={"old-cli": "new-cli replaces it"})
+        clean.confirm_removal(plan, prompt=lambda _: "REMOVE", interactive=True)
+        clean.apply(plan, Path("/nonexistent"), remove=removed.extend)
+        self.assertEqual(removed, ["old-cli"])
+
+    def test_removes_through_sudo_without_dependencies(self):
+        commands = []
+
+        def run(command, **_):
+            commands.append(command)
+            return subprocess.CompletedProcess(command, 0)
+
+        with (
+            patch.object(clean.os, "geteuid", return_value=1000),
+            patch.object(clean.shutil, "which", return_value="/usr/bin/sudo"),
+        ):
+            clean.remove_packages(["old-cli"], run=run)
+
+        self.assertEqual(
+            commands, [["sudo", "pacman", "-R", "--noconfirm", "--", "old-cli"]]
+        )
+
+    def test_reports_a_failed_removal(self):
+        def run(command, **_):
+            return subprocess.CompletedProcess(command, 1)
+
+        with (
+            patch.object(clean.os, "geteuid", return_value=0),
+            self.assertRaisesRegex(RuntimeError, "old-cli kept: pacman failed"),
+        ):
+            clean.remove_packages(["old-cli"], run=run)
+
+    def test_reports_a_failed_package_query(self):
+        def pacman(*args):
+            return subprocess.CompletedProcess(
+                args, 1, "", "error: could not open database\n"
+            )
+
+        plan = self.plan(pacman)
+
+        self.assertEqual(plan.packages, {})
+        self.assertIn("could not open database", plan.kept[0])
+
+
+class RetiredPackageListTests(unittest.TestCase):
+    def test_retired_packages_are_no_longer_listed(self):
+        names = set()
+        roles = ROOT / "ansible/roles"
+        for path in [
+            *roles.glob("packages/vars/*.yml"),
+            *roles.glob("*/defaults/main.yml"),
+        ]:
+            for line in path.read_text().splitlines():
+                stripped = line.strip()
+                if stripped.startswith("- "):
+                    names.add(stripped[2:].strip().strip("'\""))
+
+        self.assertEqual(names & clean.RETIRED_PACKAGES.keys(), set())
+
+
 class RetiredLeftoverTests(HomeTestCase):
     """Files of earlier versions: listed, removed only once REMOVE is typed."""
 

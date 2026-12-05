@@ -86,6 +86,9 @@ Release history and changes planned for the next version.
     Wine prefix or Steam game (native or Flatpak) is gone. It keeps launchers
     that point to an unmounted fstab filesystem, a removable medium or a
     missing Steam library, and skips the check under `sudo`.
+  - `make clean` also uninstalls the Arch packages the repository replaced
+    (`RETIRED_PACKAGES` in `scripts/clean_obsolete.py`) after `REMOVE`. It runs `pacman -R` through `sudo`, without
+    the dependencies, and keeps a package that another one requires.
   - `make pages` builds and opens the site.
 - **OBS**: `make install-obs` installs OBS and configures it from the host
   (encoder, canvas, webcam, profiles, three scene collections). The virtual
@@ -196,6 +199,7 @@ Release history and changes planned for the next version.
     `dotfiles` role on its own.
   - Package groups are selected first, `packages_action=plan` changes
     nothing, and only the `min` and `hardware` facts are gathered.
+  - `10_sre_devops` installs `forgejo-cli` (`fj`) instead of `tea`.
   - With `21_steam`, `scx_loader.service` is masked so `ananicy-cpp` does not
     run next to a sched-ext scheduler.
   - Every role has a `meta/main.yml` and a README.

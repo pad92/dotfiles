@@ -236,8 +236,14 @@ retired service left dangling after its package went, today
 it. Enabled, it points at `make deploy TAGS=packages,cpu_power BECOME_PASS=1`,
 which stops and disables it and uninstalls the package that owns it. Installed
 but not enabled, the deployment leaves it alone, so `make clean` names its unit
-file for `pacman -Qo`. Uninstalling a package is the job of the roles, not of
-`make clean`.
+file for `pacman -Qo`.
+
+On Arch Linux, it uninstalls the packages that the repository installed and
+then replaced, listed in `RETIRED_PACKAGES`. `packages_action=reconcile` misses them: their name
+changed, or they were installed before the role recorded what it owns.
+`make clean` runs `pacman -R` through `sudo` (directly as root), without
+their dependencies. A package that pacman refuses to remove alone, because
+another package requires it, is kept and reported.
 
 In the repository, it removes:
 
@@ -263,8 +269,8 @@ left behind (such as `wine/Programs/<game>`) are removed, and
 `sudo` the launchers are skipped with a note, since root's `PATH` would hide
 the owner's programs. Run `make clean` as the home's owner to check them.
 
-Everything is listed before anything changes. Backups, launchers, submodule
-metadata and worktree records are removed only after you type `REMOVE` on a
+Everything is listed before anything changes. Backups, retired packages,
+launchers, submodule metadata and worktree records are removed only after you type `REMOVE` on a
 terminal; without a terminal they stay. Caches, broken links and unchanged
 obsolete files go without asking.
 
