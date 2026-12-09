@@ -172,6 +172,26 @@ class PackageFilterTests(unittest.TestCase):
         self.assertFalse(filters.graphics_controllers_found([{"class": "0x040300"}]))
         self.assertFalse(filters.graphics_controllers_found(42))
 
+    def test_display_controller_class_counts_as_a_gpu(self):
+        # 0380 is the class of some discrete GPUs in hybrid laptops.
+        igpu = "00:02.0 VGA compatible controller [0300]: Intel Corporation Alder Lake UHD Graphics [8086:46a6]"
+        amd = "01:00.0 Display controller [0380]: AMD Navi 23 [1002:73ef]"
+        unknown = "01:00.0 Display controller [0380]: Matrox Mystery [102b:0522]"
+        self.assertEqual(
+            filters.detect_graphics_groups(f"{igpu}\n{amd}"),
+            ["08_amd", "08_intel_modern"],
+        )
+        # An unknown one must fail closed instead of being skipped.
+        self.assertEqual(filters.detect_graphics_groups(f"{igpu}\n{unknown}"), [])
+        self.assertTrue(filters.graphics_controllers_found(amd))
+        self.assertTrue(filters.graphics_controllers_found([{"class": "0x038000"}]))
+        self.assertEqual(
+            filters.detect_sysfs_graphics_groups(
+                [{"class": "0x038000", "vendor": "0x1002", "device": "0x73ef"}]
+            ),
+            ["08_amd"],
+        )
+
     def test_sysfs_detection_only_trusts_all_amd_controllers(self):
         amd = {"class": "0x030000", "vendor": "0x1002"}
         intel = {"class": "0x030000", "vendor": "0x8086"}
@@ -263,7 +283,9 @@ class PackageFilterTests(unittest.TestCase):
         self.assertIs(exported["dotfiles_to_lua"], filters.to_lua)
         self.assertIs(exported["usb_vendor_present"], filters.usb_vendor_present)
         self.assertIs(exported["add_detected_group"], filters.add_detected_group)
-        self.assertEqual(len(exported), 15)
+        # valid_package_name is a helper: no task or template calls it.
+        self.assertNotIn("valid_package_name", exported)
+        self.assertEqual(len(exported), 14)
         # Python helpers, called by other filters but never by a template.
         self.assertNotIn("parse_package_state", exported)
         self.assertNotIn("protected_package", exported)
@@ -381,7 +403,7 @@ class ModuleErrorPathTests(ModuleCase):
             image.write_text("new")
             return subprocess.CompletedProcess(command, 0, stdout="ok", stderr="")
 
-        with patch.object(initramfs.subprocess, "run", side_effect=generate):
+        with patch.object(files.subprocess, "run", side_effect=generate):
             result = self.invoke(
                 initramfs, {"generator": "mkinitcpio", "report_roots": [str(self.root)]}
             )
@@ -402,7 +424,7 @@ class ModuleErrorPathTests(ModuleCase):
             with self.subTest(module=name, stage="after success"):
                 with (
                     patch.object(files, "snapshot", side_effect=[{}, OSError("gone")]),
-                    patch.object(implementation.subprocess, "run"),
+                    patch.object(files.subprocess, "run"),
                 ):
                     result = self.invoke(implementation, params)
                 self.assertTrue(result.failed)
@@ -411,7 +433,7 @@ class ModuleErrorPathTests(ModuleCase):
                 with (
                     patch.object(files, "snapshot", side_effect=[{}, OSError("gone")]),
                     patch.object(
-                        implementation.subprocess,
+                        files.subprocess,
                         "run",
                         side_effect=subprocess.CalledProcessError(1, ["tool"]),
                     ),
@@ -425,7 +447,7 @@ class ModuleErrorPathTests(ModuleCase):
             (self.root / "partial.log").write_text("log")
             raise subprocess.CalledProcessError(1, ["makepkg"])
 
-        with patch.object(makepkg.subprocess, "run", side_effect=build):
+        with patch.object(files.subprocess, "run", side_effect=build):
             result = self.invoke(makepkg, {"path": str(self.root)})
         self.assertTrue(result.failed)
         self.assertIn(str(self.root / "partial.log"), result.data["changed_files"])

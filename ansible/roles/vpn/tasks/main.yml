@@ -52,6 +52,28 @@
           openfortivpn (packages tag, group 23_vpn), then run the vpn tag
           again.
 
+    # use-resolvconf = 1 hands the tunnel DNS servers to resolvconf. The
+    # systemd one (a link to resolvectl) sets them on the ppp link of
+    # systemd-resolved; openresolv would rewrite /etc/resolv.conf instead.
+    - name: Inspect the resolvconf command
+      ansible.builtin.stat:
+        path: '{{ vpn_resolvconf_path }}'
+        follow: false
+        get_checksum: false
+      register: vpn_resolvconf
+
+    - name: Require the resolvconf of systemd-resolved
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - vpn_resolvconf.stat.exists
+          - vpn_resolvconf.stat.islnk
+          - vpn_resolvconf.stat.lnk_source | basename == 'resolvectl'
+        fail_msg: >-
+          {{ vpn_resolvconf_path }} is not the resolvconf of systemd-resolved.
+          Install systemd-resolvconf (it replaces openresolv), then run the
+          vpn tag again.
+
     - name: Create the openfortivpn configuration directory
       ansible.builtin.file:
         path: '{{ vpn_config_dir }}'

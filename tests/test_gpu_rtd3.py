@@ -40,6 +40,7 @@ HYBRID_NVIDIA_CONF = (
 MODPROBE_TASKS = (
     "Configure GPU kernel module options for the selected profiles",
     "Remove GPU kernel module options the selected profiles do not need",
+    "Regenerate the initramfs before the next role",
 )
 PERSISTENCED = "nvidia-persistenced.service"
 STAND_IN = "SYSTEMCTL STAND-IN"
@@ -70,9 +71,14 @@ class NvidiaRuntimeD3Tests(unittest.TestCase):
         groups: tuple[str, ...] = ("09_nvidia_modern",),
         existing: str | None = None,
         services: dict[str, Any] | None = None,
+        later_role_fails: bool = False,
         **extra: Any,
     ) -> tuple[str | None, str]:
-        """Run the tasks; return the resulting nvidia.conf (or None) and output."""
+        """Run the tasks; return the resulting nvidia.conf (or None) and output.
+
+        later_role_fails adds a failing task after the role's own, as a role
+        that runs later in site.yml would.
+        """
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
             for directory in ("modprobe.d", "udev"):
@@ -110,6 +116,13 @@ class NvidiaRuntimeD3Tests(unittest.TestCase):
                     options.pop("owner")
                     options.pop("group")
             tasks = runtime_pm + modprobe
+            if later_role_fails:
+                tasks.append(
+                    {
+                        "name": "Fail like a later role",
+                        "ansible.builtin.fail": {"msg": "LATER ROLE FAILED"},
+                    }
+                )
             stand_in(tasks, services or {})
             role_vars = {
                 **redirect(ROLE / "defaults/main.yml"),
@@ -154,7 +167,9 @@ class NvidiaRuntimeD3Tests(unittest.TestCase):
                 ],
             )
             output = play_output(
-                self, run_playbook(playbook, env=ansible_test_environment(work))
+                self,
+                run_playbook(playbook, env=ansible_test_environment(work)),
+                succeed=not later_role_fails,
             )
             content = nvidia_conf.read_text() if nvidia_conf.exists() else None
             return content, output
@@ -167,6 +182,14 @@ class NvidiaRuntimeD3Tests(unittest.TestCase):
 
         self.assertLess(steps.index("runtime_pm.yml"), steps.index("runtime_d3.yml"))
         self.assertLess(steps.index("runtime_d3.yml"), steps.index(MODPROBE_TASKS[0]))
+
+    # A second run would find nvidia.conf up to date and notify nothing, so
+    # the initramfs must be regenerated before anything later can fail.
+    def test_initramfs_is_regenerated_even_when_a_later_role_fails(self):
+        content, output = self.run_role_tasks("true", later_role_fails=True)
+        self.assertEqual(content, HYBRID_NVIDIA_CONF)
+        self.assertIn("LATER ROLE FAILED", output)
+        self.assertIn(INITRAMFS_HANDLER, output)
 
     # nvidia.conf
 

@@ -6,7 +6,7 @@ packages are built with `yay`.
 
 ## Requirements
 
-- Arch Linux or CachyOS, Debian or Ubuntu, or Fedora.
+- Arch Linux or CachyOS.
 - Privilege escalation (`become: true`). AUR builds run as the SSH user.
 - On Arch Linux, the `package_manager` role first, so `multilib` is enabled.
 
@@ -34,10 +34,9 @@ External variable:
 - `packages_group_selection`: one-run override of the whole selection, passed
   with `-e`. Detection never extends it.
 
-The group lists live in `vars/`: the OS-family file (`archlinux.yml`,
-`debian.yml`, `redhat.yml`), then the first matching exact-version,
-major-version or distribution override (`cachyos.yml`, `debian-13.yml`,
-`ubuntu-24.yml`).
+The group lists live in `vars/`: the OS-family file (`archlinux.yml`), then
+the first matching exact-version, major-version or distribution override
+(`cachyos.yml`).
 
 ## Group selection
 
@@ -137,8 +136,7 @@ others) or `packages_protected`.
 On Arch Linux the role first previews the transaction with
 `pacman -Rs --print`, then asks you to type `REMOVE` to remove the packages
 with their unneeded dependencies, `KEEP` to leave them installed and stop
-managing them, or anything else to cancel. Debian and Fedora accept `REMOVE`
-only.
+managing them, or anything else to cancel.
 
 `make plan` lists the removal candidates without changing anything. The saved
 state file has mode `0600` inside a `0700` directory.

@@ -28,7 +28,7 @@ jobs:
 
       - name: Create release
         env:
-          # Token, API URL and repo are provided by both the GitHub and Gitea
+          # Token, API URL and repo are provided by both the GitHub and Forgejo
           # runners, and the release endpoint is API-compatible across the two,
           # so this single workflow works on either forge.
           TOKEN: ${{ secrets.GITHUB_TOKEN }}

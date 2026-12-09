@@ -13,10 +13,13 @@ configures the SSH server.
 | :----------------------- | :------ | :------------------------------------------------------------------------------------------------------------- |
 | `hardening_ipv6_enabled` | `true`  | `false` disables IPv6 on every interface, existing and future. The role refuses a value that is not a boolean. |
 
-The kernel template also reads the selected package groups, from
-`packages_group_selection`, then `packages_selected_groups`, then
+The kernel template also reads the package groups: those of the run
+(`packages_group_selection`, else `packages_selected_groups`) together with
 `packages_host_groups`. `12_containers_docker` or `13_containers_podman`
-enables IPv4 forwarding, and `21_steam` adds the Steam settings below.
+enables IPv4 forwarding, and `21_steam` adds the Steam settings below. A
+one-run `packages_group_selection` adds its settings and never removes those
+of the host groups, so a run without the Docker group keeps the forwarding
+that a running Docker needs.
 
 ## SSH client
 

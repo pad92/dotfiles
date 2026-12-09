@@ -29,12 +29,14 @@ done
 # Isolated HOME with a copy of the zsh tree. compinit -i drops fpath
 # directories that are group or world writable, as a CI checkout can be, so
 # the copy gets the permissions the dotfiles role deploys.
+# The tree is not at the default dotfiles_zsh_dest: init.zsh must use the ZSH
+# that .zshrc sets and not put its own path back.
 umask 022
-mkdir -p "$TEST_DIR/.local/share/dotfiles"
-cp -R "$ZSH_TREE" "$TEST_DIR/.local/share/dotfiles/zsh"
-chmod -R go-w "$TEST_DIR/.local/share/dotfiles/zsh"
+mkdir -p "$TEST_DIR/elsewhere"
+cp -R "$ZSH_TREE" "$TEST_DIR/elsewhere/zsh"
+chmod -R go-w "$TEST_DIR/elsewhere/zsh"
 cat > "$TEST_DIR/.zshrc" <<'EOF'
-ZSH="${HOME}/.local/share/dotfiles/zsh"
+ZSH="${HOME}/elsewhere/zsh"
 ZSH_THEME="pad"
 plugins=(httpie)
 _dotfiles_generic_help_commands=(dottest-generic)
@@ -98,7 +100,7 @@ done
 # A package that installs a completion after the dump was built must be seen
 # on the next start, not 24 hours later: the dump is cached at this point.
 sleep 1
-print -r -- '#compdef dottest-new' > "$TEST_DIR/.local/share/dotfiles/zsh/completions/_dottest-new"
+print -r -- '#compdef dottest-new' > "$TEST_DIR/elsewhere/zsh/completions/_dottest-new"
 result=(${(z)$(start_zsh)})
 [[ ${result[9]} == _dottest-new ]] \
   || fail "a completion added to fpath is ignored while the dump is cached (got: $result)"

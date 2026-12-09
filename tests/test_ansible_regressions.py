@@ -77,29 +77,18 @@ class AnsibleRegressionTests(unittest.TestCase):
             if task["name"] == "Build default package group selection"
         )
         cases = [
-            ("Archlinux", "Archlinux", "rolling", "rolling", None),
-            ("Archlinux", "CachyOS", "rolling", "rolling", None),
-            ("Debian", "Debian", "12.0", "12", "libgtk-3-0"),
-            ("Debian", "Debian", "13.0", "13", "libgtk-3-0t64"),
-            ("Debian", "Ubuntu", "22.04", "22", "libgtk-3-0"),
-            ("Debian", "Ubuntu", "24.04", "24", "libgtk-3-0t64"),
-            ("RedHat", "Fedora", "43", "43", None),
+            ("Archlinux", "Archlinux", "rolling", "rolling"),
+            ("Archlinux", "CachyOS", "rolling", "rolling"),
         ]
         plays = []
-        for index, (family, distribution, version, major, gtk) in enumerate(cases):
-            expected = ["01_base", "03_gtk"]
-            if family == "Archlinux":
-                expected += ["08_amd", "11_hyprland"]
-            checks = ["packages_group_defaults == expected_groups"]
-            if gtk:
-                checks += ["packages_debian_gtk3_package == expected_gtk"]
-            if family == "Archlinux":
-                checks += [
-                    (
-                        "('cachyos-settings' in packages_family_groups.Archlinux['21_steam']) "
-                        "== (ansible_facts.distribution == 'CachyOS')"
-                    )
-                ]
+        for index, (family, distribution, version, major) in enumerate(cases):
+            checks = [
+                "packages_group_defaults == expected_groups",
+                (
+                    "('cachyos-settings' in packages_family_groups.Archlinux['21_steam']) "
+                    "== (ansible_facts.distribution == 'CachyOS')"
+                ),
+            ]
             plays.append(
                 {
                     "hosts": f"case{index}",
@@ -112,11 +101,13 @@ class AnsibleRegressionTests(unittest.TestCase):
                             "distribution_version": version,
                             "distribution_major_version": major,
                         },
-                        "packages_detected_graphics_groups": (
-                            ["08_amd"] if family == "Archlinux" else []
-                        ),
-                        "expected_groups": expected,
-                        "expected_gtk": gtk,
+                        "packages_detected_graphics_groups": ["08_amd"],
+                        "expected_groups": [
+                            "01_base",
+                            "03_gtk",
+                            "08_amd",
+                            "11_hyprland",
+                        ],
                     },
                     "tasks": [
                         {

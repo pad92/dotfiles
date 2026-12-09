@@ -19,5 +19,6 @@
     groups: docker
     append: true
   loop: '{{ docker_group_users }}'
-  when: ansible_facts.getent_group.docker is defined
+  # fail_key: false records a missing group as a null entry, not as no entry.
+  when: ansible_facts.getent_group.docker | default(none) is not none
   notify: Report group membership requires login

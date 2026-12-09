@@ -59,9 +59,8 @@ audio_echo_cancel_args:
   voice_detection: false
   gain_control: false
 
-# RNNoise (noise-suppression-for-voice) is packaged in the Arch 01_base group
-# only.
-audio_rnnoise_enabled: "{{ ansible_facts['os_family'] == 'Archlinux' }}"
+# RNNoise (noise-suppression-for-voice) comes with the 01_base group.
+audio_rnnoise_enabled: true
 # Voice probability (%) below which RNNoise mutes; the grace periods keep the
 # start and the end of words.
 audio_rnnoise_controls:

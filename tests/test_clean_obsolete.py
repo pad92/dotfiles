@@ -82,6 +82,56 @@ class HomeBrokenLinkTests(HomeTestCase):
 
         self.assertEqual(clean.home_broken_links(self.home, self.config()), [zshrc])
 
+    @unittest.skipIf(os.geteuid() == 0, "root reads every directory")
+    def test_keeps_a_link_whose_target_cannot_be_read(self):
+        private = self.root / "private"
+        private.mkdir()
+        (private / "secret.lua").write_text("")
+        link = self.link(".config/hypr/secret.lua", str(private / "secret.lua"))
+        private.chmod(0)
+        self.addCleanup(private.chmod, 0o700)
+
+        self.assertEqual(clean.home_broken_links(self.home, self.config()), [])
+        plan = clean.Plan(paths=[link])
+        clean.apply(plan, self.root)
+        self.assertTrue(link.is_symlink())
+
+    # A loop can never resolve: it is broken, unlike an unreadable target.
+    def test_removes_a_link_loop(self):
+        loop = self.link(".config/hypr/loop.lua", "loop.lua")
+        first = self.link(".config/hypr/first.lua", "second.lua")
+        second = self.link(".config/hypr/second.lua", "first.lua")
+
+        links = clean.home_broken_links(self.home, self.config())
+
+        self.assertEqual(links, sorted([loop, first, second]))
+        clean.apply(clean.Plan(paths=links), self.root)
+        self.assertFalse(any(link.is_symlink() for link in links))
+
+    def test_keeps_a_link_into_an_unplugged_medium(self):
+        self.link(".config/hypr/wall.png", "/run/media/nobody/USB-absent/wall.png")
+
+        self.assertEqual(clean.home_broken_links(self.home, self.config()), [])
+
+    def test_keeps_a_link_into_an_unmounted_fstab_entry(self):
+        mount_point = self.root / "mnt" / "data"
+        mount_point.mkdir(parents=True)
+        (self.root / "etc").mkdir()
+        (self.root / "etc/fstab").write_text(
+            f"UUID=0000 {mount_point} ext4 noauto 0 0\n"
+        )
+        link = self.link(".config/hypr/theme.lua", str(mount_point / "theme.lua"))
+        gone = self.link(".config/hypr/gone.lua", "/nonexistent/gone.lua")
+        repo = self.root / "repo"
+        repository(repo)
+
+        plan = clean.build_plan(self.home, self.config(), repo, self.root)
+
+        self.assertNotIn(link, plan.paths)
+        self.assertIn(gone, plan.paths)
+        clean.apply(clean.Plan(paths=[link], mount_points=plan.mount_points), repo)
+        self.assertTrue(link.is_symlink())
+
 
 class BackupTests(HomeTestCase):
     def backup(self) -> Path:

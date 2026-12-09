@@ -1,13 +1,13 @@
 # CI Workflows
 
-This repository is hosted on GitHub, on GitLab (see [GitLab CI](../../.gitlab/README.md)) and on a self-hosted Gitea instance. The forges call the same scripts from
+This repository is hosted on GitHub, on GitLab (see [GitLab CI](../../.gitlab/README.md)) and on a self-hosted Forgejo instance. The forges call the same scripts from
 [`scripts/ci/`](../../scripts/ci). This page documents the GitHub Actions
 workflows, then the parts every forge shares: the documentation site and the
 shared scripts.
 
 > [!NOTE]
-> A Gitea Actions runner also scans `.github/workflows`, so these files run on
-> Gitea too unless a job is scoped to GitHub. See
+> A Forgejo Actions runner also scans `.github/workflows`, so these files run on
+> Forgejo too unless a job is scoped to GitHub. See
 > [Multi-forge notes](#multi-forge-notes).
 
 ## Workflows
@@ -60,14 +60,14 @@ When a `v*` tag is pushed, the workflow:
 2. creates the release with `jq` and `curl` through the REST API
    (`POST $GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases`).
 
-GitHub and Gitea accept the same request, and both runners provide
+GitHub and Forgejo accept the same request, and both runners provide
 `GITHUB_API_URL`, `GITHUB_REPOSITORY` and `secrets.GITHUB_TOKEN`, so the
 workflow publishes releases on either forge.
 
 > [!IMPORTANT]
 > The release notes are read from `CHANGELOG.md` **at the tagged commit**.
-> Add the `## [vX.Y.Z]` section before pushing the tag. Without it, the release
-> uses the placeholder "No specific notes found".
+> Add the `## [vX.Y.Z]` section before pushing the tag. Without it, or with an
+> empty section, the workflow fails and no release is created.
 
 ## Documentation site
 
@@ -226,7 +226,7 @@ variable is needed.
 
 | Name                           | Used by            | Source                                                  | Manual setup |
 | ------------------------------ | ------------------ | ------------------------------------------------------- | ------------ |
-| `GITHUB_TOKEN`                 | `release.yml`      | Injected by GitHub Actions and by the Gitea runner      | None         |
+| `GITHUB_TOKEN`                 | `release.yml`      | Injected by GitHub Actions and by the Forgejo runner    | None         |
 | OIDC token (`id-token: write`) | `deploy-pages.yml` | Issued by GitHub for Pages                              | None         |
 | `GITHUB_SHA`                   | `gen_pages.py`     | Predefined; file browser links with `GITHUB_SERVER_URL` | None         |
 
@@ -240,13 +240,13 @@ Two forge settings must be enabled once:
 - GitHub Pages, for `deploy-pages.yml`: _Settings → Pages → Build and
   deployment → Source: GitHub Actions_. The job deploys to the `github-pages`
   environment.
-- Gitea Actions, for the repository. The runner injects a `GITHUB_TOKEN` with
+- Forgejo Actions, for the repository. The runner injects a `GITHUB_TOKEN` with
   write access to the current repository, which is enough to create releases.
 
 ## Multi-forge notes
 
-Gitea's runner also picks up `.github/workflows`. `release.yml` uses only the
-REST API, so it runs on both GitHub and Gitea. `deploy-pages.yml`,
+Forgejo's runner also picks up `.github/workflows`. `release.yml` uses only the
+REST API, so it runs on both GitHub and Forgejo. `deploy-pages.yml`,
 `package-vim.yml`, `package-zsh.yml` and `package-nvim.yml` rely on GitHub
 Pages or artifact upload, so their jobs are guarded with:
 
@@ -254,4 +254,4 @@ Pages or artifact upload, so their jobs are guarded with:
 if: ${{ github.server_url == 'https://github.com' }}
 ```
 
-On Gitea, `github.server_url` is the instance URL and those jobs skip.
+On Forgejo, `github.server_url` is the instance URL and those jobs skip.

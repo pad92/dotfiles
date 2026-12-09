@@ -19,7 +19,7 @@ containers.
 | `dns_fallback_servers`          | `[]`                                                | resolved `FallbackDNS=`. Empty disables the compiled-in public resolvers.      |
 | `dns_resolved_dropin`           | `/etc/systemd/resolved.conf.d/60-dotfiles-dns.conf` | resolved drop-in.                                                              |
 | `dns_networkmanager_conf`       | `/etc/NetworkManager/conf.d/60-dotfiles-dns.conf`   | NetworkManager drop-in that hands each link's servers to resolved.             |
-| `dns_docker_bridge_ip`          | `10.184.1.1/28`                                     | `docker0` address, used as Docker's `bip` and `dns`.                           |
+| `dns_docker_bridge_ip`          | `10.184.1.1/28`                                     | `docker0` address with its prefix length, used as Docker's `bip` and `dns`.    |
 | `dns_docker_daemon_config_path` | `/etc/docker/daemon.json`                           | Docker daemon configuration.                                                   |
 | `dns_backup_dir`                | `/var/lib/dotfiles/dns-backup`                      | Where a replaced regular `resolv.conf` is copied first.                        |
 | `dns_resolv_conf`               | `/etc/resolv.conf`                                  | Linked to the resolved stub.                                                   |
@@ -87,9 +87,9 @@ client that rewrote the file while connected. Run the role again after disconnec
 or set `dns_force_resolv_conf_link: true`.
 
 If the stub is missing once resolved has started, the play fails before the
-link. After the switch it runs `resolvectl query localhost`, which needs no
-network, and fails if resolved does not answer. The Docker settings are
-written last.
+link. It then runs `resolvectl query localhost`, which needs no network, and
+also fails before the link if resolved does not answer: `resolv.conf` is left
+as it was. The Docker settings are written last.
 
 ### Order
 

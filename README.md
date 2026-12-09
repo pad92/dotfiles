@@ -29,7 +29,7 @@ config in this repository. Click it for the full-size still.
 - A Gruvbox Dark palette shared by Hyprland, Waybar, Mako, Hyprlock, tmux,
   Neovim, and Vim.
 - One Ansible playbook for packages, system settings, and dotfiles on Arch
-  Linux/CachyOS, Debian/Ubuntu, and Fedora.
+  Linux and CachyOS.
 - Gaming and GPU tuning: `ananicy-cpp`, `power-profiles-daemon`, AMD CPU
   settings, and LACT profiles for AMD and NVIDIA.
 - Motherboard fan curves per host, run by the fan chip itself (`nct6775`).
@@ -376,7 +376,7 @@ locally. Commits stay fast: the suite takes minutes. It needs coverage.py
 up before this hook moved needs `pre-commit install` again to install the
 pre-push hook.
 
-GitLab, GitHub, and Gitea share the scripts in [`scripts/ci/`](./scripts/ci/);
+GitLab, GitHub, and Forgejo share the scripts in [`scripts/ci/`](./scripts/ci/);
 see the [GitHub workflows](./.github/workflows/README.md) and
 [GitLab CI](./.gitlab/README.md) documentation. Pushing a `v*` tag publishes a
 release with the matching [changelog](./CHANGELOG.md) section. The repository

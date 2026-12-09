@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import os
-import subprocess
 
 from ansible.module_utils.basic import AnsibleModule
 
@@ -30,10 +29,9 @@ def main() -> None:
         supports_check_mode=True,
     )
     # Defer custom utilities until after argument discovery by ansible-lint.
-    from ansible.module_utils.dotfiles_files import changed_paths, snapshot
+    from ansible.module_utils.dotfiles_files import run_and_report
 
     root = os.path.realpath(module.params["path"])
-    roots = [root]
     environment = dict(os.environ)
     environment.update(
         {
@@ -43,47 +41,9 @@ def main() -> None:
     )
     if module.check_mode:
         module.exit_json(changed=True, changed_files=[])
-    try:
-        before = snapshot(roots)
-    except OSError as error:
-        module.fail_json(
-            msg=f"Cannot inventory output paths before execution: {error}",
-            changed=False,
-        )
-    try:
-        result = subprocess.run(
-            ["makepkg", "--noconfirm"],
-            cwd=root,
-            env=environment,
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-    except (OSError, subprocess.CalledProcessError) as error:
-        try:
-            after = snapshot(roots)
-            paths = changed_paths(before, after)
-        except OSError as inventory_error:
-            module.fail_json(
-                msg=f"Execution failed: {error}; inventory failed: {inventory_error}",
-                changed=True,
-                report_complete=False,
-                report_roots=roots,
-            )
-        module.fail_json(
-            msg=f"makepkg failed: {error}", changed=bool(paths), changed_files=paths
-        )
-    try:
-        after = snapshot(roots)
-    except OSError as error:
-        module.fail_json(
-            msg=f"Execution completed but output inventory failed: {error}",
-            changed=True,
-            report_complete=False,
-            report_roots=roots,
-        )
-    paths = changed_paths(before, after)
-    module.exit_json(changed=bool(paths), changed_files=paths, stdout=result.stdout)
+    run_and_report(
+        module, ["makepkg", "--noconfirm"], [root], cwd=root, env=environment
+    )
 
 
 if __name__ == "__main__":

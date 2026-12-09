@@ -83,6 +83,9 @@ OBS_PROFILE_SHARED_PACKAGES = {
     "wireplumber",
     "xdg-desktop-portal-hyprland",
 }
+AUTOSTART = DOTFILES_DEFAULTS.parents[1] / "files/home/.config/autostart"
+# Command of each XDG autostart entry the dotfiles role deploys.
+AUTOSTART_COMMAND_PACKAGES = {"nm-applet": "network-manager-applet"}
 PROHIBITED_PACKAGE_NAMES = {
     # Conflicts with power-profiles-daemon (27_power_profiles); make clean
     # reports auto-cpufreq while it is still installed and uninstalls tlp
@@ -214,6 +217,18 @@ class ArchPackageGroupTests(unittest.TestCase):
         for unit in units:
             with self.subTest(unit=unit):
                 self.assertIn(GRAPHICAL_UNIT_PACKAGES[unit], installed)
+
+    # An entry whose command no group installs fails at every session start.
+    def test_default_groups_install_every_autostart_command(self):
+        commands = {
+            re.search(r"^Exec=(\S+)", entry.read_text(), re.MULTILINE).group(1)
+            for entry in AUTOSTART.glob("*.desktop")
+        }
+        self.assertEqual(commands, set(AUTOSTART_COMMAND_PACKAGES))
+        installed = self.default_group_packages()
+        for command, package in AUTOSTART_COMMAND_PACKAGES.items():
+            with self.subTest(command=command):
+                self.assertIn(package, installed)
 
     def test_default_groups_install_every_screen_recording_dependency(self):
         script = RECORD_SCRIPT.read_text(encoding="utf-8")

@@ -21,9 +21,10 @@
   vars:
     agent_cli_codex_config_path: '{{ agent_cli_home }}/{{ agent_cli_codex_config }}'
     # Prints [tui] status_line as JSON, "null" when unset; fails on a file
-    # that is not valid TOML.
+    # that is not valid TOML. The command runs on the managed host, so it uses
+    # that host's Python and not the one that runs ansible-playbook.
     agent_cli_codex_read_status_line:
-      - '{{ ansible_playbook_python }}'
+      - "{{ ansible_facts['python']['executable'] }}"
       - -c
       - |
         import json, sys, tomllib

@@ -123,7 +123,8 @@ documentation.
 ## Initramfs
 
 A change to `nvidia.conf` or `i915.conf`, including their removal, notifies
-the regeneration handler. The
+the regeneration handler, which runs at the end of the role: a later role
+that fails cannot leave the initramfs with the old options. The
 `dotfiles_initramfs` module runs the selected generator and reports the images
 written under `gpu_initramfs_report_roots`. An unreadable path fails the task
 rather than give a partial report. Package hooks and other external writers

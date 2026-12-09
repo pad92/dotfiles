@@ -21,8 +21,7 @@ you pass:
    the account whose home the roles configure. It then runs the
    [hostname check](README.md#hostname-check).
 3. With the OBS profile only, an assert requires Arch Linux or CachyOS.
-4. An assert requires a supported distribution: Arch Linux or CachyOS,
-   Debian, Ubuntu or Fedora.
+4. An assert requires a supported distribution: Arch Linux or CachyOS.
 5. `ansible.builtin.include_role` runs the `selection` tasks of the `packages`
    role. This step reads the host without changing it and sets
    `packages_selected_groups` for the roles that need it.
@@ -99,8 +98,9 @@ configures pacman before it installs anything, and `makepkg` runs with the
 
 Roles notify their handlers when a task changes something. Each notified
 handler runs once, after all the roles of the play, unless a role flushes them
-earlier with `ansible.builtin.meta: flush_handlers` (`dns` and the user units
-of `dotfiles` do). Most of them restart or
+earlier with `ansible.builtin.meta: flush_handlers` (`dns`, `gpu` and the user
+units of `dotfiles` do). A flush runs every handler notified so far, those of
+the earlier roles included. Most of them restart or
 reload a service: Mako, Waybar, Hyprland, the audio user services (with the
 SwayOSD server), systemd-resolved, LACT, and the active user units whose
 definitions changed, after a `daemon-reload`. Others only print what needs a

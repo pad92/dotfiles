@@ -226,6 +226,8 @@ packages_family_groups:
       # group installs it, and packages_protected keeps reconciles off it.
       - luciole
       - mako
+      # nm-applet, started by ~/.config/autostart/nm-applet.desktop.
+      - network-manager-applet
       - noto-fonts-emoji
       - nwg-displays
       - nwg-look

@@ -38,10 +38,7 @@
 - name: Find missing desired packages
   ansible.builtin.set_fact:
     packages_missing: >-
-      {{ (packages_arch_unsatisfied.stdout_lines | default([])
-          if ansible_facts['os_family'] == 'Archlinux'
-          else packages_desired | difference(packages_installed_before))
-         | sort }}
+      {{ packages_arch_unsatisfied.stdout_lines | default([]) | sort }}
   when: packages_selected_groups | length > 0
   tags: [yay]
 

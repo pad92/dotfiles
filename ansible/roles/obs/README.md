@@ -132,9 +132,11 @@ is running.
 The virtual camera serves Teams and other web meetings. The role writes
 `/etc/modprobe.d/v4l2loopback.conf` with `exclusive_caps=1`, without which
 Chromium does not list the device, and `/etc/modules-load.d/v4l2loopback.conf`
-to load the module at boot. It also loads the module now. A module already
-loaded with other options stays loaded, since unloading it would cut a running
-camera. The run prints the reload command instead.
+to load the module at boot. It also loads the module now, when the running
+kernel has it: after a kernel upgrade without a reboot, or a failed DKMS
+build, the run reports that the camera loads at the next boot and goes on. A
+module already loaded with other options stays loaded, since unloading it
+would cut a running camera. The run prints the reload command instead.
 
 Firefox asks PipeWire for cameras, and PipeWire never adds a camera for this
 device. It checks the device at boot, before OBS writes to it, when the device

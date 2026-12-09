@@ -2,7 +2,7 @@
 
 This page documents the root-level [`.gitlab-ci.yml`](../.gitlab-ci.yml). The
 repository is also hosted on GitHub ([`.github/workflows/`](../.github/workflows))
-and on a self-hosted Gitea instance. The documentation site and the scripts of
+and on a self-hosted Forgejo instance. The documentation site and the scripts of
 [`scripts/ci/`](../scripts/ci) are shared by every forge and documented once,
 on the GitHub Actions page: see
 [Documentation site](../.github/workflows/README.md#documentation-site) and
@@ -126,8 +126,8 @@ to extract that version's section from `CHANGELOG.md`, then passes the notes to
 
 > [!IMPORTANT]
 > Release notes come from `CHANGELOG.md` **at the tagged commit**. Add the
-> `## [vX.Y.Z]` section before pushing the tag. Without it, the release uses the
-> placeholder "No specific notes found".
+> `## [vX.Y.Z]` section before pushing the tag. Without it, or with an empty
+> section, the job fails and no release is created.
 
 ## Variables and secrets
 

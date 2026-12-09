@@ -7,6 +7,7 @@ import errno
 import hashlib
 import os
 import stat
+import subprocess
 
 
 def snapshot(roots: list[str]) -> dict[str, tuple]:
@@ -47,6 +48,48 @@ def changed_paths(before: dict, after: dict) -> list[str]:
         for path in before.keys() | after.keys()
         if before.get(path) != after.get(path)
     )
+
+
+def run_and_report(module, command: list[str], roots: list[str], **options) -> None:
+    """Run command and exit the module with the files it changed below roots.
+
+    A command that fails still reports what it wrote, with its output:
+    CalledProcessError only says the exit status.
+    """
+    name = command[0]
+    try:
+        before = snapshot(roots)
+    except OSError as error:
+        module.fail_json(
+            msg=f"Cannot inventory output paths before execution: {error}",
+            changed=False,
+        )
+    failure = None
+    try:
+        result = subprocess.run(
+            command, check=True, capture_output=True, text=True, **options
+        )
+    except (OSError, subprocess.CalledProcessError) as error:
+        failure = result = error
+    try:
+        paths = changed_paths(before, snapshot(roots))
+    except OSError as error:
+        outcome = f"{name} failed: {failure}" if failure else f"{name} completed"
+        module.fail_json(
+            msg=f"{outcome}, but the output inventory failed: {error}",
+            changed=True,
+            report_complete=False,
+            report_roots=roots,
+        )
+    report = {
+        "changed": bool(paths),
+        "changed_files": paths,
+        "stdout": getattr(result, "stdout", None) or "",
+        "stderr": getattr(result, "stderr", None) or "",
+    }
+    if failure:
+        module.fail_json(msg=f"{name} failed: {failure}", **report)
+    module.exit_json(**report)
 
 
 def move_without_replace(src: str, dest: str) -> None:

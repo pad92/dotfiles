@@ -3,8 +3,6 @@
 
 from __future__ import annotations
 
-import subprocess
-
 from ansible.module_utils.basic import AnsibleModule
 
 DOCUMENTATION = r"""
@@ -46,7 +44,7 @@ def main() -> None:
         supports_check_mode=True,
     )
     # Defer custom utilities until after argument discovery by ansible-lint.
-    from ansible.module_utils.dotfiles_files import changed_paths, snapshot
+    from ansible.module_utils.dotfiles_files import run_and_report
 
     generator = module.params["generator"]
     command = (
@@ -57,45 +55,7 @@ def main() -> None:
     roots = module.params["report_roots"]
     if module.check_mode:
         module.exit_json(changed=True, changed_files=[], planned_command=command)
-    try:
-        before = snapshot(roots)
-    except OSError as error:
-        module.fail_json(
-            msg=f"Cannot inventory output paths before execution: {error}",
-            changed=False,
-        )
-    try:
-        result = subprocess.run(command, check=True, capture_output=True, text=True)
-    except (OSError, subprocess.CalledProcessError) as error:
-        try:
-            after = snapshot(roots)
-            paths = changed_paths(before, after)
-        except OSError as inventory_error:
-            module.fail_json(
-                msg=f"Execution failed: {error}; inventory failed: {inventory_error}",
-                changed=True,
-                report_complete=False,
-                report_roots=roots,
-            )
-        module.fail_json(
-            msg=f"{generator} failed: {error}", changed=bool(paths), changed_files=paths
-        )
-    try:
-        after = snapshot(roots)
-    except OSError as error:
-        module.fail_json(
-            msg=f"Execution completed but output inventory failed: {error}",
-            changed=True,
-            report_complete=False,
-            report_roots=roots,
-        )
-    paths = changed_paths(before, after)
-    module.exit_json(
-        changed=bool(paths),
-        changed_files=paths,
-        stdout=result.stdout,
-        stderr=result.stderr,
-    )
+    run_and_report(module, command, roots)
 
 
 if __name__ == "__main__":

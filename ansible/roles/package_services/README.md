@@ -35,9 +35,6 @@ On Arch Linux:
 | `12_containers_docker` | `docker.socket`                                                                        |
 | `20_apps`              | `fwupd-refresh.timer`                                                                  |
 
-Debian and Fedora packages usually enable their own services, so the role
-lists none for them.
-
 `fstrim.timer` trims the mounted filesystems once a week. `paccache.timer` keeps
 the last three versions of each package in the pacman cache.
 `swayosd-libinput-backend.service` reads Caps Lock from libinput for the SwayOSD

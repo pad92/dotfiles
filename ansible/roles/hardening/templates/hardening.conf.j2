@@ -1,7 +1,12 @@
 # Managed by Ansible. Desktop hardening based on the previous local policy.
-{% set hardening_selected_groups = packages_group_selection
+{# A one-run packages_group_selection installs other groups for that run. It
+   adds its settings to those of the host groups and never removes them: a
+   run without the Docker group must not stop the forwarding of a running
+   Docker. #}
+{% set hardening_host_groups = packages_host_groups | default(none) or [] %}
+{% set hardening_selected_groups = (packages_group_selection
    if packages_group_selection is defined and packages_group_selection is not none
-   else packages_selected_groups | default(packages_host_groups | default(none) or []) %}
+   else packages_selected_groups | default([])) | union(hardening_host_groups) %}
 
 # Protect shared files and reduce kernel information exposure.
 fs.protected_hardlinks = 1

@@ -88,14 +88,28 @@
 - name: Deploy paths after conflict backups
   when: not ansible_check_mode or not dotfiles_conflict_backups.changed
   block:
-    - name: Create parent directories for managed paths
-      ansible.builtin.file:
+    # A parent such as ~/.config holds more than the managed paths, so one
+    # that exists keeps the mode its owner gave it.
+    - name: Inspect parent directories of managed paths
+      ansible.builtin.stat:
         path: '{{ dotfiles_home }}/{{ item }}'
-        state: directory
-        mode: '0755'
+        get_checksum: false
+        get_mime: false
+        get_attributes: false
       loop: '{{ dotfiles_parent_paths }}'
       loop_control:
         label: '{{ item }}'
+      register: dotfiles_parent_stats
+
+    - name: Create missing parent directories for managed paths
+      ansible.builtin.file:
+        path: '{{ dotfiles_home }}/{{ item.item }}'
+        state: directory
+        mode: '0755'
+      loop: '{{ dotfiles_parent_stats.results }}'
+      loop_control:
+        label: '{{ item.item }}'
+      when: not item.stat.exists
 
     - name: Copy changed static dotfile directories and trees
       ansible.builtin.include_tasks:

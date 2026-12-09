@@ -32,7 +32,7 @@ and the Bluetooth and suspend settings.
 | `audio_echo_cancel_source`             | `'{{ audio_node_prefix }}.echo-cancel'`                                                                                                                               | Echo-cancelled source that RNNoise reads.                                                                             |
 | `audio_echo_cancel_source_description` | `Voix sans écho (interne)`                                                                                                                                            | Its displayed name.                                                                                                   |
 | `audio_echo_cancel_args`               | `high_pass_filter: true`, `noise_suppression` and `transient_suppression: '{{ not audio_rnnoise_enabled \| bool }}'`, `voice_detection: false`, `gain_control: false` | WebRTC options, written as `webrtc.<key>`. Noise and transient suppression run only without RNNoise.                  |
-| `audio_rnnoise_enabled`                | `"{{ ansible_facts['os_family'] == 'Archlinux' }}"`                                                                                                                   | Add the RNNoise stage.                                                                                                |
+| `audio_rnnoise_enabled`                | `true`                                                                                                                                                                | Add the RNNoise stage.                                                                                                |
 | `audio_rnnoise_controls`               | `VAD Threshold (%): 50`, `VAD Grace Period (ms): 200`, `Retroactive VAD Grace (ms): 50`                                                                               | RNNoise voice detector.                                                                                               |
 | `audio_disable_suspend`                | `true`                                                                                                                                                                | Keep ALSA and Bluetooth devices awake. `false` lets idle devices suspend.                                             |
 | `audio_voice_effects_group`            | `26_voice_effects`                                                                                                                                                    | Package group that enables the voice effects.                                                                         |
@@ -40,8 +40,8 @@ and the Bluetooth and suspend settings.
 | `audio_voice_effects`                  | vader, chipmunk, robot, church, radio                                                                                                                                 | One virtual source per entry.                                                                                         |
 | `audio_obsolete_files`                 | `pipewire/pipewire.conf.d/10-realtime.conf` with its SHA-1                                                                                                            | Former files deleted while unchanged.                                                                                 |
 
-The role also reads the `env`, `user_dir` and `os_family` facts. `site.yml`
-gathers them as the SSH user.
+The role also reads the `env` and `user_dir` facts. `site.yml` gathers them
+as the SSH user.
 
 ## Clean source
 

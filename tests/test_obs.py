@@ -17,7 +17,10 @@ from ansible_test_environment import (
     ansible_test_environment,
     ansible_tree,
     load_module,
+    local_play,
+    play_output,
     run_playbook,
+    write_playbook,
 )
 
 ROLE = ROOT / "ansible/roles/obs"
@@ -270,6 +273,42 @@ class WebcamTests(unittest.TestCase):
         self.assertEqual(settings["resolution"], (640 << 32) | 480)
         # 30 fps is not offered, so the device default rate is kept.
         self.assertEqual(settings["framerate"], -1)
+
+    def test_widescreen_size_wins_over_a_larger_4_3_one(self):
+        # The camera box is 16:9: 1280x960 has more pixels and would show bars.
+        listing = (
+            "### /dev/video0||USB Cam\n\t[0]: 'MJPG' (Motion-JPEG)\n"
+            "\t\tSize: Discrete 1280x960\n"
+            "\t\t\tInterval: Discrete 0.033s (30.000 fps)\n"
+            "\t\tSize: Discrete 1280x720\n"
+            "\t\t\tInterval: Discrete 0.033s (30.000 fps)\n"
+            "\t\tSize: Discrete 640x360\n"
+            "\t\t\tInterval: Discrete 0.033s (30.000 fps)\n"
+        )
+        settings = obs.obs_webcam_settings(
+            obs.obs_pick_webcam(obs.obs_cameras(listing))
+        )
+        self.assertEqual(settings["resolution"], (1280 << 32) | 720)
+
+    def test_small_widescreen_size_does_not_win_over_a_wider_one(self):
+        # 16:9 only decides between sizes of the same width: 640x360 must not
+        # replace the 1280 modes of a 4:3 or 16:10 camera.
+        for wide in ("1280x960", "1280x800"):
+            with self.subTest(wide=wide):
+                listing = (
+                    "### /dev/video0||USB Cam\n\t[0]: 'MJPG' (Motion-JPEG)\n"
+                    f"\t\tSize: Discrete {wide}\n"
+                    "\t\t\tInterval: Discrete 0.033s (30.000 fps)\n"
+                    "\t\tSize: Discrete 640x480\n"
+                    "\t\t\tInterval: Discrete 0.033s (30.000 fps)\n"
+                    "\t\tSize: Discrete 640x360\n"
+                    "\t\t\tInterval: Discrete 0.033s (30.000 fps)\n"
+                )
+                settings = obs.obs_webcam_settings(
+                    obs.obs_pick_webcam(obs.obs_cameras(listing))
+                )
+                width, height = (int(part) for part in wide.split("x"))
+                self.assertEqual(settings["resolution"], (width << 32) | height)
 
     def test_virtual_camera_and_absent_cameras(self):
         virtual = (
@@ -1283,6 +1322,52 @@ class ConfigOwnershipTests(unittest.TestCase):
             ]
             self.assertEqual(len(backups), 1)
             self.assertEqual(backups[0].read_text(), "edited in OBS\n")
+
+
+# The module is loaded only when the running kernel has it, so a kernel
+# upgrade without a reboot does not stop the play in the middle of site.yml.
+class VirtualCamLoadTests(unittest.TestCase):
+    FIRST = "Check that the running kernel has v4l2loopback"
+
+    def run_load(self, modinfo_rc, loaded=False):
+        tasks = yaml.safe_load((ROLE / "tasks/virtualcam.yml").read_text())
+        names = [task["name"] for task in tasks]
+        tasks = tasks[names.index(self.FIRST) :]
+        for task in tasks:
+            # Loading a kernel module needs root: keep the role's condition.
+            if task.pop("community.general.modprobe", None):
+                task["ansible.builtin.debug"] = {"msg": "LOAD v4l2loopback"}
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            modinfo = work / "bin/modinfo"
+            modinfo.parent.mkdir()
+            modinfo.write_text(f"#!/bin/sh\nexit {modinfo_rc}\n")
+            modinfo.chmod(0o755)
+            # Registered earlier in the file by the stat of /sys/module.
+            module = {"obs_v4l2loopback_module": {"stat": {"exists": loaded}}}
+            playbook = write_playbook(
+                work / "play.yml", [local_play(vars=module, tasks=tasks)]
+            )
+            environment = ansible_test_environment(work)
+            environment["PATH"] = f"{modinfo.parent}:{environment['PATH']}"
+            return play_output(self, run_playbook(playbook, env=environment))
+
+    def test_module_of_the_running_kernel_is_loaded(self):
+        output = self.run_load(0)
+        self.assertIn("LOAD v4l2loopback", output)
+        self.assertNotIn("not loaded now", " ".join(output.split()))
+
+    def test_missing_module_is_reported_and_the_play_goes_on(self):
+        output = self.run_load(1)
+        self.assertNotIn("LOAD v4l2loopback", output)
+        self.assertIn("not loaded now", " ".join(output.split()))
+
+    # A kernel package upgrade removes the module files of the running
+    # kernel, while the module loaded at boot is still in memory.
+    def test_loaded_module_without_its_file_is_not_reported_missing(self):
+        output = self.run_load(1, loaded=True)
+        self.assertNotIn("LOAD v4l2loopback", output)
+        self.assertNotIn("not loaded now", " ".join(output.split()))
 
 
 class ProfileContractTests(unittest.TestCase):

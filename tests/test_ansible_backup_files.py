@@ -4,11 +4,48 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import yaml
+
 from ansible.parsing.vault import VaultLib, VaultSecret
 from ansible_test_environment import ansible_test_environment, ansible_tree, load_module
 
 SCRIPT = Path(__file__).parents[1] / "scripts/ansible_backup_files.py"
 backups = load_module("ansible_backups", SCRIPT)
+
+
+ROLES = Path(__file__).parents[1] / "ansible/roles"
+# Role defaults that name a system file written with backup: true.
+BACKED_UP_PATH_DEFAULTS = (
+    ("wireless_regdom", "wireless_regdom_config"),
+    ("dns", "dns_docker_daemon_config_path"),
+    ("dns", "dns_resolved_dropin"),
+    ("obs", "obs_firefox_policies_file"),
+    ("lact", "lact_config_path"),
+    ("iwlwifi", "iwlwifi_modprobe_path"),
+)
+
+
+def role_defaults(role):
+    return yaml.safe_load((ROLES / role / "defaults/main.yml").read_text())
+
+
+# clean only finds the backups of the files this list names, so an entry that
+# drifts from its role default leaves that role's backups behind for good.
+class SystemManagedFilesTests(unittest.TestCase):
+    def assert_cleaned(self, path):
+        self.assertIn(path.lstrip("/"), backups.SYSTEM_MANAGED_FILES)
+
+    def test_each_backed_up_default_path_is_cleaned(self):
+        for role, variable in BACKED_UP_PATH_DEFAULTS:
+            with self.subTest(variable=variable):
+                self.assert_cleaned(role_defaults(role)[variable])
+
+    def test_the_pam_file_of_the_keyring_role_is_cleaned(self):
+        defaults = role_defaults("gnome_keyring")
+        self.assert_cleaned(
+            f"{defaults['gnome_keyring_pam_directory']}/"
+            f"{defaults['gnome_keyring_pam_service']}"
+        )
 
 
 class AnsibleBackupTests(unittest.TestCase):

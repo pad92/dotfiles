@@ -2,6 +2,7 @@
 
 import shutil
 import stat
+import sys
 import tempfile
 import tomllib
 import unittest
@@ -56,10 +57,20 @@ class CodexConfigTests(unittest.TestCase):
         binary = self.fake_bin / FAKE_BINARY
         binary.write_text("#!/bin/sh\nexit 0\n")
         binary.chmod(0o755)
+        # Stands for the Python of the managed host, which may not be the one
+        # that runs ansible-playbook: it records that the role called it.
+        self.target_python = self.work / "target-python"
+        self.target_python_calls = self.work / "target-python.calls"
+        self.target_python.write_text(
+            f'#!/bin/sh\necho called >> "{self.target_python_calls}"\n'
+            f'exec "{sys.executable}" "$@"\n'
+        )
+        self.target_python.chmod(0o755)
 
     def run_play(self, *, installed=True, check=False, status_line=None):
         play = local_play(
             vars={
+                "ansible_facts": {"python": {"executable": str(self.target_python)}},
                 "agent_cli_home": str(self.home),
                 "agent_cli_codex_binary": (
                     FAKE_BINARY if installed else "codex-dotfiles-test-absent"
@@ -102,6 +113,11 @@ class CodexConfigTests(unittest.TestCase):
         self.write_config(EXISTING)
         self.assert_succeeded(self.run_play(installed=False), changed=0)
         self.assertEqual(self.config.read_text(), EXISTING)
+
+    def test_config_is_read_with_the_python_of_the_managed_host(self):
+        self.write_config(EXISTING)
+        self.assert_succeeded(self.run_play(), changed=1)
+        self.assertTrue(self.target_python_calls.exists())
 
     def test_creates_private_config_when_absent(self):
         self.assert_succeeded(self.run_play(), changed=2)

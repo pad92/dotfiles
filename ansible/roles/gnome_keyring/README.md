@@ -5,8 +5,7 @@ session.
 
 ## Requirements
 
-- Arch Linux, whose `/etc/pam.d/login` includes `system-local-login`. Debian
-  and Fedora configure `pam_gnome_keyring` with their own PAM tools.
+- Arch Linux, whose `/etc/pam.d/login` includes `system-local-login`.
 - gnome-keyring installed. Without its PAM module the role prints a message
   and changes nothing.
 - Privilege escalation (`become: true`).

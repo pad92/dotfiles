@@ -86,10 +86,15 @@ class RtkInstallTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertFalse((self.home / ".local/bin/rtk").exists())
 
+    # The role names its download directory with the "rtk-" prefix.
     def test_download_directory_is_removed(self):
-        self.run_play()
-        leftovers = list(Path(tempfile.gettempdir()).glob("ansible.*rtk-*"))
-        self.assertEqual(leftovers, [])
+        def download_directories():
+            return set(Path(tempfile.gettempdir()).glob("rtk-*"))
+
+        before = download_directories()
+        result = self.run_play()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(download_directories() - before, set())
 
     def test_check_mode_reports_install_without_creating_files(self):
         result = self.run_play("--check")

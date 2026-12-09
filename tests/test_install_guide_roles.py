@@ -532,6 +532,33 @@ class InstallGuideRoleTests(unittest.TestCase):
         self.assertIn("changed=0", output)
         self.assertEqual(login, again)
 
+    # docker: group membership once the package has created the group.
+    def run_docker_group(self, getent_group):
+        """Run the role's own condition and loop, without the root-only write."""
+        tasks = load_tasks("docker", without=["Read the docker group"])
+        for task in tasks:
+            if "ansible.builtin.user" in task:
+                del task["ansible.builtin.user"]
+                del task["notify"]
+                task["ansible.builtin.debug"] = {"msg": "ADD {{ item }}"}
+        return self.run_play(
+            {
+                "vars": {
+                    "ansible_facts": {"getent_group": getent_group},
+                    "docker_group_users": ["alice"],
+                },
+                "tasks": tasks,
+            }
+        )
+
+    # getent with fail_key: false records a missing group as a null entry.
+    def test_missing_docker_group_adds_nobody(self):
+        self.assertNotIn("ADD alice", self.run_docker_group({"docker": None}))
+
+    def test_existing_docker_group_gets_its_users(self):
+        output = self.run_docker_group({"docker": ["x", "968", ""]})
+        self.assertIn("ADD alice", output)
+
     @unittest.skipUnless(COLLECTIONS.is_dir(), "requires pinned Ansible collections")
     def test_login_without_system_local_login_is_reported(self):
         output, login = self.run_gnome_keyring(

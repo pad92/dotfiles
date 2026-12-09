@@ -142,6 +142,13 @@ def docker_bridge_address(bridge_ip: str) -> str:
         raise AnsibleFilterError(
             f"Invalid Docker bridge address: {bridge_ip}"
         ) from error
+    # Docker reads `bip` as address/prefix-length: a bare address or a netmask
+    # would be written to daemon.json as it is.
+    if bridge_ip != interface.with_prefixlen:
+        raise AnsibleFilterError(
+            f"Docker bridge address {bridge_ip} must be written as an address "
+            f"and a prefix length, such as {interface.with_prefixlen}"
+        )
     network = interface.network
     if network.prefixlen < 31 and interface.ip in (
         network.network_address,

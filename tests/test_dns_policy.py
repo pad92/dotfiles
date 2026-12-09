@@ -194,6 +194,16 @@ class DnsFilterTests(unittest.TestCase):
         with self.assertRaises(DNS.AnsibleFilterError):
             DNS.docker_daemon_dns(["not", "an", "object"], "10.184.1.1/28")
 
+    def test_docker_bridge_must_carry_a_prefix_length(self):
+        # ipaddress reads all three, but Docker wants address/prefix in `bip`.
+        for invalid in ["10.184.1.1", "10.184.1.1/255.255.255.240", 179831041]:
+            with (
+                self.subTest(invalid=invalid),
+                self.assertRaises(DNS.AnsibleFilterError),
+            ):
+                DNS.docker_daemon_dns({}, invalid)
+        self.assertEqual(DNS.docker_bridge_address("10.184.1.1/28"), "10.184.1.1")
+
 
 def task_names(path):
     return [task["name"] for task in yaml.safe_load(path.read_text())]
@@ -210,8 +220,8 @@ class DnsTaskOrderTests(unittest.TestCase):
             "Enable and start systemd-resolved",
             "Apply the resolver changes before switching resolv.conf",
             "Require the systemd-resolved stub file",
-            "Point resolv.conf at the systemd-resolved stub",
             "Require systemd-resolved to answer queries",
+            "Point resolv.conf at the systemd-resolved stub",
             "Require systemd-resolved to listen on the Docker bridge",
             "Point Docker containers at the resolved bridge listener",
         ]
@@ -441,7 +451,7 @@ class DnsTaskTests(unittest.TestCase):
         self, resolv_conf, stub, *arguments, succeed=True, **variables
     ):
         tasks = self.task_slice(
-            "Inspect resolv.conf", "Require systemd-resolved to answer queries"
+            "Inspect resolv.conf", "Point resolv.conf at the systemd-resolved stub"
         )
         return self.run_play(
             tasks,
@@ -553,6 +563,10 @@ class DnsTaskTests(unittest.TestCase):
         self.environment["FAKE_RESOLVECTL_RC"] = "1"
         output = self.resolv_conf_play(resolv_conf, stub, succeed=False)
         self.assertIn("did not answer a query for localhost", output)
+        # The host keeps the resolver it had: no link, no backup directory.
+        self.assertFalse(resolv_conf.is_symlink())
+        self.assertEqual(resolv_conf.read_text(), "nameserver 127.0.0.1\n")
+        self.assertFalse((self.work / "backup").exists())
 
     def docker_block(self):
         block = self.task_slice(

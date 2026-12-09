@@ -11,11 +11,5 @@ galaxy_info:
   platforms:
     - name: ArchLinux
       versions: [all]
-    - name: Debian
-      versions: [all]
-    - name: Ubuntu
-      versions: [all]
-    - name: Fedora
-      versions: [all]
   galaxy_tags: [packages, aur, pacman]
 dependencies: []

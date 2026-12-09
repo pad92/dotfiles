@@ -52,7 +52,13 @@ class VpnTaskTests(unittest.TestCase):
         # polkit ships rules.d with its own ownership; the role only adds a file.
         (self.work / "rules.d").mkdir()
         self.config_dir = self.work / "openfortivpn"
+        # systemd-resolvconf ships resolvconf as a link to resolvectl.
+        self.resolvconf = self.work / "bin/resolvconf"
+        self.resolvconf.parent.mkdir()
+        (self.work / "bin/resolvectl").write_text("")
+        self.resolvconf.symlink_to("resolvectl")
         self.paths = {
+            "vpn_resolvconf_path": str(self.resolvconf),
             "vpn_unit_directory": str(self.units),
             "vpn_config_dir": str(self.config_dir),
             "vpn_unit_dropin_dir": str(
@@ -178,6 +184,20 @@ class VpnTaskTests(unittest.TestCase):
             "Install\nopenfortivpn".replace("\n", " "), " ".join(output.split())
         )
         self.assertFalse(self.config_dir.exists())
+
+    # use-resolvconf hands the tunnel DNS to whatever provides resolvconf:
+    # only the systemd one keeps resolv.conf on the resolved stub.
+    def test_another_resolvconf_stops_before_writing(self):
+        for name, install in [
+            ("missing", lambda: None),
+            ("openresolv", lambda: self.resolvconf.write_text("#!/bin/sh\n")),
+        ]:
+            with self.subTest(name=name):
+                self.resolvconf.unlink(missing_ok=True)
+                install()
+                output = self.run_play(self.configured(), succeed=False)
+                self.assertIn("Install systemd-resolvconf", " ".join(output.split()))
+                self.assertFalse(self.config_dir.exists())
 
     @unittest.skipUnless(shutil.which("node"), "requires node")
     def test_polkit_rule_grants_only_start_and_stop_of_the_vpn_unit(self):

@@ -322,6 +322,11 @@ Release history and changes planned for the next version.
 
 ### Removed
 
+- **Debian, Ubuntu and Fedora**: the playbook stops on any distribution other
+  than Arch Linux and CachyOS. Their package lists, the `apt` and generic
+  package tasks and the removal without a transaction preview are gone, and
+  the roles declare Arch Linux only. `audio_rnnoise_enabled` defaults to
+  `true`.
 - **More compatibility code**: `lact` no longer renames the `Balance`,
   `Silence`, `Performance` and `Jeux-perf` profiles, no longer recognizes the
   AMD values of earlier releases, and no longer repairs the case of GPU IDs
@@ -359,6 +364,40 @@ Release history and changes planned for the next version.
 
 ### Fixed
 
+- **Review findings**:
+  - `docker`: a host without the `docker` group is skipped instead of failing
+    on the `user` task.
+  - `dns`: `resolvectl query` runs before `resolv.conf` is linked to the stub,
+    so a resolved that does not answer leaves the host its resolver.
+  - `vpn`: the role stops before writing when `resolvconf` is not the
+    `systemd-resolvconf` link (`vpn_resolvconf_path`).
+  - `hardening`: a one-run `packages_group_selection` no longer turns off
+    IPv4 forwarding or the Steam settings of the host groups.
+  - `gpu`: the initramfs is regenerated at the end of the role, so a later
+    role that fails cannot leave it with the old module options.
+  - `obs`: `v4l2loopback` is loaded only when the running kernel has it; the
+    run reports that it loads at the next boot otherwise.
+  - `agent_cli`: the Codex configuration is read with the Python of the
+    managed host, not the one that runs `ansible-playbook`.
+  - `dotfiles`: existing parent directories such as `~/.config` keep their
+    mode; `init.zsh` keeps the `ZSH` that `.zshrc` sets; a Hyprlauncher that
+    ignores `SIGTERM` is killed instead of failing the play; the Waybar
+    backlight module names no device.
+  - `11_hyprland` installs `network-manager-applet` for the `nm-applet`
+    autostart entry.
+  - `make clean` finds the backups of `/etc/pam.d/login`.
+  - `make clean` keeps a link whose target is unreadable, on a filesystem
+    that is not mounted or on an unplugged medium; only a link whose target
+    is gone counts as broken.
+  - `packages`: a GPU of PCI class `0380` (display controller) is detected
+    like the `0300` and `0302` ones.
+  - `dns`: `dns_docker_bridge_ip` without a prefix length, or with a netmask,
+    is refused instead of being written to Docker's `bip`.
+  - `obs`: the webcam uses a 16:9 size when the camera offers a larger 4:3
+    one of the same width.
+  - A failed `mkinitcpio`, `dracut` or `makepkg` reports its output.
+  - A tag without a `CHANGELOG.md` section fails the release job instead of
+    publishing a placeholder.
 - **Ansible**:
   - Missing official packages go to pacman again instead of yay.
   - No more `junk after the JSON data` or `PluginLoader` warnings.
