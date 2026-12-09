@@ -60,6 +60,26 @@ class PackageStateTests(unittest.TestCase):
         )
         self.assertEqual(result, ["old", "vim"])
 
+    def test_default_protection_keeps_nautilus_out_of_reconciles(self):
+        # nautilus left the package lists, but GNOME's portal requires it:
+        # as a candidate, pacman refuses the transaction and every removal of
+        # the reconcile is skipped.
+        defaults = yaml.safe_load(
+            (ROOT / "ansible/roles/packages/defaults/main.yml").read_text()
+        )
+        groups = yaml.safe_load(
+            (ROOT / "ansible/roles/packages/vars/archlinux.yml").read_text()
+        )["packages_family_groups"]["Archlinux"]
+        desired = sorted({name for names in groups.values() for name in names})
+        self.assertNotIn("nautilus", desired)
+        result = FILTERS.package_removal_candidates(
+            ["nautilus", "old"],
+            desired,
+            ["nautilus", "old"],
+            defaults["packages_protected"],
+        )
+        self.assertEqual(result, ["old"])
+
     def test_removal_transaction_must_be_safe(self):
         self.assertTrue(FILTERS.safe_removal_preview(["old", "dependency"], ["git"]))
         self.assertFalse(FILTERS.safe_removal_preview(["old", "git"], ["git"]))

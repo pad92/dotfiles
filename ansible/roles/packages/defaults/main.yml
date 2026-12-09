@@ -30,4 +30,9 @@ packages_gaming_required_packages:
   - python-gobject
 # Extra packages that removals must never touch. The base set (base, glibc,
 # pacman, systemd, linux and linux-*, ...) is built into the dotfiles filters.
-packages_protected: []
+# nautilus left 20_apps for Luciole, but GNOME's group installs it and
+# xdg-desktop-portal-gnome requires it: pacman then refuses its removal, and
+# that would skip every other removal of the reconcile. Keep it in a host's
+# own list.
+packages_protected:
+  - nautilus

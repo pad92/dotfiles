@@ -118,13 +118,17 @@ Release history and changes planned for the next version.
 ### Changed
 
 - **File manager**: Luciole replaces Nautilus in Hyprland (`SUPER + E`).
-  `20_apps` installs `luciole`, `ffmpegthumbnailer` for video thumbnails and
-  `xdg-terminal-exec` for "Open in terminal". Two files read only when
-  `XDG_CURRENT_DESKTOP` is Hyprland, `~/.config/hyprland-mimeapps.list` and
+  `11_hyprland` installs `luciole` and `xdg-terminal-exec` for "Open in
+  terminal", `20_apps` installs `ffmpegthumbnailer` for video thumbnails. Two
+  files read only when `XDG_CURRENT_DESKTOP` is Hyprland,
+  `~/.config/hyprland-mimeapps.list` and
   `~/.config/hyprland-xdg-terminals.list`, open folders in Luciole and pick
-  Alacritty, so a GNOME session keeps Nautilus. `20_apps` no longer lists
-  `nautilus`, and `make clean` does not retire it: GNOME's package group
-  installs it and `xdg-desktop-portal-gnome` requires it.
+  Alacritty, so a GNOME session keeps Nautilus for folders. Both ship a
+  D-Bus `org.freedesktop.FileManager1` service, though, and D-Bus keeps only
+  one for every session: "Show in folder" may open either. `20_apps` no
+  longer lists `nautilus`. GNOME's package group installs it and
+  `xdg-desktop-portal-gnome` requires it, so `make clean` does not retire it
+  and `packages_protected` now lists it: a reconcile never removes it.
 - **Dotfiles deployment speed**: `copy-directory.yml` compares all deployed
   files with their source in one call (`dotfiles_stale_files`) and copies only
   those whose content, mode or type differ. On an unchanged run, the 64 Zsh
@@ -194,8 +198,8 @@ Release history and changes planned for the next version.
     `docker.service`.
   - Run `pre-commit install` again for the new pre-push hook.
   - Once deployed, `~/.dotfiles` can be deleted.
-  - A reconcile offers to remove `nautilus` where the `packages` role
-    installed it. Type `KEEP` to keep it for a GNOME session.
+  - A host that sets its own `packages_protected` adds `nautilus` to it, or
+    a reconcile on a GNOME host skips every removal.
 - **Ansible**:
   - The playbooks reach the workstations over SSH and stop when the target
     reports another hostname.
