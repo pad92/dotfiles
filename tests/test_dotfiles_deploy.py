@@ -277,6 +277,21 @@ class DotfilesDeployTests(unittest.TestCase):
         self.assertEqual(target.read_text(), "original\n")
         self.assertRegex(run(), r"changed=0\b")
 
+    # ~/.config holds more than the managed paths: its mode is the user's.
+    def test_existing_parent_directory_keeps_its_mode(self):
+        home, _source, _sample, run = self.file_copy_fixture()
+        parent = home / ".config"
+        parent.mkdir(parents=True)
+        parent.chmod(0o700)
+        run()
+        self.assertTrue((parent / "sample-app/config").exists())
+        self.assertEqual(parent.stat().st_mode & 0o777, 0o700)
+
+    def test_missing_parent_directory_is_created(self):
+        home, _source, _sample, run = self.file_copy_fixture()
+        run()
+        self.assertEqual((home / ".config").stat().st_mode & 0o777, 0o755)
+
     # Only the files that differ are copied: a lost executable bit counts,
     # and a run with nothing to fix copies nothing.
     def test_mode_drift_is_restored_and_unchanged_files_are_not_copied(self):
@@ -334,6 +349,74 @@ class DotfilesDeployTests(unittest.TestCase):
         self.assertEqual(target.stat().st_mode & 0o777, sample.stat().st_mode & 0o777)
         self.assertTrue((home / ".config/sample-app/empty").is_dir())
         self.assertEqual(target.parent.stat().st_mode & 0o777, 0o700)
+
+
+# A reload handler that fails ends the play before the handlers after it.
+@unittest.skipUnless(shutil.which("ansible-playbook"), "requires ansible-playbook")
+class HyprlauncherHandlerTests(unittest.TestCase):
+    def test_launcher_that_ignores_sigterm_does_not_stop_the_play(self):
+        handlers = yaml.safe_load(
+            (ROOT / "ansible/roles/dotfiles/handlers/main.yml").read_text()
+        )
+        restart = next(h for h in handlers if h["name"] == "Restart Hyprlauncher")
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            fake_bin = work / "bin"
+            fake_bin.mkdir()
+            calls = work / "calls"
+            # hyprlauncher is always found, whatever signal it was sent.
+            for name in ("pgrep", "pkill", "sleep", "uwsm"):
+                tool = fake_bin / name
+                tool.write_text(f'#!/bin/sh\necho "{name} $*" >> "{calls}"\n')
+                tool.chmod(0o755)
+            playbook = work / "play.yml"
+            playbook.write_text(
+                yaml.safe_dump(
+                    [
+                        {
+                            "hosts": "localhost",
+                            "connection": "local",
+                            "gather_facts": False,
+                            "tasks": [
+                                {
+                                    "name": "Change the launcher theme",
+                                    "ansible.builtin.debug": {"msg": "changed"},
+                                    "changed_when": True,
+                                    "notify": [restart["name"], "Next handler"],
+                                }
+                            ],
+                            "handlers": [
+                                restart,
+                                {
+                                    "name": "Next handler",
+                                    "ansible.builtin.debug": {
+                                        "msg": "NEXT HANDLER RAN"
+                                    },
+                                },
+                            ],
+                        }
+                    ]
+                )
+            )
+            environment = ansible_test_environment(work)
+            environment["PATH"] = f"{fake_bin}:{environment['PATH']}"
+            result = run_playbook(playbook, cwd=ROOT, env=environment)
+            signals = [
+                line
+                for line in calls.read_text().splitlines()
+                if line.startswith(("pkill", "uwsm"))
+            ]
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 0, output)
+        self.assertEqual(
+            signals,
+            [
+                "pkill -TERM -x hyprlauncher",
+                "pkill -KILL -x hyprlauncher",
+                "uwsm app -t service -- hyprlauncher -d",
+            ],
+        )
+        self.assertIn("NEXT HANDLER RAN", output)
 
 
 class DotfilesTreeDefaultsTests(unittest.TestCase):

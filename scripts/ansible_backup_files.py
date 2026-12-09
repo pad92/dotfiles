@@ -36,7 +36,7 @@ SYSTEM_MANAGED_FILES = (
     "etc/lact/config.yaml",  # lact_config_path
     "etc/modprobe.d/iwlwifi.conf",  # iwlwifi_modprobe_path
     "etc/pacman.conf",  # package_manager
-    "etc/pam.d/system-local-login",  # gnome_keyring_pam_service
+    "etc/pam.d/login",  # gnome_keyring_pam_service
     "etc/sysctl.d/60-hardening.conf",  # hardening
     "etc/sysctl.d/70-bpf.conf",  # hardening
     "etc/systemd/resolved.conf.d/60-dotfiles-dns.conf",  # dns_resolved_dropin

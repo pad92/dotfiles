@@ -203,7 +203,7 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
                 f'ANSIBLE_VAULT_PASSWORD_FILE="{self.work}/.vault"', dry_run(target)
             )
 
-    def render_hardening(self, groups, ipv6_enabled=True):
+    def render_hardening(self, groups, ipv6_enabled=True, **variables):
         template = ROLES / "hardening/templates/hardening.conf.j2"
         output = self.work / "hardening.conf"
         self.run_play(
@@ -219,6 +219,7 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
                             "results": [{"stat": {"exists": False}}] * 4
                         },
                         "packages_selected_groups": groups,
+                        **variables,
                     },
                     "tasks": [
                         {
@@ -242,6 +243,26 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
         ]:
             with self.subTest(groups=groups):
                 self.assertIn(expected, self.render_hardening(groups))
+
+    # A one-run selection installs other groups; it must not turn off what
+    # the groups of the host need, such as the forwarding of a running Docker.
+    def test_one_run_selection_keeps_the_settings_of_the_host_groups(self):
+        host = ["01_base", "12_containers_docker", "21_steam"]
+        policy = self.render_hardening(
+            ["03_gtk"], packages_group_selection=["03_gtk"], packages_host_groups=host
+        )
+        self.assertIn("net.ipv4.ip_forward = 1", policy)
+        self.assertIn("vm.dirty_ratio = 10", policy)
+        self.assertIn("vm.max_map_count", policy)
+
+    def test_one_run_selection_adds_its_own_settings(self):
+        policy = self.render_hardening(
+            ["13_containers_podman"],
+            packages_group_selection=["13_containers_podman"],
+            packages_host_groups=["01_base"],
+        )
+        self.assertIn("net.ipv4.ip_forward = 1", policy)
+        self.assertNotIn("vm.dirty_ratio", policy)
 
     def test_ipv6_follows_the_host_switch(self):
         for enabled, expected in [(True, "0"), (False, "1")]:

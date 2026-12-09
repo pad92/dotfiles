@@ -359,6 +359,28 @@ Release history and changes planned for the next version.
 
 ### Fixed
 
+- **Review findings**:
+  - `docker`: a host without the `docker` group is skipped instead of failing
+    on the `user` task.
+  - `dns`: `resolvectl query` runs before `resolv.conf` is linked to the stub,
+    so a resolved that does not answer leaves the host its resolver.
+  - `vpn`: the role stops before writing when `resolvconf` is not the
+    `systemd-resolvconf` link (`vpn_resolvconf_path`).
+  - `hardening`: a one-run `packages_group_selection` no longer turns off
+    IPv4 forwarding or the Steam settings of the host groups.
+  - `gpu`: the initramfs is regenerated at the end of the role, so a later
+    role that fails cannot leave it with the old module options.
+  - `obs`: `v4l2loopback` is loaded only when the running kernel has it; the
+    run reports that it loads at the next boot otherwise.
+  - `agent_cli`: the Codex configuration is read with the Python of the
+    managed host, not the one that runs `ansible-playbook`.
+  - `dotfiles`: existing parent directories such as `~/.config` keep their
+    mode; `init.zsh` keeps the `ZSH` that `.zshrc` sets; a Hyprlauncher that
+    ignores `SIGTERM` is killed instead of failing the play; the Waybar
+    backlight module names no device.
+  - `11_hyprland` installs `network-manager-applet` for the `nm-applet`
+    autostart entry.
+  - `make clean` finds the backups of `/etc/pam.d/login`.
 - **Ansible**:
   - Missing official packages go to pacman again instead of yay.
   - No more `junk after the JSON data` or `PluginLoader` warnings.

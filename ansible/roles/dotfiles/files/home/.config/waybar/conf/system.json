@@ -60,7 +60,6 @@
     "tooltip-format-full": "Battery: full\nhealth: {health}% of design"
   },
   "backlight": {
-    "device": "intel_backlight",
     "format": "{icon}",
     "format-icons": ["", "", "", "", "", "", "", "", ""],
     "tooltip-format": "Brightness: {percent}%"

@@ -120,6 +120,27 @@
       'systemctl status systemd-resolved'.
   when: not ansible_check_mode
 
+# Asked over D-Bus, so the answer does not depend on resolv.conf: a resolved
+# that does not answer stops the play while the host still resolves through
+# its current file. localhost is synthesized by resolved and needs no network.
+- name: Check that systemd-resolved answers queries
+  ansible.builtin.command:
+    argv: [resolvectl, query, --legend=no, localhost]
+  changed_when: false
+  register: dns_resolved_query
+  failed_when: false
+  when: not ansible_check_mode
+
+- name: Require systemd-resolved to answer queries
+  ansible.builtin.assert:
+    quiet: true
+    that: dns_resolved_query.rc == 0
+    fail_msg: >-
+      systemd-resolved did not answer a query for localhost
+      ({{ dns_resolved_query.stderr | default('') | trim }}). Check
+      'systemctl status systemd-resolved' and 'resolvectl status'.
+  when: not ansible_check_mode
+
 - name: Read a regular resolv.conf
   ansible.builtin.slurp:
     src: '{{ dns_resolv_conf }}'
@@ -190,26 +211,6 @@
     state: link
     force: true
   when: dns_link_resolv_conf | bool
-
-# localhost is synthesized by resolved, so this needs no network and fails
-# only when resolved does not answer.
-- name: Check that systemd-resolved answers queries
-  ansible.builtin.command:
-    argv: [resolvectl, query, --legend=no, localhost]
-  changed_when: false
-  register: dns_resolved_query
-  failed_when: false
-  when: not ansible_check_mode
-
-- name: Require systemd-resolved to answer queries
-  ansible.builtin.assert:
-    quiet: true
-    that: dns_resolved_query.rc == 0
-    fail_msg: >-
-      systemd-resolved did not answer a query for localhost
-      ({{ dns_resolved_query.stderr | default('') | trim }}). Check
-      'systemctl status systemd-resolved' and 'resolvectl status'.
-  when: not ansible_check_mode
 
 - name: List the port 53 listeners after the switch
   ansible.builtin.command:

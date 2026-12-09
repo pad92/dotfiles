@@ -87,9 +87,9 @@ client that rewrote the file while connected. Run the role again after disconnec
 or set `dns_force_resolv_conf_link: true`.
 
 If the stub is missing once resolved has started, the play fails before the
-link. After the switch it runs `resolvectl query localhost`, which needs no
-network, and fails if resolved does not answer. The Docker settings are
-written last.
+link. It then runs `resolvectl query localhost`, which needs no network, and
+also fails before the link if resolved does not answer: `resolv.conf` is left
+as it was. The Docker settings are written last.
 
 ### Order
 

@@ -85,6 +85,13 @@ def headset_report(battery: dict, product: str = "HS70 <Pro> & Co") -> str:
 
 
 class ConventionTests(unittest.TestCase):
+    # The file is shared by every machine: Waybar picks the backlight that
+    # exists, where a device name would leave the module empty on a laptop
+    # whose panel is not driven by the Intel GPU.
+    def test_backlight_names_no_device(self):
+        backlight = json.loads(SYSTEM.read_text(encoding="utf-8"))["backlight"]
+        self.assertNotIn("device", backlight)
+
     def test_static_tooltips_follow_the_convention_and_format(self):
         for label, tooltip in tooltips().items():
             if "{calendar}" in tooltip or "enumerate" in label:

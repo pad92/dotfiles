@@ -37,3 +37,6 @@ argument_specs:
       vpn_unit_directory:
         type: path
         description: Directory where openfortivpn@.service is looked up.
+      vpn_resolvconf_path:
+        type: path
+        description: resolvconf command, which must be the systemd-resolvconf link to resolvectl.

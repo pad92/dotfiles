@@ -310,7 +310,8 @@ running without a profile (`Default`) is left alone.
 
 UWSM reads its environment files at session start, hence the reminder.
 Hyprlauncher is relaunched as a UWSM service, so Ansible does not wait for the
-launcher to exit.
+launcher to exit. A launcher that ignores `SIGTERM` for 5 s is killed, so the
+handlers that follow still run.
 
 `dotfiles_file_handlers` maps single files to handlers, for programs that do
 not watch their configuration:

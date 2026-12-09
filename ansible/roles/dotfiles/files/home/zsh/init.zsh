@@ -1,4 +1,7 @@
-export ZSH="${HOME}/.local/share/dotfiles/zsh"
+# .zshrc sets ZSH to the deployed tree (dotfiles_zsh_home); the path below is
+# only the fallback for a shell that sources this file directly.
+: "${ZSH:=${HOME}/.local/share/dotfiles/zsh}"
+export ZSH
 
 # Create cache dir and completions subdir if not exist
 ZSH_CACHE_DIR="${HOME}/.zcache"

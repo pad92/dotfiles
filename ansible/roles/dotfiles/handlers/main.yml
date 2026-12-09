@@ -32,13 +32,15 @@
         exit 0
       fi
 
+      # A launcher that ignores SIGTERM for 5 s is killed: failing here would
+      # end the play before the handlers that follow.
       pkill -TERM -x hyprlauncher || true
       attempts=0
       while pgrep -x hyprlauncher >/dev/null; do
         attempts=$((attempts + 1))
         if [ "$attempts" -ge 50 ]; then
-          echo "Hyprlauncher did not stop after SIGTERM" >&2
-          exit 1
+          pkill -KILL -x hyprlauncher || true
+          break
         fi
         sleep 0.1
       done

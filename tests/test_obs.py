@@ -17,7 +17,10 @@ from ansible_test_environment import (
     ansible_test_environment,
     ansible_tree,
     load_module,
+    local_play,
+    play_output,
     run_playbook,
+    write_playbook,
 )
 
 ROLE = ROOT / "ansible/roles/obs"
@@ -1283,6 +1286,41 @@ class ConfigOwnershipTests(unittest.TestCase):
             ]
             self.assertEqual(len(backups), 1)
             self.assertEqual(backups[0].read_text(), "edited in OBS\n")
+
+
+# The module is loaded only when the running kernel has it, so a kernel
+# upgrade without a reboot does not stop the play in the middle of site.yml.
+class VirtualCamLoadTests(unittest.TestCase):
+    FIRST = "Check that the running kernel has v4l2loopback"
+
+    def run_load(self, modinfo_rc):
+        tasks = yaml.safe_load((ROLE / "tasks/virtualcam.yml").read_text())
+        names = [task["name"] for task in tasks]
+        tasks = tasks[names.index(self.FIRST) :]
+        for task in tasks:
+            # Loading a kernel module needs root: keep the role's condition.
+            if task.pop("community.general.modprobe", None):
+                task["ansible.builtin.debug"] = {"msg": "LOAD v4l2loopback"}
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            modinfo = work / "bin/modinfo"
+            modinfo.parent.mkdir()
+            modinfo.write_text(f"#!/bin/sh\nexit {modinfo_rc}\n")
+            modinfo.chmod(0o755)
+            playbook = write_playbook(work / "play.yml", [local_play(tasks=tasks)])
+            environment = ansible_test_environment(work)
+            environment["PATH"] = f"{modinfo.parent}:{environment['PATH']}"
+            return play_output(self, run_playbook(playbook, env=environment))
+
+    def test_module_of_the_running_kernel_is_loaded(self):
+        output = self.run_load(0)
+        self.assertIn("LOAD v4l2loopback", output)
+        self.assertNotIn("not loaded now", " ".join(output.split()))
+
+    def test_missing_module_is_reported_and_the_play_goes_on(self):
+        output = self.run_load(1)
+        self.assertNotIn("LOAD v4l2loopback", output)
+        self.assertIn("not loaded now", " ".join(output.split()))
 
 
 class ProfileContractTests(unittest.TestCase):

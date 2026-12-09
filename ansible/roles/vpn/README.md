@@ -7,6 +7,10 @@ instance, and lets the local users start and stop it.
 
 - `openfortivpn`, installed by the `23_vpn` package group. `site.yml` runs the
   role only on hosts that select it.
+- `systemd-resolvconf`, which the
+  [install guide](../../../dist/arch/install.md) installs. No package group
+  lists it, because it replaces `openresolv`; the role stops before writing
+  anything when `resolvconf` is another program.
 - `vault_vpn_gateway_host` in the Ansible Vault. Without it the role changes
   nothing and leaves the files of an earlier run in place.
 - Privilege escalation (`become: true`).
@@ -26,6 +30,7 @@ instance, and lets the local users start and stop it.
 | `vpn_waybar_config`   | `/etc/openfortivpn/waybar.json`                             | File read by the Waybar `VPN` module.                                                               |
 | `vpn_users`           | `["{{ ansible_facts['user_id'] }}"]`                        | Users allowed to start and stop the unit. A non-empty list of names matching `^[a-z_][a-z0-9_-]*$`. |
 | `vpn_unit_directory`  | `/usr/lib/systemd/system`                                   | Where the `openfortivpn@.service` unit is looked up. The play fails when it is missing.             |
+| `vpn_resolvconf_path` | `/usr/bin/resolvconf`                                       | `resolvconf` command. The play fails unless it is the `systemd-resolvconf` link to `resolvectl`.    |
 
 The gateway comes from `vault_vpn_gateway_host` and `vault_vpn_gateway_port`
 in `ansible/group_vars/all/vault_vpn.yml`, a Vault file that Git ignores. See

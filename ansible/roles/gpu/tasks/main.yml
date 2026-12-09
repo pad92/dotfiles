@@ -96,3 +96,9 @@
     - packages_selected_groups is defined
     - not item.enabled | bool
   notify: Regenerate Arch initramfs
+
+# The option files are compared with their content: once written, a later run
+# notifies nothing. Left to the end of the play, the handler would be lost for
+# good when a later role fails, and the initramfs would keep the old options.
+- name: Regenerate the initramfs before the next role
+  ansible.builtin.meta: flush_handlers

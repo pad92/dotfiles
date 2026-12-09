@@ -33,9 +33,29 @@
     group: root
     mode: '0644'
 
+# After a kernel upgrade without a reboot, or a failed DKMS build, the running
+# kernel has no v4l2loopback: loading it would stop the whole play, while the
+# files above already load it at the next boot.
+- name: Check that the running kernel has v4l2loopback
+  ansible.builtin.command:
+    argv: [modinfo, --field, filename, v4l2loopback]
+  register: obs_v4l2loopback_modinfo
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Report that v4l2loopback loads at the next boot
+  ansible.builtin.debug:
+    msg: >-
+      The running kernel has no v4l2loopback module, so the virtual camera is
+      not loaded now. Reboot, or check the v4l2loopback-dkms build if it is
+      still missing afterwards.
+  when: obs_v4l2loopback_modinfo.rc != 0
+
 # modprobe reads the options file; a module loaded earlier keeps its old
 # options until it is reloaded, which the handler reports instead of forcing.
 - name: Load v4l2loopback now
   community.general.modprobe:
     name: v4l2loopback
     state: present
+  when: obs_v4l2loopback_modinfo.rc == 0
