@@ -134,6 +134,8 @@ dotfiles_files:
   - .config/code-flags.conf
   - .config/codium-flags.conf
   - .config/electron-flags.conf
+  - .config/hyprland-mimeapps.list
+  - .config/hyprland-xdg-terminals.list
   - .config/user-dirs.conf
   - .config/user-dirs.locale
   - .config/autostart/nm-applet.desktop

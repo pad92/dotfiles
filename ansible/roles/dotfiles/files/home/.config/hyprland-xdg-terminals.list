@@ -1,0 +1,3 @@
+# Terminal that xdg-terminal-exec starts in a Hyprland session (Luciole's
+# "Open in terminal"). Without it, the first installed terminal wins.
+Alacritty.desktop

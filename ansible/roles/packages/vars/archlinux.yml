@@ -258,6 +258,8 @@ packages_family_groups:
       - terraform
     20_apps:
       - alacritty
+      # Video thumbnails in Luciole, the Hyprland file manager.
+      - ffmpegthumbnailer
       - firefox-i18n-en-us
       - firefox-i18n-fr
       - fwupd
@@ -271,7 +273,9 @@ packages_family_groups:
       - gst-plugins-good
       - gst-plugins-ugly
       - gstreamer
-      - nautilus
+      # Wayland file manager of Hyprland (SUPER+E). Nautilus is no longer
+      # listed: GNOME's group still installs it.
+      - luciole
       - neovim
       - pavucontrol
       - proton-pass-cli-bin
@@ -282,6 +286,9 @@ packages_family_groups:
       - vscodium-bin
       - vscodium-bin-marketplace
       - wget
+      # Opens the terminal that ~/.config/hyprland-xdg-terminals.list names,
+      # for Luciole's "Open in terminal".
+      - xdg-terminal-exec
     21_steam:
       - ananicy-cpp
       - discord
@@ -314,7 +321,7 @@ packages_family_groups:
     23_vpn:
       - openfortivpn
     # 3D printing: the slicer and F3D, a viewer whose thumbnailers preview
-    # STL, STEP and 3MF files in Nautilus (configured by the print3d role).
+    # STL, STEP and 3MF files in the file manager (configured by the print3d role).
     24_3dprint:
       - f3d
       - prusa-slicer
