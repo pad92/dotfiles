@@ -1,7 +1,7 @@
 ---
-# Nautilus never retries a file listed under fail/ and keeps old previews, so
-# the user's cache is cleared for the new F3D settings to take effect. GNOME
-# recreates the directories (mode 0700) on its next thumbnail. The cache
+# The file managers never retry a file listed under fail/ and keep old
+# previews, so the user's cache is cleared for the new F3D settings to take
+# effect. They recreate the directories (mode 0700) on their next thumbnail. The cache
 # belongs to the SSH user, who removes it without root.
 - name: Clear the GNOME thumbnail cache
   ansible.builtin.file:

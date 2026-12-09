@@ -222,6 +222,9 @@ packages_family_groups:
       - hyprpwcenter
       - hyprsysteminfo
       - imagemagick
+      # Wayland file manager (SUPER+E). Nautilus is no longer listed: GNOME's
+      # group installs it, and packages_protected keeps reconciles off it.
+      - luciole
       - mako
       - noto-fonts-emoji
       - nwg-displays
@@ -244,6 +247,9 @@ packages_family_groups:
       - wlogout
       - xdg-desktop-portal-gtk
       - xdg-desktop-portal-hyprland
+      # Opens the terminal that ~/.config/hyprland-xdg-terminals.list names,
+      # for Luciole's "Open in terminal".
+      - xdg-terminal-exec
     12_containers_docker:
       - docker
       - docker-buildx
@@ -258,6 +264,8 @@ packages_family_groups:
       - terraform
     20_apps:
       - alacritty
+      # Video thumbnails in Luciole and Nautilus.
+      - ffmpegthumbnailer
       - firefox-i18n-en-us
       - firefox-i18n-fr
       - fwupd
@@ -271,7 +279,6 @@ packages_family_groups:
       - gst-plugins-good
       - gst-plugins-ugly
       - gstreamer
-      - nautilus
       - neovim
       - pavucontrol
       - proton-pass-cli-bin
@@ -314,7 +321,8 @@ packages_family_groups:
     23_vpn:
       - openfortivpn
     # 3D printing: the slicer and F3D, a viewer whose thumbnailers preview
-    # STL, STEP and 3MF files in Nautilus (configured by the print3d role).
+    # STL, STEP and 3MF files in the file manager (configured by the print3d
+    # role).
     24_3dprint:
       - f3d
       - prusa-slicer

@@ -4,11 +4,11 @@ galaxy_info:
   author: pad
   description: >-
     Installs PrusaSlicer and F3D, and enables F3D thumbnails of 3D files in
-    Nautilus.
+    Luciole and Nautilus.
   license: Unlicense
   min_ansible_version: '2.21'
   platforms:
     - name: ArchLinux
       versions: [all]
-  galaxy_tags: [3dprinting, nautilus, thumbnails]
+  galaxy_tags: [3dprinting, luciole, nautilus, thumbnails]
 dependencies: []

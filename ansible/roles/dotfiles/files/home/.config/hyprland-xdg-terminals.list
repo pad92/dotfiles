@@ -1,0 +1,4 @@
+# Terminal that xdg-terminal-exec starts in a Hyprland session (Luciole's
+# "Open in terminal"). Without it, the first installed terminal wins. Keep it
+# in step with TERMINAL in ~/.config/uwsm/env, which SUPER+Return opens.
+Alacritty.desktop

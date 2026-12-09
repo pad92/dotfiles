@@ -1,0 +1,4 @@
+# Read before mimeapps.list when XDG_CURRENT_DESKTOP is Hyprland, so Luciole
+# opens folders there while a GNOME session keeps Nautilus.
+[Default Applications]
+inode/directory=dev.noctalia.luciole.desktop

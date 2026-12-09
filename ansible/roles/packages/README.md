@@ -27,7 +27,7 @@ packages are built with `yay`.
 | `packages_razer_usb_vendor_id`      | `'1532'`                                                                                                   | Razer's USB vendor ID. Keep it quoted: an integer disables the detection.                                    |
 | `packages_usb_sysfs_devices`        | `/sys/bus/usb/devices`                                                                                     | Where the USB devices are read.                                                                              |
 | `packages_gaming_required_packages` | `[ananicy-cpp, power-profiles-daemon, python-gobject]`                                                     | Packages the `gaming` role checks before configuring services. `vars/cachyos.yml` adds two more.             |
-| `packages_protected`                | `[]`                                                                                                       | Extra packages that removals never touch.                                                                    |
+| `packages_protected`                | `[nautilus]`                                                                                               | Extra packages that removals never touch.                                                                    |
 
 External variable:
 

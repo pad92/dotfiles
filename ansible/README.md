@@ -308,4 +308,4 @@ their tags, `when` conditions and `become` setting.
 | [`audio`](roles/audio/README.md)                       | Write the PipeWire and WirePlumber user configuration: clean microphone and voice effects.  |
 | [`agent_cli`](roles/agent_cli/README.md)               | Set the Claude Code and Codex status lines and Claude Code token savings.                   |
 | [`obs`](roles/obs/README.md)                           | Configure OBS Studio and its virtual camera for `22_obs`.                                   |
-| [`print3d`](roles/print3d/README.md)                   | Configure F3D thumbnails of 3D files for Nautilus, for `24_3dprint` (tag `3dprint`).        |
+| [`print3d`](roles/print3d/README.md)                   | Configure F3D thumbnails of 3D files, for `24_3dprint` (tag `3dprint`).                     |
