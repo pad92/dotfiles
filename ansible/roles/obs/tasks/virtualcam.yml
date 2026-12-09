@@ -50,7 +50,11 @@
       The running kernel has no v4l2loopback module, so the virtual camera is
       not loaded now. Reboot, or check the v4l2loopback-dkms build if it is
       still missing afterwards.
-  when: obs_v4l2loopback_modinfo.rc != 0
+  # A module loaded at boot stays in memory after a kernel package upgrade
+  # has removed its file: the camera works, so there is nothing to report.
+  when:
+    - obs_v4l2loopback_modinfo.rc != 0
+    - not obs_v4l2loopback_module.stat.exists
 
 # modprobe reads the options file; a module loaded earlier keeps its old
 # options until it is reloaded, which the handler reports instead of forcing.

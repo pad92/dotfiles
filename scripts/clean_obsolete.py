@@ -52,6 +52,7 @@ listed before anything changes, and --dry-run only lists.
 """
 
 import argparse
+import errno
 import importlib.util
 import os
 import re
@@ -234,8 +235,9 @@ def is_broken_link(path: Path, mount_points: frozenset[Path] = frozenset()) -> b
         return False
     except FileNotFoundError:
         pass
-    except OSError:
-        return False
+    except OSError as error:
+        # A loop of links can never resolve, whatever gets mounted later.
+        return error.errno == errno.ELOOP
     return absence_is_certain(Path(os.path.realpath(path)), mount_points)
 
 

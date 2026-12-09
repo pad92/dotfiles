@@ -170,6 +170,7 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
 
     # pacman is a stand-in that previews the transaction it is asked for and
     # records every call: nothing here may reach the packages of the host.
+    @unittest.skipUnless(COLLECTIONS.is_dir(), "requires pinned Ansible collections")
     def test_reconcile_never_removes_configured_protected_packages(self):
         # Up to the removal itself; the state file that follows is not at stake.
         tasks = yaml.safe_load((ROLES / "packages/tasks/reconcile.yml").read_text())

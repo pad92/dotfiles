@@ -116,7 +116,9 @@ def run_playbook(
 ) -> subprocess.CompletedProcess[str]:
     """Run ansible-playbook and capture its output; the caller checks the result.
 
-    inventory=None leaves the inventory options to the arguments.
+    inventory=None leaves the inventory options to the arguments. Standard
+    input is closed: ansible.builtin.pause would otherwise wait for an answer
+    when the tests run from a terminal.
     """
     command = [ANSIBLE_PLAYBOOK]
     if inventory is not None:
@@ -125,6 +127,7 @@ def run_playbook(
         [*command, str(playbook), *arguments],
         cwd=cwd,
         env=dict(env),
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
         timeout=PLAYBOOK_TIMEOUT,

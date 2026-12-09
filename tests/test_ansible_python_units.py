@@ -170,6 +170,7 @@ class PackageFilterTests(unittest.TestCase):
             filters.graphics_controllers_found([{"class": "0x030000"}, "bad"])
         )
         self.assertFalse(filters.graphics_controllers_found([{"class": "0x040300"}]))
+        self.assertFalse(filters.graphics_controllers_found(42))
 
     def test_display_controller_class_counts_as_a_gpu(self):
         # 0380 is the class of some discrete GPUs in hybrid laptops.
@@ -190,7 +191,6 @@ class PackageFilterTests(unittest.TestCase):
             ),
             ["08_amd"],
         )
-        self.assertFalse(filters.graphics_controllers_found(42))
 
     def test_sysfs_detection_only_trusts_all_amd_controllers(self):
         amd = {"class": "0x030000", "vendor": "0x1002"}

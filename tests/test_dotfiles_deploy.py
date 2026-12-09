@@ -401,11 +401,9 @@ class HyprlauncherHandlerTests(unittest.TestCase):
             environment = ansible_test_environment(work)
             environment["PATH"] = f"{fake_bin}:{environment['PATH']}"
             result = run_playbook(playbook, cwd=ROOT, env=environment)
-            signals = [
-                line
-                for line in calls.read_text().splitlines()
-                if line.startswith(("pkill", "uwsm"))
-            ]
+            recorded = calls.read_text().splitlines()
+            signals = [line for line in recorded if line.startswith(("pkill", "uwsm"))]
+            after_kill = recorded[recorded.index("pkill -KILL -x hyprlauncher") + 1 :]
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode, 0, output)
         self.assertEqual(
@@ -416,6 +414,11 @@ class HyprlauncherHandlerTests(unittest.TestCase):
                 "uwsm app -t service -- hyprlauncher -d",
             ],
         )
+        # The kill takes a moment: the handler looks for the process again
+        # before the new instance starts, and gives up after a bounded wait.
+        waits = after_kill[: after_kill.index(signals[-1])]
+        self.assertIn("pgrep -x hyprlauncher", waits)
+        self.assertLessEqual(waits.count("sleep 0.1"), 10)
         self.assertIn("NEXT HANDLER RAN", output)
 
 

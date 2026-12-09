@@ -96,6 +96,18 @@ class HomeBrokenLinkTests(HomeTestCase):
         clean.apply(plan, self.root)
         self.assertTrue(link.is_symlink())
 
+    # A loop can never resolve: it is broken, unlike an unreadable target.
+    def test_removes_a_link_loop(self):
+        loop = self.link(".config/hypr/loop.lua", "loop.lua")
+        first = self.link(".config/hypr/first.lua", "second.lua")
+        second = self.link(".config/hypr/second.lua", "first.lua")
+
+        links = clean.home_broken_links(self.home, self.config())
+
+        self.assertEqual(links, sorted([loop, first, second]))
+        clean.apply(clean.Plan(paths=links), self.root)
+        self.assertFalse(any(link.is_symlink() for link in links))
+
     def test_keeps_a_link_into_an_unplugged_medium(self):
         self.link(".config/hypr/wall.png", "/run/media/nobody/USB-absent/wall.png")
 

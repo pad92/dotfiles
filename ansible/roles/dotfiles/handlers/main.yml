@@ -40,6 +40,13 @@
         attempts=$((attempts + 1))
         if [ "$attempts" -ge 50 ]; then
           pkill -KILL -x hyprlauncher || true
+          # The kill takes a moment: starting the new instance while the old
+          # one still holds its socket would leave no launcher at all.
+          attempts=0
+          while [ "$attempts" -lt 10 ] && pgrep -x hyprlauncher >/dev/null; do
+            attempts=$((attempts + 1))
+            sleep 0.1
+          done
           break
         fi
         sleep 0.1
