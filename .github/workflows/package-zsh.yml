@@ -32,7 +32,7 @@ permissions:
 
 jobs:
   package:
-    # Skip on non-GitHub forges (e.g. Gitea, which also scans .github/workflows).
+    # Skip on non-GitHub forges (e.g. Forgejo, which also scans .github/workflows).
     if: ${{ github.server_url == 'https://github.com' }}
     runs-on: ubuntu-latest
     steps:

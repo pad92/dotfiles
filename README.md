@@ -376,7 +376,7 @@ locally. Commits stay fast: the suite takes minutes. It needs coverage.py
 up before this hook moved needs `pre-commit install` again to install the
 pre-push hook.
 
-GitLab, GitHub, and Gitea share the scripts in [`scripts/ci/`](./scripts/ci/);
+GitLab, GitHub, and Forgejo share the scripts in [`scripts/ci/`](./scripts/ci/);
 see the [GitHub workflows](./.github/workflows/README.md) and
 [GitLab CI](./.gitlab/README.md) documentation. Pushing a `v*` tag publishes a
 release with the matching [changelog](./CHANGELOG.md) section. The repository

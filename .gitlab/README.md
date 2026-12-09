@@ -2,7 +2,7 @@
 
 This page documents the root-level [`.gitlab-ci.yml`](../.gitlab-ci.yml). The
 repository is also hosted on GitHub ([`.github/workflows/`](../.github/workflows))
-and on a self-hosted Gitea instance. The documentation site and the scripts of
+and on a self-hosted Forgejo instance. The documentation site and the scripts of
 [`scripts/ci/`](../scripts/ci) are shared by every forge and documented once,
 on the GitHub Actions page: see
 [Documentation site](../.github/workflows/README.md#documentation-site) and
