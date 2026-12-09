@@ -5,8 +5,8 @@ groups, applies the system settings and deploys the home directory files. The
 controller pushes everything over SSH, so a managed node needs no clone of
 this repository.
 
-Supported distributions: Arch Linux and CachyOS, Debian and Ubuntu, and
-Fedora. Some roles only act on Arch Linux; their README says so.
+Supported distributions: Arch Linux and CachyOS. The playbook stops on any
+other one.
 
 The documentation goes from the general to the specific:
 

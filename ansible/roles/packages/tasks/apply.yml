@@ -1,13 +1,4 @@
 ---
-- name: Refresh Debian package metadata
-  ansible.builtin.apt:
-    update_cache: true
-    cache_valid_time: 3600
-  when:
-    - ansible_facts['os_family'] == 'Debian'
-    - packages_missing | default([]) | length > 0
-    - packages_selected_groups | length > 0
-
 - name: Upgrade installed Arch packages when requested
   community.general.pacman:
     upgrade: true
@@ -24,15 +15,6 @@
   when:
     - ansible_facts['os_family'] == 'Archlinux'
     - packages_arch_repository | default([]) | length > 0
-
-- name: Install selected packages from other Linux repositories
-  ansible.builtin.package:
-    name: '{{ packages_missing }}'
-    state: present
-  when:
-    - ansible_facts['os_family'] != 'Archlinux'
-    - packages_missing | default([]) | length > 0
-    - packages_selected_groups | length > 0
 
 - name: Check for existing AUR helpers
   ansible.builtin.command:
@@ -256,10 +238,7 @@
 - name: Find desired packages still missing
   ansible.builtin.set_fact:
     packages_missing_after: >-
-      {{ (packages_arch_unsatisfied_after.stdout_lines | default([])
-          if ansible_facts['os_family'] == 'Archlinux'
-          else packages_desired | difference(packages_installed_after))
-         | sort }}
+      {{ packages_arch_unsatisfied_after.stdout_lines | default([]) | sort }}
   when: packages_selected_groups | length > 0
   tags: [yay]
 

@@ -58,12 +58,10 @@
       ansible.builtin.assert:
         that:
           - ansible_facts['system'] == 'Linux'
-          - >-
-            ansible_facts['os_family'] == 'Archlinux' or
-            ansible_facts['distribution'] in ['Debian', 'Ubuntu', 'Fedora']
+          - ansible_facts['os_family'] == 'Archlinux'
         fail_msg: >-
-          This playbook currently supports Arch Linux/CachyOS, Debian/Ubuntu,
-          and Fedora. Add package mappings before using another distribution.
+          This playbook only supports Arch Linux and CachyOS: no other
+          distribution has package lists.
       tags: [always]
 
     # Read-only. Several roles read packages_selected_groups, so it is computed
@@ -143,8 +141,7 @@
         - packages_action | default('install') != 'plan'
         - ansible_facts['os_family'] == 'Archlinux'
       tags: [system, wireless_regdom]
-    # Arch's login PAM file includes system-local-login; Debian and Fedora
-    # configure pam_gnome_keyring through their own PAM tools.
+    # Arch's login PAM file includes system-local-login.
     - role: gnome_keyring
       when:
         - packages_action | default('install') != 'plan'

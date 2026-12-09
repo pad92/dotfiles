@@ -322,6 +322,11 @@ Release history and changes planned for the next version.
 
 ### Removed
 
+- **Debian, Ubuntu and Fedora**: the playbook stops on any distribution other
+  than Arch Linux and CachyOS. Their package lists, the `apt` and generic
+  package tasks and the removal without a transaction preview are gone, and
+  the roles declare Arch Linux only. `audio_rnnoise_enabled` defaults to
+  `true`.
 - **More compatibility code**: `lact` no longer renames the `Balance`,
   `Silence`, `Performance` and `Jeux-perf` profiles, no longer recognizes the
   AMD values of earlier releases, and no longer repairs the case of GPU IDs

@@ -21,8 +21,7 @@ you pass:
    the account whose home the roles configure. It then runs the
    [hostname check](README.md#hostname-check).
 3. With the OBS profile only, an assert requires Arch Linux or CachyOS.
-4. An assert requires a supported distribution: Arch Linux or CachyOS,
-   Debian, Ubuntu or Fedora.
+4. An assert requires a supported distribution: Arch Linux or CachyOS.
 5. `ansible.builtin.include_role` runs the `selection` tasks of the `packages`
    role. This step reads the host without changing it and sets
    `packages_selected_groups` for the roles that need it.

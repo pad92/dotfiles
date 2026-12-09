@@ -18,8 +18,7 @@ On the target:
 
 - Arch Linux or CachyOS. For a fresh Arch system, follow the
   [Arch installation guide](./dist/arch/install.md) first. The playbook
-  also accepts Debian, Ubuntu and Fedora, with fewer package groups: Debian
-  and Ubuntu define no Hyprland group, and several roles act on Arch only.
+  stops on any other distribution.
 - A regular user with `sudo` access.
 - An SSH server that accepts your key. No role configures `sshd`.
 - Network access to GitHub, to clone the pinned Zsh and Vim plugins.

@@ -145,9 +145,7 @@ class AudioRoleTests(unittest.TestCase):
         self.environment["ANSIBLE_ROLES_PATH"] = str(ROOT / "ansible/roles")
         self.path = f"{binary}:{os.environ['PATH']}"
 
-    def run_role(
-        self, os_family="Archlinux", groups=("26_voice_effects",), succeed=True, **extra
-    ):
+    def run_role(self, groups=("26_voice_effects",), succeed=True, **extra):
         playbook = write_playbook(
             self.work / "play.yml",
             [
@@ -163,7 +161,7 @@ class AudioRoleTests(unittest.TestCase):
                         {
                             "name": "Provide isolated facts",
                             "ansible.builtin.set_fact": {
-                                "ansible_facts": {"os_family": os_family}
+                                "ansible_facts": {"os_family": "Archlinux"}
                             },
                         }
                     ],
@@ -212,10 +210,10 @@ class AudioRoleTests(unittest.TestCase):
                 }
             ],
         }
-        for os_family in ("Archlinux", "Debian"):
-            with self.subTest(os_family=os_family):
+        for rnnoise in (True, False):
+            with self.subTest(rnnoise=rnnoise):
                 self.run_role(
-                    os_family=os_family,
+                    audio_rnnoise_enabled=rnnoise,
                     audio_voice_effects=[*DEFAULTS["audio_voice_effects"], quoted],
                 )
                 for path in [*self.pipewire.iterdir(), *self.wireplumber.iterdir()]:
@@ -288,7 +286,7 @@ class AudioRoleTests(unittest.TestCase):
         self.assertFalse(self.log.exists())
 
     def test_without_rnnoise_the_echo_canceller_is_the_clean_source(self):
-        self.run_role(os_family="Debian")
+        self.run_role(audio_rnnoise_enabled=False)
         echo = (self.pipewire / "20-echo-cancel.conf").read_text()
         self.assertNotIn("filter-chain", echo)
         self.assert_smart_filter_chain(echo, ["voice.clean"])

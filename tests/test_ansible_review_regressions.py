@@ -23,12 +23,12 @@ ROLES = ROOT / "ansible/roles"
 MARKER = "dotfiles-play-continued"
 
 
-def fedora_facts(hostname="fixture"):
+def arch_facts(hostname="fixture"):
     return {
-        "os_family": "RedHat",
-        "distribution": "Fedora",
-        "distribution_version": "43",
-        "distribution_major_version": "43",
+        "os_family": "Archlinux",
+        "distribution": "Archlinux",
+        "distribution_version": "rolling",
+        "distribution_major_version": "rolling",
         "hostname": hostname,
     }
 
@@ -61,7 +61,7 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
                 "connection": "local",
                 "gather_facts": False,
                 "vars": {
-                    "ansible_facts": fedora_facts(),
+                    "ansible_facts": arch_facts(),
                     "packages_group_selection": [],
                     "packages_state_directory": str(self.work / "state"),
                     **extra_vars,
@@ -116,6 +116,44 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
         )
         self.assertIn("cannot run with tag selection", output)
 
+    # Only Arch Linux and CachyOS have package lists: another distribution
+    # stops before any role instead of running the few roles that would act.
+    def test_site_only_accepts_the_arch_family(self):
+        site = yaml.safe_load((ROOT / "ansible/site.yml").read_text())
+        guard = next(
+            task
+            for task in site[0]["pre_tasks"]
+            if task.get("name") == "Require a supported Linux distribution family"
+        )
+        for family, distribution, supported in [
+            ("Archlinux", "Archlinux", True),
+            ("Archlinux", "CachyOS", True),
+            ("Debian", "Debian", False),
+            ("Debian", "Ubuntu", False),
+            ("RedHat", "Fedora", False),
+        ]:
+            with self.subTest(distribution=distribution):
+                output = self.run_play(
+                    [
+                        {
+                            "hosts": "localhost",
+                            "gather_facts": False,
+                            "vars": {
+                                "ansible_facts": {
+                                    "system": "Linux",
+                                    "os_family": family,
+                                    "distribution": distribution,
+                                }
+                            },
+                            "tasks": [guard],
+                        }
+                    ],
+                    expect_success=supported,
+                )
+                self.assertEqual(
+                    "only supports Arch Linux and CachyOS" in output, not supported
+                )
+
     def test_make_plan_rejects_extra_arguments(self):
         for arguments in ["--tags dotfiles", "-e packages_action=install"]:
             with self.subTest(arguments=arguments):
@@ -130,8 +168,23 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("make plan takes no ANSIBLE_ARGS", result.stderr)
 
-    @unittest.skipUnless(COLLECTIONS.is_dir(), "requires pinned Ansible collections")
+    # pacman is a stand-in that previews the transaction it is asked for and
+    # records every call: nothing here may reach the packages of the host.
     def test_reconcile_never_removes_configured_protected_packages(self):
+        # Up to the removal itself; the state file that follows is not at stake.
+        tasks = yaml.safe_load((ROLES / "packages/tasks/reconcile.yml").read_text())
+        last = "Remove obsolete managed packages on Arch Linux"
+        tasks = tasks[: [task["name"] for task in tasks].index(last) + 1]
+        fake_bin = self.work / "bin"
+        fake_bin.mkdir()
+        calls = self.work / "pacman.calls"
+        pacman = fake_bin / "pacman"
+        pacman.write_text(
+            "#!/bin/sh\n"
+            f'echo "$*" >> "{calls}"\n'
+            'case "$1" in -Rs) shift 4; printf "%s\\n" "$@";; esac\n'
+        )
+        pacman.chmod(0o755)
         output = self.run_play(
             [
                 {
@@ -139,33 +192,38 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
                     "connection": "local",
                     "gather_facts": False,
                     "vars": {
-                        "ansible_facts": {"os_family": "Debian"},
+                        "ansible_facts": {"os_family": "Archlinux"},
                         "packages_action": "reconcile",
                         "packages_state_valid": True,
                         "packages_missing_after": [],
                         "packages_selected_groups": ["01_base"],
+                        "packages_family_groups": {"Archlinux": {"01_base": ["jq"]}},
                         "packages_desired": ["jq"],
                         "packages_installed_after": ["jq", "kept-tool", "old-tool"],
                         "packages_owned_after": ["kept-tool", "old-tool"],
                         "packages_protected": ["kept-tool"],
                     },
                     "tasks": [
-                        {
-                            "ansible.builtin.include_tasks": str(
-                                ROLES / "packages/tasks/reconcile.yml"
-                            )
-                        },
+                        *tasks,
                         {
                             "ansible.builtin.assert": {
-                                "that": "packages_removal_candidates == ['old-tool']"
+                                "that": [
+                                    "packages_removal_candidates == ['old-tool']",
+                                    "packages_removal_preview_safe",
+                                ]
                             }
                         },
                     ],
                 }
             ],
-            "--check",
+            env={"PATH": f"{fake_bin}:{os.environ['PATH']}"},
         )
         self.assertIn("All assertions passed", output)
+        # The preview is the only call: without REMOVE typed, nothing is removed.
+        self.assertEqual(
+            calls.read_text().splitlines(),
+            ["-Rs --print --print-format %n -- old-tool"],
+        )
 
     # A fresh clone has no .vault file and must still run.
     def test_repository_config_does_not_require_a_vault_password_file(self):

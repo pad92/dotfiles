@@ -29,7 +29,7 @@ config in this repository. Click it for the full-size still.
 - A Gruvbox Dark palette shared by Hyprland, Waybar, Mako, Hyprlock, tmux,
   Neovim, and Vim.
 - One Ansible playbook for packages, system settings, and dotfiles on Arch
-  Linux/CachyOS, Debian/Ubuntu, and Fedora.
+  Linux and CachyOS.
 - Gaming and GPU tuning: `ananicy-cpp`, `power-profiles-daemon`, AMD CPU
   settings, and LACT profiles for AMD and NVIDIA.
 - Motherboard fan curves per host, run by the fan chip itself (`nct6775`).

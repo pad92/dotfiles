@@ -108,38 +108,13 @@
          else [] }}
   when: ansible_facts['os_family'] == 'Archlinux'
 
-- name: Confirm removal of other managed packages on Debian and Fedora
-  ansible.builtin.pause:
-    prompt: >-
-      Remove obsolete managed packages {{ packages_removal_candidates | join(', ')
-      }}?
-      Type REMOVE to confirm
-  register: packages_family_removal_prompt
-  when:
-    - not ansible_check_mode
-    - ansible_facts['os_family'] != 'Archlinux'
-    - packages_action == 'reconcile'
-    - packages_removal_candidates | default([]) | length > 0
-
-- name: Remove obsolete packages on Debian and Fedora
-  ansible.builtin.package:
-    name: '{{ packages_removal_candidates }}'
-    state: absent
-  when:
-    - not ansible_check_mode
-    - ansible_facts['os_family'] != 'Archlinux'
-    - packages_action == 'reconcile'
-    - packages_removal_candidates | default([]) | length > 0
-    - packages_family_removal_prompt.user_input | default('') == 'REMOVE'
-
 - name: Refresh package inventory after removal
   ansible.builtin.package_facts:
     manager: auto
   when:
     - not ansible_check_mode
     - packages_action == 'reconcile'
-    - (packages_graphics_removal_prompt.user_input | default('')) == 'REMOVE' or
-      (packages_family_removal_prompt.user_input | default('')) == 'REMOVE'
+    - packages_graphics_removal_prompt.user_input | default('') == 'REMOVE'
 
 - name: Snapshot final package inventory
   ansible.builtin.set_fact:
