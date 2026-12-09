@@ -516,19 +516,48 @@ class ModuleTests(unittest.TestCase):
             target.write_text("new")
             raise subprocess.CalledProcessError(1, ["generator"])
 
-        with patch.object(initramfs.subprocess, "run", side_effect=generate):
+        with patch.object(files.subprocess, "run", side_effect=generate):
             result = self.invoke(
                 initramfs, {"generator": "dracut", "report_roots": [str(self.root)]}
             )
         self.assertTrue(result.failed)
         self.assertIn(str(target), result.data["changed_files"])
 
+    def test_generator_failure_reports_the_command_output(self):
+        def fail(*args, **kwargs):
+            raise subprocess.CalledProcessError(
+                1, args[0], output="building image", stderr="ERROR: hook not found"
+            )
+
+        for implementation, params in [
+            (initramfs, {"generator": "mkinitcpio", "report_roots": [str(self.root)]}),
+            (makepkg, {"path": str(self.root)}),
+        ]:
+            with (
+                self.subTest(module=implementation.__name__),
+                patch.object(files.subprocess, "run", side_effect=fail),
+            ):
+                result = self.invoke(implementation, params)
+                self.assertTrue(result.failed)
+                self.assertEqual(result.data["stderr"], "ERROR: hook not found")
+                self.assertEqual(result.data["stdout"], "building image")
+
+    def test_generator_that_cannot_start_reports_empty_output(self):
+        with patch.object(
+            files.subprocess, "run", side_effect=FileNotFoundError("mkinitcpio")
+        ):
+            result = self.invoke(
+                initramfs, {"generator": "mkinitcpio", "report_roots": [str(self.root)]}
+            )
+        self.assertTrue(result.failed)
+        self.assertEqual((result.data["stdout"], result.data["stderr"]), ("", ""))
+
     def test_generators_check_mode_never_execute(self):
         for implementation, params in [
             (initramfs, {"generator": "dracut", "report_roots": [str(self.root)]}),
             (makepkg, {"path": str(self.root)}),
         ]:
-            with patch.object(implementation.subprocess, "run") as run:
+            with patch.object(files.subprocess, "run") as run:
                 self.assertFalse(self.invoke(implementation, params, check=True).failed)
                 run.assert_not_called()
 
@@ -539,7 +568,7 @@ class ModuleTests(unittest.TestCase):
             (self.root / "yay.pkg.tar.zst").write_text("package")
             return subprocess.CompletedProcess(args[0], 0, stdout="", stderr="")
 
-        with patch.object(makepkg.subprocess, "run", side_effect=build):
+        with patch.object(files.subprocess, "run", side_effect=build):
             result = self.invoke(makepkg, {"path": str(self.root)})
         self.assertFalse(result.failed)
         self.assertIn(str(self.root / "yay.pkg.tar.zst"), result.data["changed_files"])

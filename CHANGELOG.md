@@ -386,6 +386,18 @@ Release history and changes planned for the next version.
   - `11_hyprland` installs `network-manager-applet` for the `nm-applet`
     autostart entry.
   - `make clean` finds the backups of `/etc/pam.d/login`.
+  - `make clean` keeps a link whose target is unreadable, on a filesystem
+    that is not mounted or on an unplugged medium; only a link whose target
+    is gone counts as broken.
+  - `packages`: a GPU of PCI class `0380` (display controller) is detected
+    like the `0300` and `0302` ones.
+  - `dns`: `dns_docker_bridge_ip` without a prefix length, or with a netmask,
+    is refused instead of being written to Docker's `bip`.
+  - `obs`: the webcam uses a 16:9 size when the camera offers a larger 4:3
+    one of the same width.
+  - A failed `mkinitcpio`, `dracut` or `makepkg` reports its output.
+  - A tag without a `CHANGELOG.md` section fails the release job instead of
+    publishing a placeholder.
 - **Ansible**:
   - Missing official packages go to pacman again instead of yay.
   - No more `junk after the JSON data` or `PluginLoader` warnings.

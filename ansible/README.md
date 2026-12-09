@@ -211,7 +211,9 @@ In the home directory (`CLEAN_ROOT`, `$HOME` by default) it handles:
   (`<path>.bak` and `<path>.<pid>.<date>@<time>~`).
 - Broken links under the paths the role deploys, such as a link into a
   deleted `~/.dotfiles` clone or a `.wants` link to a unit that is gone. Other
-  broken links in the home are left alone.
+  broken links in the home are left alone. A link whose target is unreadable,
+  on a filesystem of `/etc/fstab` that is not mounted or on an unplugged
+  medium is not broken and stays.
 - Files a role no longer ships, such as the former `10-realtime.conf` of the
   `audio` role, while they still hold the shipped content. An edited copy or a
   link is kept and reported.

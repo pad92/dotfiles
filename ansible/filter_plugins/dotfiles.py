@@ -173,6 +173,12 @@ def parse_package_state_json(value: Any) -> dict[str, Any] | None:
         return None
 
 
+# PCI display classes: VGA (0300), 3D (0302) and "Display controller" (0380),
+# the class of some discrete GPUs in hybrid laptops.
+DISPLAY_CLASS_LISTING = re.compile(r"\[(0300|0302|0380)\]")
+DISPLAY_CLASS_PREFIXES = ("0x0300", "0x0302", "0x0380")
+
+
 def detect_graphics_groups(pci_devices: Any) -> list[str]:
     """Classify PCI display controllers; incomplete detection returns no defaults."""
     if not isinstance(pci_devices, str) or not pci_devices.strip():
@@ -182,7 +188,7 @@ def detect_graphics_groups(pci_devices: Any) -> list[str]:
     saw_controller = False
     incomplete = False
     for line in pci_devices.splitlines():
-        if not re.search(r"\[(0300|0302)\]", line):
+        if not DISPLAY_CLASS_LISTING.search(line):
             continue
         saw_controller = True
         normalized = line.lower()
@@ -297,13 +303,13 @@ def graphics_controllers_found(pci_devices: Any) -> bool:
     """Report whether PCI data includes a display controller, even if unknown."""
     if isinstance(pci_devices, str):
         return any(
-            re.search(r"\[(0300|0302)\]", line) for line in pci_devices.splitlines()
+            DISPLAY_CLASS_LISTING.search(line) for line in pci_devices.splitlines()
         )
     if isinstance(pci_devices, (list, tuple)):
         return any(
             isinstance(device, dict)
             and isinstance(device.get("class"), str)
-            and device["class"].strip().lower().startswith(("0x0300", "0x0302"))
+            and device["class"].strip().lower().startswith(DISPLAY_CLASS_PREFIXES)
             for device in pci_devices
         )
     return False
@@ -318,7 +324,7 @@ def detect_sysfs_graphics_groups(devices: Any) -> list[str]:
         for device in devices
         if isinstance(device, dict)
         and isinstance(device.get("class"), str)
-        and device["class"].strip().lower().startswith(("0x0300", "0x0302"))
+        and device["class"].strip().lower().startswith(DISPLAY_CLASS_PREFIXES)
     ]
     if not controllers:
         return []
@@ -365,7 +371,7 @@ def package_removal_candidates(
 
 
 def safe_removal_preview(preview: Any, desired: Any, protected: Any = None) -> bool:
-    """Accept only a valid pacman transaction that includes every candidate."""
+    """Accept only a pacman transaction that removes no kept or protected package."""
     if not isinstance(preview, (list, tuple, set)) or not preview:
         return False
     if not isinstance(desired, (list, tuple, set)):
@@ -521,7 +527,6 @@ def to_lua(value: Any, indent: int = 2, level: int = 0) -> str:
 class FilterModule:
     def filters(self) -> dict[str, Any]:
         return {
-            "valid_package_name": valid_package_name,
             "select_package_groups": select_package_groups,
             "usb_vendor_present": usb_vendor_present,
             "add_detected_group": add_detected_group,

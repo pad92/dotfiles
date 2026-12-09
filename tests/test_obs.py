@@ -274,6 +274,22 @@ class WebcamTests(unittest.TestCase):
         # 30 fps is not offered, so the device default rate is kept.
         self.assertEqual(settings["framerate"], -1)
 
+    def test_widescreen_size_wins_over_a_larger_4_3_one(self):
+        # The camera box is 16:9: 1280x960 has more pixels and would show bars.
+        listing = (
+            "### /dev/video0||USB Cam\n\t[0]: 'MJPG' (Motion-JPEG)\n"
+            "\t\tSize: Discrete 1280x960\n"
+            "\t\t\tInterval: Discrete 0.033s (30.000 fps)\n"
+            "\t\tSize: Discrete 1280x720\n"
+            "\t\t\tInterval: Discrete 0.033s (30.000 fps)\n"
+            "\t\tSize: Discrete 640x360\n"
+            "\t\t\tInterval: Discrete 0.033s (30.000 fps)\n"
+        )
+        settings = obs.obs_webcam_settings(
+            obs.obs_pick_webcam(obs.obs_cameras(listing))
+        )
+        self.assertEqual(settings["resolution"], (1280 << 32) | 720)
+
     def test_virtual_camera_and_absent_cameras(self):
         virtual = (
             "### /dev/video10||OBS Virtual Camera\n"

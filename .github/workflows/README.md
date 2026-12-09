@@ -66,8 +66,8 @@ workflow publishes releases on either forge.
 
 > [!IMPORTANT]
 > The release notes are read from `CHANGELOG.md` **at the tagged commit**.
-> Add the `## [vX.Y.Z]` section before pushing the tag. Without it, the release
-> uses the placeholder "No specific notes found".
+> Add the `## [vX.Y.Z]` section before pushing the tag. Without it, or with an
+> empty section, the workflow fails and no release is created.
 
 ## Documentation site
 

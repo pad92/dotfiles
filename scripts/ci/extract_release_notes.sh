@@ -25,9 +25,12 @@ notes="$(awk -v version="$VERSION" '
     }
 ' CHANGELOG.md)"
 
-# Fall back to a placeholder when the section is empty or whitespace-only.
+# A release without notes is a tag pushed before its CHANGELOG section: fail
+# the job instead of publishing a placeholder.
 if [ -z "$(printf '%s' "$notes" | tr -d '[:space:]')" ]; then
-    notes="No specific notes found in CHANGELOG.md for $VERSION."
+    printf 'No release notes in CHANGELOG.md for %s: add a "## [%s]" section.\n' \
+        "$VERSION" "$VERSION" >&2
+    exit 1
 fi
 
 printf '%s\n' "$notes"

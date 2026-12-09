@@ -126,8 +126,8 @@ to extract that version's section from `CHANGELOG.md`, then passes the notes to
 
 > [!IMPORTANT]
 > Release notes come from `CHANGELOG.md` **at the tagged commit**. Add the
-> `## [vX.Y.Z]` section before pushing the tag. Without it, the release uses the
-> placeholder "No specific notes found".
+> `## [vX.Y.Z]` section before pushing the tag. Without it, or with an empty
+> section, the job fails and no release is created.
 
 ## Variables and secrets
 

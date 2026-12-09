@@ -350,7 +350,15 @@ def obs_webcam_settings(camera: Any) -> dict[str, Any] | None:
         settings["pixelformat"] = V4L2_FOURCC[fourcc]
         fitting = [size for size in available if size[0] <= WEBCAM_TARGET_WIDTH]
         if fitting:
-            width, height = max(fitting, key=lambda size: (size[0] * size[1], size))
+            # The camera box is 16:9: a larger 4:3 mode would leave bars in it.
+            width, height = max(
+                fitting,
+                key=lambda size: (
+                    size[0] * 9 == size[1] * 16,
+                    size[0] * size[1],
+                    size,
+                ),
+            )
             settings["resolution"] = _pack(width, height)
             if WEBCAM_TARGET_FPS in available[(width, height)]:
                 settings["framerate"] = _pack(1, WEBCAM_TARGET_FPS)

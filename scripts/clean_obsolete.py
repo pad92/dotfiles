@@ -189,6 +189,8 @@ class Plan:
     submodule_directories: list[Path] = field(default_factory=list)
     prunable_worktrees: list[str] = field(default_factory=list)
     kept: list[str] = field(default_factory=list)
+    # Mount points of /etc/fstab: a link into one that is not mounted is kept.
+    mount_points: frozenset[Path] = frozenset()
 
     def needs_confirmation(self) -> bool:
         """Whether the plan removes something that REMOVE must confirm."""
@@ -218,22 +220,41 @@ def run_git(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
     )
 
 
-def is_broken_link(path: Path) -> bool:
-    return path.is_symlink() and not path.exists()
+def is_broken_link(path: Path, mount_points: frozenset[Path] = frozenset()) -> bool:
+    """Whether path is a link whose target is provably gone.
+
+    A target that cannot be read, sits on a filesystem that is not mounted or
+    on a medium that is not plugged in is not proven gone: Path.exists()
+    answers False for all of them, so the link would be removed by mistake.
+    """
+    if not path.is_symlink():
+        return False
+    try:
+        os.stat(path)
+        return False
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return False
+    return absence_is_certain(Path(os.path.realpath(path)), mount_points)
 
 
-def broken_links_under(directory: Path) -> list[Path]:
+def broken_links_under(
+    directory: Path, mount_points: frozenset[Path] = frozenset()
+) -> list[Path]:
     """Broken links in directory and below, without following any link."""
     links = []
     for parent, child_directories, child_files in os.walk(directory):
         for name in child_directories + child_files:
             path = Path(parent) / name
-            if is_broken_link(path):
+            if is_broken_link(path, mount_points):
                 links.append(path)
     return links
 
 
-def home_broken_links(root: Path, configuration: dict) -> list[Path]:
+def home_broken_links(
+    root: Path, configuration: dict, mount_points: frozenset[Path] = frozenset()
+) -> list[Path]:
     """Broken links at or under the paths the dotfiles role deploys."""
     root = root.resolve(strict=True)
     directories, files = managed.managed_paths(configuration)
@@ -242,13 +263,15 @@ def home_broken_links(root: Path, configuration: dict) -> list[Path]:
         directory = root / relative_path
         if managed.has_symlink_component(directory.parent):
             continue
-        if is_broken_link(directory):
+        if is_broken_link(directory, mount_points):
             links.add(directory)
         elif directory.is_dir() and not directory.is_symlink():
-            links.update(broken_links_under(directory))
+            links.update(broken_links_under(directory, mount_points))
     for relative_path in files:
         path = root / relative_path
-        if not managed.has_symlink_component(path.parent) and is_broken_link(path):
+        if not managed.has_symlink_component(path.parent) and is_broken_link(
+            path, mount_points
+        ):
             links.add(path)
     return sorted(links)
 
@@ -474,8 +497,9 @@ def obsolete_launchers(
                     continue
                 if path.relative_to(root).as_posix() in managed_files:
                     continue
-                if is_broken_link(path):
-                    # A broken link outside managed paths is left alone.
+                if path.is_symlink() and not path.exists():
+                    # A link without a readable target, outside managed paths,
+                    # is left alone.
                     continue
                 try:
                     entry = read_desktop_entry(path)
@@ -669,7 +693,9 @@ def is_separate_tree(directory: Path) -> bool:
     )
 
 
-def repository_files(repository: Path, plan: Plan) -> None:
+def repository_files(
+    repository: Path, plan: Plan, mount_points: frozenset[Path] = frozenset()
+) -> None:
     """Python caches and untracked broken links of the working tree."""
     for parent, child_directories, child_files in os.walk(repository):
         parent_path = Path(parent)
@@ -684,7 +710,7 @@ def repository_files(repository: Path, plan: Plan) -> None:
                 plan.paths.append(path)
         for name in child_directories + child_files:
             path = parent_path / name
-            if not is_broken_link(path):
+            if not is_broken_link(path, mount_points):
                 continue
             if is_tracked(repository, path):
                 plan.kept.append(f"{path}: broken link tracked by Git")
@@ -826,7 +852,7 @@ def build_plan(
     repository: Path,
     system_root: Path = Path("/"),
 ) -> Plan:
-    plan = Plan()
+    plan = Plan(mount_points=fstab_mount_points(system_root))
     plan.backups.extend(managed.find_backups(root, configuration))
     system_backup_leftovers(system_root, plan)
     retired_system_services(system_root, plan)
@@ -834,12 +860,12 @@ def build_plan(
     # The package database describes the running system only.
     if system_root == Path("/"):
         retired_packages(plan)
-    plan.paths.extend(home_broken_links(root, configuration))
+    plan.paths.extend(home_broken_links(root, configuration, plan.mount_points))
     role_obsolete_files(configuration, plan)
     obsolete_launchers(root, configuration, system_root, plan)
     submodule_leftovers(repository, plan)
     plan.prunable_worktrees.extend(prunable_worktrees(repository))
-    repository_files(repository, plan)
+    repository_files(repository, plan, plan.mount_points)
     return plan
 
 
@@ -915,7 +941,7 @@ def apply(plan: Plan, repository: Path, remove=remove_packages) -> None:
     refresh_desktop_database(refreshed)
     for path in plan.paths:
         if path.is_symlink():
-            if not path.exists():
+            if is_broken_link(path, plan.mount_points):
                 path.unlink()
         elif path.is_dir():
             shutil.rmtree(path)

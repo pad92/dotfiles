@@ -194,6 +194,16 @@ class DnsFilterTests(unittest.TestCase):
         with self.assertRaises(DNS.AnsibleFilterError):
             DNS.docker_daemon_dns(["not", "an", "object"], "10.184.1.1/28")
 
+    def test_docker_bridge_must_carry_a_prefix_length(self):
+        # ipaddress reads all three, but Docker wants address/prefix in `bip`.
+        for invalid in ["10.184.1.1", "10.184.1.1/255.255.255.240", 179831041]:
+            with (
+                self.subTest(invalid=invalid),
+                self.assertRaises(DNS.AnsibleFilterError),
+            ):
+                DNS.docker_daemon_dns({}, invalid)
+        self.assertEqual(DNS.docker_bridge_address("10.184.1.1/28"), "10.184.1.1")
+
 
 def task_names(path):
     return [task["name"] for task in yaml.safe_load(path.read_text())]
