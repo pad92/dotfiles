@@ -843,15 +843,19 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
         first = self.run_play(play)
         for handler in [
             "Restart hypridle",
-            "Restart Hyprlauncher",
             "Restart XDG desktop portal",
             "Report session restart required",
         ]:
             self.assertIn(f"HANDLER {handler}", first)
-        # Unchanged files notify nothing: only the edited file's handler runs.
+        # .config/hypr has no directory handler: an edited config.lua runs
+        # none, and the unchanged files notify nothing.
         (source / ".config/hypr/config.lua").write_text("two\n")
         output = self.run_play(play)
-        self.assertIn("HANDLER Restart Hyprlauncher", output)
+        self.assertEqual(output.count("RUNNING HANDLER"), 0, output)
+        # Only the edited file's handler runs.
+        (source / ".config/uwsm/env").write_text("two\n")
+        output = self.run_play(play)
+        self.assertIn("HANDLER Report session restart required", output)
         self.assertEqual(output.count("RUNNING HANDLER"), 1, output)
         (source / ".config/hypr/hypridle.conf").write_text("two\n")
         self.assertIn("HANDLER Restart hypridle", self.run_play(play))

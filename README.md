@@ -19,8 +19,8 @@ config in this repository. Click it for the full-size still.
 
 ## Highlights
 
-- Hyprland 0.55+ configured in Lua, with Waybar, Hyprlauncher, Hyprlock, and
-  per-monitor wallpapers.
+- Hyprland 0.55+ configured in Lua, with Waybar, Rofi menus sharing one theme,
+  Hyprlock, and per-monitor wallpapers.
 - Mako notifications in the top-right corner, silenced while `steam-optimize`
   runs a game, except for critical alerts.
 - Zsh with Oh My Zsh, Neovim 0.7.2+ with native LSP, Vim, Alacritty, and tmux.
@@ -174,8 +174,8 @@ startup, GNOME Keyring PAM, UWSM, and the systemd session.
 | :-------------------------------------------------- | :-------------------------------------------------------------- |
 | `SUPER + Return`                                    | Terminal                                                        |
 | `SUPER + E / C / W`                                 | File manager / editor / browser                                 |
-| `SUPER + D`                                         | Application menu                                                |
-| `SUPER + F1`                                        | List the keybindings Hyprland has loaded                        |
+| `SUPER + D`                                         | Application menu in Rofi; press again to close it               |
+| `SUPER + F1`                                        | List the keybindings Hyprland has loaded, in Rofi               |
 | `SUPER + SHIFT + Return`                            | Password manager (Proton Pass)                                  |
 | `SUPER + SHIFT + Q`                                 | Close the window                                                |
 | `SUPER + F` / `SUPER + ALT + Space`                 | Fullscreen / floating                                           |

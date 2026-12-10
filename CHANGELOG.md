@@ -129,6 +129,11 @@ Release history and changes planned for the next version.
 
 ### Changed
 
+- **Menus**: the application menu (`SUPER + D`) and the keybinding list
+  (`SUPER + F1`) open in Rofi with the look of the clipboard history
+  (`SUPER + SHIFT + V`): `~/.config/rofi/theme.rasi` holds the shared
+  palette, border and rows, and each menu only adds its own layout. A second
+  `SUPER + D` closes the menu, and applications start through UWSM.
 - **AI coding agents**: by default the `agent_cli` role only sets values.
   Installing RTK with its hook (`agent_cli_rtk_enabled`) and removing MCP
   servers (`agent_cli_claude_mcp_absent`) are opt-in, turned on for both
@@ -339,6 +344,10 @@ Release history and changes planned for the next version.
 
 ### Removed
 
+- **Hyprlauncher**: no longer installed nor started at login, along with
+  `~/.config/hypr/hyprlauncher.conf` and its restart handler. `make clean`
+  uninstalls the package (`RETIRED_PACKAGES`). The running daemon stays until
+  the next login.
 - **Debian, Ubuntu and Fedora**: the playbook stops on any distribution other
   than Arch Linux and CachyOS. Their package lists, the `apt` and generic
   package tasks and the removal without a transaction preview are gone, and

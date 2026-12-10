@@ -7,7 +7,7 @@
 # terminal. That desktop is saved as a still WebP. Every step is also captured
 # frame by frame into an animated WebP: the demo starts on the empty desktop,
 # opens the windows one by one, moves the terminal across and back, then
-# Hyprlauncher opens and searches for an application, Mako shows a
+# the rofi launcher opens and searches for an application, Mako shows a
 # notification, the logout menu (wlogout) opens, and Hyprlock locks the
 # screen. Both files are written
 # atomically, so a failed run never leaves a broken image behind.
@@ -47,7 +47,7 @@
 #   OUT              still image (default: $DOTFILES_REPOSITORY/dist/hyprland.webp)
 #   DEMO_OUT         animated demo (default: OUT with a -demo suffix; empty: none)
 #   DEMO_WIDTH       width of the animated demo in pixels (default: 1280)
-#   DEMO_QUERY       text typed in Hyprlauncher, a-z and 0-9 (default: fire)
+#   DEMO_QUERY       text typed in the rofi launcher, a-z and 0-9 (default: fire)
 #   RES              output resolution WIDTHxHEIGHT (default: 1920x1080)
 #   WEBP_QUALITY     WebP quality 0-100 (default: 80)
 #   EDITOR_FILE      file opened in Neovim, relative to the repository
@@ -527,6 +527,13 @@ build_demo_home()
     render_template "$DOTFILES_TEMPLATES/.config/mako/config.j2" \
         "$home/.config/mako/config" "${ICON_THEME_VARS[@]}"
 
+    mkdir -p -- "$home/.config/rofi"
+    local rasi
+    for rasi in theme launcher; do
+        render_template "$DOTFILES_TEMPLATES/.config/rofi/$rasi.rasi.j2" \
+            "$home/.config/rofi/$rasi.rasi" "${ICON_THEME_VARS[@]}"
+    done
+
     link_tree "$HYPR_CONFIG_DIR" "$home/.config/hypr"
     render_template "$DOTFILES_TEMPLATES/.config/hypr/hyprtoolkit.conf.j2" \
         "$home/.config/hypr/hyprtoolkit.conf" "${ICON_THEME_VARS[@]}"
@@ -779,8 +786,8 @@ start_instance()
 }
 
 # Start the private D-Bus bus and the namespaced client runner. Clients see a
-# runtime directory that only exposes this instance, so Hyprlauncher's IPC
-# socket and Waybar's Hyprland module stay inside it.
+# runtime directory that only exposes this instance, so the clients' IPC
+# sockets and Waybar's Hyprland module stay inside it.
 start_sandbox()
 {
     local host_runtime="${XDG_RUNTIME_DIR:-/run/user/$UID}" socket_path nvim_data=""
@@ -938,10 +945,10 @@ capture_frame()
 demo_launcher()
 {
     local output="$1" i
-    has hyprlauncher || { log "hyprlauncher not found, skipping the search"; return 0; }
+    has rofi || { log "rofi not found, skipping the search"; return 0; }
 
-    spawn hyprlauncher
-    wait_until "Hyprlauncher" layer_mapped hyprlauncher
+    spawn rofi -show drun -theme "$DEMO_HOME/.config/rofi/launcher.rasi"
+    wait_until "rofi" layer_mapped rofi
     sleep "$REDRAW_DELAY"
     capture_frame "$output" "$DELAY_LAUNCHER_OPEN"
 
@@ -953,7 +960,7 @@ demo_launcher()
     FRAME_DELAYS[-1]="$DELAY_SEARCH_RESULT"
 
     send_key Escape
-    wait_until "Hyprlauncher to close" layer_gone hyprlauncher
+    wait_until "rofi to close" layer_gone rofi
 }
 
 demo_notification()

@@ -115,12 +115,10 @@ class DotfilesDeployTests(unittest.TestCase):
                 )
 
             mako_reload = ": Reload Mako configuration]"
-            launcher_restart = ": Restart Hyprlauncher]"
 
             deploy("Example-Dark")
             output = deploy("Other-Dark")
             self.assertIn(mako_reload, output)
-            self.assertIn(launcher_restart, output)
             self.assertIn(
                 'gtk-icon-theme-name="Other-Dark"',
                 (home / ".gtkrc-2.0").read_text(),
@@ -143,13 +141,12 @@ class DotfilesDeployTests(unittest.TestCase):
 
             # Reverting local drift in one file runs only that file's handler,
             # and a rendered file without a handler adds none.
-            toolkit = home / ".config/hypr/hyprtoolkit.conf"
-            toolkit.write_text(toolkit.read_text() + "# local edit\n")
+            mako = home / ".config/mako/config"
+            mako.write_text(mako.read_text() + "# local edit\n")
             output = deploy("Other-Dark", "second")
-            self.assertNotIn("# local edit", toolkit.read_text())
+            self.assertNotIn("# local edit", mako.read_text())
             self.assertEqual((home / ".unrelated").read_text(), "second\n")
-            self.assertIn(launcher_restart, output)
-            self.assertNotIn(mako_reload, output)
+            self.assertIn(mako_reload, output)
             self.assertEqual(output.count("RUNNING HANDLER"), 1, output)
 
     # Every play run costs minutes on the CI runner, so the scenario is split
@@ -349,77 +346,6 @@ class DotfilesDeployTests(unittest.TestCase):
         self.assertEqual(target.stat().st_mode & 0o777, sample.stat().st_mode & 0o777)
         self.assertTrue((home / ".config/sample-app/empty").is_dir())
         self.assertEqual(target.parent.stat().st_mode & 0o777, 0o700)
-
-
-# A reload handler that fails ends the play before the handlers after it.
-@unittest.skipUnless(shutil.which("ansible-playbook"), "requires ansible-playbook")
-class HyprlauncherHandlerTests(unittest.TestCase):
-    def test_launcher_that_ignores_sigterm_does_not_stop_the_play(self):
-        handlers = yaml.safe_load(
-            (ROOT / "ansible/roles/dotfiles/handlers/main.yml").read_text()
-        )
-        restart = next(h for h in handlers if h["name"] == "Restart Hyprlauncher")
-        with tempfile.TemporaryDirectory() as temporary:
-            work = Path(temporary)
-            fake_bin = work / "bin"
-            fake_bin.mkdir()
-            calls = work / "calls"
-            # hyprlauncher is always found, whatever signal it was sent.
-            for name in ("pgrep", "pkill", "sleep", "uwsm"):
-                tool = fake_bin / name
-                tool.write_text(f'#!/bin/sh\necho "{name} $*" >> "{calls}"\n')
-                tool.chmod(0o755)
-            playbook = work / "play.yml"
-            playbook.write_text(
-                yaml.safe_dump(
-                    [
-                        {
-                            "hosts": "localhost",
-                            "connection": "local",
-                            "gather_facts": False,
-                            "tasks": [
-                                {
-                                    "name": "Change the launcher theme",
-                                    "ansible.builtin.debug": {"msg": "changed"},
-                                    "changed_when": True,
-                                    "notify": [restart["name"], "Next handler"],
-                                }
-                            ],
-                            "handlers": [
-                                restart,
-                                {
-                                    "name": "Next handler",
-                                    "ansible.builtin.debug": {
-                                        "msg": "NEXT HANDLER RAN"
-                                    },
-                                },
-                            ],
-                        }
-                    ]
-                )
-            )
-            environment = ansible_test_environment(work)
-            environment["PATH"] = f"{fake_bin}:{environment['PATH']}"
-            result = run_playbook(playbook, cwd=ROOT, env=environment)
-            recorded = calls.read_text().splitlines()
-            signals = [line for line in recorded if line.startswith(("pkill", "uwsm"))]
-            after_kill = recorded[recorded.index("pkill -KILL -x hyprlauncher") + 1 :]
-        output = result.stdout + result.stderr
-        self.assertEqual(result.returncode, 0, output)
-        self.assertEqual(
-            signals,
-            [
-                "pkill -TERM -x hyprlauncher",
-                "pkill -KILL -x hyprlauncher",
-                "uwsm app -t service -- hyprlauncher -d",
-            ],
-        )
-        # The kill takes a moment: the handler looks for the process again
-        # before the new instance starts, and gives up after a bounded wait.
-        waits = after_kill[: after_kill.index(signals[-1])]
-        self.assertIn("pgrep -x hyprlauncher", waits)
-        self.assertLessEqual(waits.count("sleep 0.1"), 10)
-        self.assertIn("NEXT HANDLER RAN", output)
 
 
 class DotfilesTreeDefaultsTests(unittest.TestCase):

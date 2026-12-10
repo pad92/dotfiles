@@ -25,38 +25,6 @@
   failed_when: false
   become: false
 
-- name: Restart Hyprlauncher
-  ansible.builtin.shell:
-    cmd: |
-      if ! pgrep -x hyprlauncher >/dev/null; then
-        exit 0
-      fi
-
-      # A launcher that ignores SIGTERM for 5 s is killed: failing here would
-      # end the play before the handlers that follow.
-      pkill -TERM -x hyprlauncher || true
-      attempts=0
-      while pgrep -x hyprlauncher >/dev/null; do
-        attempts=$((attempts + 1))
-        if [ "$attempts" -ge 50 ]; then
-          pkill -KILL -x hyprlauncher || true
-          # The kill takes a moment: starting the new instance while the old
-          # one still holds its socket would leave no launcher at all.
-          attempts=0
-          while [ "$attempts" -lt 10 ] && pgrep -x hyprlauncher >/dev/null; do
-            attempts=$((attempts + 1))
-            sleep 0.1
-          done
-          break
-        fi
-        sleep 0.1
-      done
-
-      uwsm app -t service -- hyprlauncher -d
-    executable: /bin/sh
-  changed_when: true
-  become: false
-
 - name: Reload Mako configuration
   ansible.builtin.shell:
     cmd: pgrep -x mako >/dev/null && makoctl reload

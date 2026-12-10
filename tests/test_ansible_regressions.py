@@ -3,7 +3,6 @@
 import json
 import os
 import shutil
-import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -39,35 +38,6 @@ class AnsibleRegressionTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return result
-
-    def test_hyprlauncher_relaunch_detaches_from_ansible(self):
-        handlers = yaml.safe_load((ROLES / "dotfiles/handlers/main.yml").read_text())
-        handler = next(h for h in handlers if h["name"] == "Restart Hyprlauncher")
-        binary = self.directory / "bin"
-        binary.mkdir()
-        # Simulate a running launcher which exits after SIGTERM.
-        commands = {
-            "pgrep": 'test ! -f "$STOP_MARKER"',
-            "pkill": 'touch "$STOP_MARKER"',
-            "uwsm": ('test "$*" = "app -t service -- hyprlauncher -d" || exit 42'),
-        }
-        for name, command in commands.items():
-            path = binary / name
-            path.write_text("#!/bin/sh\n" + command + "\n")
-            path.chmod(0o755)
-        result = subprocess.run(
-            ["/bin/sh", "-c", handler["ansible.builtin.shell"]["cmd"]],
-            env={
-                **os.environ,
-                "PATH": f"{binary}:{os.environ['PATH']}",
-                "STOP_MARKER": str(self.directory / "stopped"),
-            },
-            capture_output=True,
-            text=True,
-            timeout=10,
-            check=False,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_family_and_distribution_variables_produce_default_groups(self):
         selection = yaml.safe_load((ROLES / "packages/tasks/select.yml").read_text())

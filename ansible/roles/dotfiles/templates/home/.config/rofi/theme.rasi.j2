@@ -1,0 +1,85 @@
+/*
+ * Shared look of the rofi menus: application launcher (SUPER + D),
+ * keybinding list (SUPER + F1) and clipboard history (SUPER + SHIFT + V).
+ * Each menu imports this file and only sets what differs: width, icons and
+ * layout. Gruvbox Dark palette, kept manually in sync with
+ * waybar/style.css, .config/mako/config and hyprtoolkit.conf.
+ */
+
+configuration {
+    icon-theme: "{{ dotfiles_icon_theme }}";
+}
+
+* {
+    /* Opaque: Hyprland does not blur the rofi layer. */
+    bg: #1d2021;
+    bg-alt: #3c3836;
+    fg: #ebdbb2;
+    fg-dim: #a89984;
+    accent: #83a598;
+
+    background-color: transparent;
+    text-color: @fg;
+    font: "DejaVu Sans 11";
+}
+
+window {
+    width: 700px;
+    background-color: @bg;
+    border: 2px;
+    border-color: @accent;
+    /* Match Hyprland's rounding_large (hyprtoolkit.conf). */
+    border-radius: 10px;
+    padding: 12px;
+}
+
+mainbox {
+    spacing: 10px;
+    children: [ inputbar, listview ];
+}
+
+inputbar {
+    padding: 8px 10px;
+    border-radius: 5px;
+    background-color: @bg-alt;
+    children: [ prompt, entry ];
+    spacing: 10px;
+}
+
+prompt {
+    text-color: @accent;
+}
+
+entry {
+    placeholder: "Search";
+    placeholder-color: @fg-dim;
+}
+
+listview {
+    lines: 12;
+    spacing: 4px;
+    scrollbar: false;
+    fixed-height: true;
+}
+
+element {
+    padding: 6px 8px;
+    border-radius: 5px;
+    spacing: 10px;
+    children: [ element-text ];
+}
+
+element selected.normal {
+    background-color: @bg-alt;
+    border: 0 0 0 3px;
+    border-color: @accent;
+}
+
+element-text {
+    vertical-align: 0.5;
+}
+
+element-icon {
+    size: 24px;
+    vertical-align: 0.5;
+}

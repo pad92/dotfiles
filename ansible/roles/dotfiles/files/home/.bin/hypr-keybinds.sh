@@ -8,9 +8,12 @@
 # name, so a missing description is visible instead of hiding the bind.
 #
 # Usage: hypr-keybinds.sh [--print]
-#   --print  write the list to stdout instead of opening Hyprlauncher
+#   --print  write the list to stdout instead of opening it in rofi
 
 set -uo pipefail
+
+ROFI_THEME=${HYPR_KEYBINDS_ROFI_THEME:-$HOME/.config/rofi/keybinds.rasi}
+ROFI_ARGS=(-dmenu -i -no-custom -p Keybindings -theme "$ROFI_THEME")
 
 # jq program: one line per bind, "MODS + KEY  —  description".
 # jq has no bitwise operators, so modmask bits are tested by division.
@@ -95,8 +98,8 @@ main()
     for bin in hyprctl jq; do
         command -v "$bin" >/dev/null 2>&1 || die "'$bin' is not installed or not in PATH."
     done
-    if ! "$print_only" && ! command -v hyprlauncher >/dev/null 2>&1; then
-        die "'hyprlauncher' is not installed or not in PATH."
+    if ! "$print_only" && ! command -v rofi >/dev/null 2>&1; then
+        die "'rofi' is not installed or not in PATH."
     fi
 
     binds=$(hyprctl binds -j) || die "hyprctl binds failed; is Hyprland running?"
@@ -109,7 +112,8 @@ main()
     fi
 
     # The selection is ignored: the list is for reading, not for running binds.
-    printf '%s\n' "$lines" | hyprlauncher -m >/dev/null
+    # rofi exits non-zero when the list is closed without a choice.
+    printf '%s\n' "$lines" | rofi "${ROFI_ARGS[@]}" >/dev/null || true
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

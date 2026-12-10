@@ -15,8 +15,9 @@ fail()
 }
 
 # --- Fake Hyprland tools -----------------------------------------------------
-# hyprctl prints $FAKE_BINDS (or fails when FAKE_HYPRCTL_FAIL=1); hyprlauncher
-# records its arguments and stdin so the test sees what the user would see.
+# hyprctl prints $FAKE_BINDS (or fails when FAKE_HYPRCTL_FAIL=1); rofi records
+# its arguments and stdin so the test sees what the user would see, then exits
+# like a list closed without a choice.
 mkdir -p "$TEST_DIR/bin"
 cat >"$TEST_DIR/bin/hyprctl" <<'EOF'
 #!/usr/bin/env bash
@@ -24,10 +25,11 @@ cat >"$TEST_DIR/bin/hyprctl" <<'EOF'
 [ "$*" = "binds -j" ] || exit 4
 printf '%s' "$FAKE_BINDS"
 EOF
-cat >"$TEST_DIR/bin/hyprlauncher" <<'EOF'
+cat >"$TEST_DIR/bin/rofi" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >"$LAUNCHER_ARGS"
 cat >"$LAUNCHER_INPUT"
+exit 1
 EOF
 # notify-send must not reach a real notification daemon during tests.
 cat >"$TEST_DIR/bin/notify-send" <<'EOF'
@@ -84,10 +86,12 @@ $expected
 --- actual
 $actual"
 
-# --- Without --print the same list goes to Hyprlauncher in dmenu mode ---------
-"$SCRIPT" || fail "opening the launcher failed"
-[ "$(cat "$LAUNCHER_ARGS")" = "-m" ] || fail "hyprlauncher was not started in dmenu mode: $(cat "$LAUNCHER_ARGS")"
-[ "$(cat "$LAUNCHER_INPUT")" = "$expected" ] || fail "hyprlauncher did not receive the bind list"
+# --- Without --print the same list goes to rofi in dmenu mode -----------------
+# Closing the list without a choice is the normal way out, not an error.
+HOME="$TEST_DIR/home" "$SCRIPT" || fail "closing the list exited non-zero"
+expected_args="-dmenu -i -no-custom -p Keybindings -theme $TEST_DIR/home/.config/rofi/keybinds.rasi"
+[ "$(cat "$LAUNCHER_ARGS")" = "$expected_args" ] || fail "rofi was not started as the themed dmenu list: $(cat "$LAUNCHER_ARGS")"
+[ "$(cat "$LAUNCHER_INPUT")" = "$expected" ] || fail "rofi did not receive the bind list"
 
 # --- Failures exit non-zero and tell the user ---------------------------------
 expect_error()
@@ -109,8 +113,8 @@ expect_error "invalid JSON" "could not be read" env FAKE_BINDS='not json' "$SCRI
 expect_error "no binds" "no keybindings" env FAKE_BINDS='[]' "$SCRIPT" --print
 
 rm -f "$LAUNCHER_INPUT"
-expect_error "hyprctl failure before the launcher" "is Hyprland running" env FAKE_HYPRCTL_FAIL=1 "$SCRIPT"
-[ ! -e "$LAUNCHER_INPUT" ] || fail "hyprlauncher was opened although hyprctl failed"
+expect_error "hyprctl failure before the list" "is Hyprland running" env FAKE_HYPRCTL_FAIL=1 "$SCRIPT"
+[ ! -e "$LAUNCHER_INPUT" ] || fail "rofi was opened although hyprctl failed"
 
 set +e
 "$SCRIPT" --bogus >/dev/null 2>&1
@@ -118,7 +122,7 @@ status=$?
 set -e
 [ "$status" -eq 2 ] || fail "an unknown option exited with $status, expected 2"
 
-# --- The shipped keybindings are all described and SUPER + F1 opens the list --
+# --- The shipped keybindings are all described; F1 and D open their menus ---
 # The real config is loaded against a stub `hl` that records every bind, so a
 # new bind without a description fails here instead of showing up as a bare
 # dispatcher name in the list.
@@ -168,6 +172,25 @@ elseif f1[1].action.path ~= "dsp.exec_cmd" or f1[1].action.args ~= config.utils.
 elseif not tostring(config.utils.keybinds):find("hypr-keybinds.sh", 1, true) then
   errors[#errors + 1] = "config.utils.keybinds does not point to hypr-keybinds.sh"
 end
+
+-- SUPER + D opens the rofi launcher with the shared theme, and its
+-- applications start through UWSM like the other launchers.
+local menu = tostring(config.apps.menu)
+for _, needle in ipairs({ "rofi -show drun", "/.config/rofi/launcher.rasi", "-run-command 'uwsm app -- {cmd}'" }) do
+  if not menu:find(needle, 1, true) then
+    errors[#errors + 1] = "config.apps.menu lacks " .. needle
+  end
+end
+local menu_binds = 0
+for _, bind in ipairs(binds) do
+  if bind.keys == config.mainMod .. " + D" then
+    menu_binds = menu_binds + 1
+    if bind.action.path ~= "dsp.exec_cmd" or bind.action.args ~= config.apps.menu then
+      errors[#errors + 1] = "SUPER + D does not run config.apps.menu"
+    end
+  end
+end
+if menu_binds ~= 1 then errors[#errors + 1] = "expected one SUPER + D bind, found " .. menu_binds end
 
 if #errors > 0 then
   io.stderr:write(table.concat(errors, "\n") .. "\n")

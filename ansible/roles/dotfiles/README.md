@@ -303,27 +303,24 @@ running without a profile (`Default`) is left alone.
 
 | Directory                    | Handler                               |
 | :--------------------------- | :------------------------------------ |
-| `.config/hypr`               | Restart Hyprlauncher, if it runs.     |
 | `.config/uwsm`               | Print a reminder to log in again.     |
 | `.config/waybar`             | Reload Waybar.                        |
 | `.config/xdg-desktop-portal` | `try-restart` the XDG desktop portal. |
 
 UWSM reads its environment files at session start, hence the reminder.
-Hyprlauncher is relaunched as a UWSM service, so Ansible does not wait for the
-launcher to exit. A launcher that ignores `SIGTERM` for 5 s is killed, so the
-handlers that follow still run.
+`.config/hypr` has no directory handler: the Rofi menus read their theme each
+time they open, and the files below that need one have their own.
 
 `dotfiles_file_handlers` maps single files to handlers, for programs that do
 not watch their configuration:
 
-| File                                   | Handler                                                      |
-| :------------------------------------- | :----------------------------------------------------------- |
-| `.config/hypr/hypridle.conf`           | `try-restart hypridle.service`.                              |
-| `.config/hypr/hosts/settings.lua`      | Reload Hyprland, if it runs.                                 |
-| `.config/hypr/hyprtoolkit.conf`        | Restart Hyprlauncher, which reads the theme only at startup. |
-| `.config/mako/config`                  | Reload Mako, if it runs.                                     |
-| `.config/waybar/config`                | Reload Waybar.                                               |
-| `.config/waybar/conf/temperature.json` | Reload Waybar.                                               |
+| File                                   | Handler                         |
+| :------------------------------------- | :------------------------------ |
+| `.config/hypr/hypridle.conf`           | `try-restart hypridle.service`. |
+| `.config/hypr/hosts/settings.lua`      | Reload Hyprland, if it runs.    |
+| `.config/mako/config`                  | Reload Mako, if it runs.        |
+| `.config/waybar/config`                | Reload Waybar.                  |
+| `.config/waybar/conf/temperature.json` | Reload Waybar.                  |
 
 A file handler also runs when a deployment deletes its file from a copied
 tree. `try-restart` leaves a stopped or disabled service alone. The PipeWire
