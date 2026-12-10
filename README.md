@@ -380,6 +380,13 @@ Zsh adds it to `PATH`.
 the installed-package list in `dist/<distribution>/`. Options, thresholds and
 exit status are documented at the top of the script.
 
+`/etc` is read as root: the script asks the sudo password once, before any
+transfer. Root-only files such as `shadow` or VPN configs are then stored in
+clear on the NAS, so keep that share private. Their owners and modes are kept
+in xattrs (`--fake-super`); restore with
+`sudo rsync -a --xattrs -M--fake-super <nas>:<path>/etc/ /etc/`. The `backup`
+alias runs the script with `--force-delete`.
+
 - `-v`, `--verbose` lists each transferred file.
 - `--clean-packages` cleans the package cache (Arch) or removes unneeded
   packages (Debian) after a successful backup.

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# Integration tests of backup.sh. ssh, rsync, ssh-add, hostnamectl, id and the
-# package managers are fakes on PATH, so nothing touches the network or the
-# NAS.
+# Integration tests of backup.sh. ssh, rsync, sudo, ssh-add, hostnamectl, id
+# and the package managers are fakes on PATH, so nothing touches the network,
+# the NAS or root.
 
 set -euo pipefail
 
@@ -57,9 +57,33 @@ cat > "$BIN/rsync" << 'FAKE'
 #!/usr/bin/env bash
 src=${*: -2:1}
 { printf '%s\n' "--- call"; printf '%s\n' "$@"; } >> "$LOG/rsync.log"
-echo "rsync $src" >> "$LOG/order.log"
+# Per-source argument files, so a test can tell the two passes apart.
+case $src in
+    /etc/) printf '%s\n' "$@" > "$LOG/args-etc" ;;
+    *) printf '%s\n' "$@" > "$LOG/args-home" ;;
+esac
+echo "rsync $src as=${FAKE_AS:-user}" >> "$LOG/order.log"
 if [[ $src == /etc/ ]]; then exit "${FAKE_RC_ETC:-0}"; fi
 exit "${FAKE_RC_HOME:-0}"
+FAKE
+
+# sudo -v asks the password (FAKE_SUDO_REFUSE refuses it); sudo -n true checks
+# the cached authorisation (FAKE_SUDO_EXPIRED makes it stale); any other
+# command runs with FAKE_AS=root so the fake rsync records its privilege.
+cat > "$BIN/sudo" << 'FAKE'
+#!/usr/bin/env bash
+echo "sudo $*" >> "$LOG/order.log"
+if [[ $1 == -v ]]; then
+    [[ -z ${FAKE_SUDO_REFUSE:-} ]] || exit 1
+    exit 0
+fi
+[[ $1 == -n ]] || { echo "fake sudo: missing -n in '$*'" >&2; exit 99; }
+shift
+if [[ $* == true ]]; then
+    [[ -z ${FAKE_SUDO_EXPIRED:-} ]] || exit 1
+    exit 0
+fi
+FAKE_AS=root exec "$@"
 FAKE
 
 cat > "$BIN/ssh-add" << 'FAKE'
@@ -108,7 +132,8 @@ reset_case()
     echo data > "$TEST_DIR/home/file"
     printf 'x\n' > "$TEST_DIR/repo/dist/test_excludes.txt"
     unset FAKE_DU_BEFORE FAKE_DU_AFTER FAKE_RC_HOME FAKE_RC_ETC \
-        FAKE_HOSTNAME FAKE_USER FAKE_PACMAN_FAIL BACKUP_MAX_DELETIONS
+        FAKE_HOSTNAME FAKE_USER FAKE_PACMAN_FAIL BACKUP_MAX_DELETIONS \
+        FAKE_SUDO_REFUSE FAKE_SUDO_EXPIRED
 }
 
 # Runs the script; its status lands in RC, its output in $TEST_DIR/out|err.
@@ -169,7 +194,7 @@ assert_out 'Backup completed' "success line missing after 24"
 reset_case
 FAKE_RC_ETC=23 run_backup
 [[ $RC -eq 23 ]] || fail "rsync 23 on /etc must fail the run, got $RC"
-[[ $(real_calls) -eq 2 ]] || fail "both sources must run after a failure in the last one"
+[[ $(real_calls) -eq 2 ]] || fail "a failure on /etc must not skip home"
 assert_out 'skips deletions on I/O errors' "rsync 23 explanation missing"
 assert_out 'Disk space delta' "summary missing after a failure"
 assert_out 'finished with errors' "failure line missing"
@@ -178,11 +203,11 @@ assert_no_leftovers
 reset_case
 FAKE_RC_HOME=12 FAKE_RC_ETC=23 run_backup
 [[ $RC -eq 23 ]] || fail "worst status must win, got $RC"
-[[ $(real_calls) -eq 2 ]] || fail "a failing first source must not skip the second"
+[[ $(real_calls) -eq 2 ]] || fail "both sources must run when both fail"
 
 reset_case
 FAKE_RC_HOME=12 run_backup
-[[ $RC -eq 12 ]] || fail "a failure of the first source must be reported, got $RC"
+[[ $RC -eq 12 ]] || fail "a failure of the last source must be reported, got $RC"
 
 # --- 4. Mass-deletion guard and empty source ---------------------------------
 reset_case
@@ -265,7 +290,49 @@ FAKE_RC_ETC=23 run_backup --clean-packages
 if grep -q '^yay' "$LOG/order.log"; then fail "packages cleaned after a failed backup"; fi
 assert_out 'Package cleaning skipped' "skipped-cleaning message missing"
 
-# --- 9. Functions (sourced) --------------------------------------------------
+# --- 9. /etc is read as root, home as the user ------------------------------
+reset_case
+run_backup
+[[ $RC -eq 0 ]] || fail "privileged run exited $RC"
+grep -qx 'rsync /etc/ as=root' "$LOG/order.log" || fail "/etc must be synced through sudo"
+grep -qx "rsync $TEST_DIR/home/ as=user" "$LOG/order.log" || fail "home must be synced as the user"
+sudo_line=$(grep -n '^sudo -v$' "$LOG/order.log" | cut -d: -f1)
+etc_line=$(grep -n '^rsync /etc/' "$LOG/order.log" | cut -d: -f1)
+home_line=$(grep -n "^rsync $TEST_DIR/home/" "$LOG/order.log" | cut -d: -f1)
+[[ -n $sudo_line && -n $etc_line && -n $home_line ]] || fail "sudo -v or a pass is missing"
+((sudo_line < etc_line)) || fail "the sudo password must be asked before any transfer"
+((etc_line < home_line)) || fail "/etc must run before home, while sudo is fresh"
+[[ $(grep -c '^sudo -v$' "$LOG/order.log") -eq 1 ]] || fail "the sudo password must be asked once"
+
+# NAS-side ownership only for /etc; the root pass never opens its own master.
+grep -qx -- '--remote-option=--fake-super' "$LOG/args-etc" || fail "/etc must be stored with --fake-super"
+if grep -q -- 'fake-super' "$LOG/args-home"; then fail "home must not use --fake-super"; fi
+grep -q 'ControlMaster=no' "$LOG/args-etc" || fail "root rsync must not open an ssh master"
+grep -q '"ControlPath=' "$LOG/args-etc" || fail "root rsync must reuse the user's master socket"
+grep -q 'ControlMaster=auto' "$LOG/args-home" || fail "home rsync keeps ControlMaster=auto"
+if grep -q 'ControlMaster=auto' "$LOG/args-etc"; then fail "root rsync must not use ControlMaster=auto"; fi
+# The deletion guard and excludes apply to the root pass too.
+grep -qx -- '--max-delete=1000' "$LOG/args-etc" || fail "/etc lost the --max-delete guard"
+grep -q -- '^--exclude-from=' "$LOG/args-etc" || fail "/etc lost its exclude list"
+
+# A refused password stops the run before any connection or transfer.
+reset_case
+FAKE_SUDO_REFUSE=1 run_backup
+[[ $RC -ne 0 ]] || fail "a refused sudo must fail the run"
+[[ ! -f $LOG/rsync.log && ! -f $LOG/ssh.log ]] || fail "a refused sudo must stop before ssh and rsync"
+assert_out 'sudo authorisation refused' "refused-sudo message missing"
+assert_no_leftovers
+
+# An authorisation that expired before /etc skips it, never prompts mid-run,
+# and home still runs.
+reset_case
+FAKE_SUDO_EXPIRED=1 run_backup
+[[ $RC -eq 1 ]] || fail "an expired sudo must fail the run with 1, got $RC"
+if grep -q '^rsync /etc/' "$LOG/order.log"; then fail "/etc synced without a valid sudo"; fi
+grep -q "^rsync $TEST_DIR/home/ as=user" "$LOG/order.log" || fail "home must run after /etc was skipped"
+assert_out 'sudo authorisation expired' "expired-sudo message missing"
+
+# --- 10. Functions (sourced) --------------------------------------------------
 # shellcheck source=/dev/null
 source "$BACKUP"
 LC_ALL=C

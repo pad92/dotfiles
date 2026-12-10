@@ -14,8 +14,16 @@
 #   - rsync status 24 (vanished files) only warns; any other failure is
 #     reported at the end, both sources still run, and the exit status is the
 #     worst one.
-#   - /etc is read without root: unreadable files give status 23, and rsync
-#     then skips deletions for that source.
+#   - /etc is read as root so root-only files (shadow, sudoers.d, VPN and
+#     libvirt configs) are saved too. The sudo password is asked once, before
+#     any transfer, and /etc runs first while that authorisation is fresh.
+#     Only that rsync runs as root; it reuses the user's SSH master
+#     connection, since root cannot reach the user's SSH agent or config.
+#   - The NAS stores /etc with --fake-super: owners, groups and modes the
+#     unprivileged remote user cannot set are kept in user.rsync.* xattrs.
+#     Restore with `sudo rsync -a --xattrs -M--fake-super <nas>:<path>/ /etc/`.
+#   - Root-only files (shadow, keys) are stored in clear on the NAS, mode
+#     kept, owned by the remote user: the NAS share must be private.
 #   - Replaced or deleted files are not kept on the NAS (--backup-dir would
 #     need its own pruning), -x is not used because it would skip btrfs
 #     subvolumes, and --partial is not used so an interrupted run never leaves
@@ -81,12 +89,27 @@ run_ssh() {
         "$@"
 }
 
-# The command string rsync runs for its transport. It must keep stdin (no -n).
+# The command strings rsync runs for its transport. They must keep stdin (no
+# -n). RSYNC_SSH_ROOT serves the root rsync: ControlMaster=no makes it ride
+# the user's master connection and never open one of its own, which would
+# fail anyway without the user's agent and leave a root-owned socket behind.
 build_rsync_ssh() {
-    RSYNC_SSH="ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+    local common="ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
 -o ServerAliveInterval=30 -o ServerAliveCountMax=4 \
--o ControlMaster=auto -o \"ControlPath=${SSH_CONTROL_SOCKET}\" \
--o ControlPersist=60"
+-o \"ControlPath=${SSH_CONTROL_SOCKET}\""
+    RSYNC_SSH="${common} -o ControlMaster=auto -o ControlPersist=60"
+    RSYNC_SSH_ROOT="${common} -o ControlMaster=no"
+}
+
+# --- Privileges ---
+# Asks the sudo password up front, so it never interrupts a long transfer and
+# a refusal stops the run before anything is copied.
+acquire_sudo() {
+    log "sudo is needed to read root-only files under /etc." "$C_ORANGE"
+    if ! sudo -v; then
+        log "ERROR: sudo authorisation refused; nothing was backed up." "$C_RED" >&2
+        return 1
+    fi
 }
 
 # --- Validation ---
@@ -282,12 +305,15 @@ rsync_effective_status() {
 }
 
 # Never aborts the script: returns the effective status of this source.
+# $3 is "root" to read the source as root and store ownership on the NAS
+# with --fake-super, "user" otherwise.
 perform_rsync() {
     local src="$1"
     local subfolder="$2"
+    local privilege="$3"
     local full_dest_path="${REMOTE_BASE_PATH}/${subfolder}"
-    local exclude_tmp rsync_rc=0
-    local -a delete_limit=()
+    local exclude_tmp rsync_rc=0 transport="$RSYNC_SSH"
+    local -a delete_limit=() runner=() ownership=()
 
     log "--- Syncing $src → ${REMOTE_HOST}:${full_dest_path} ---" "$C_ORANGE"
 
@@ -302,6 +328,18 @@ perform_rsync() {
         return 1
     fi
 
+    if [ "$privilege" = root ]; then
+        # -n: an expired authorisation fails here instead of prompting
+        # in the middle of the run.
+        if ! sudo -n true 2>/dev/null; then
+            log "ERROR: sudo authorisation expired; ${src} was not synced." "$C_RED" >&2
+            return 1
+        fi
+        runner=(sudo -n)
+        transport="$RSYNC_SSH_ROOT"
+        ownership=(--remote-option=--fake-super)
+    fi
+
     new_temp_file
     exclude_tmp="$NEW_TEMP_PATH"
     build_excludes "$exclude_tmp"
@@ -311,12 +349,13 @@ perform_rsync() {
         delete_limit=("--max-delete=${MAX_DELETIONS}")
     fi
 
-    rsync --force --archive --xattrs \
+    "${runner[@]}" rsync --force --archive --xattrs \
         --no-specials --no-devices \
         --omit-dir-times --omit-link-times \
         --delete --delete-excluded \
         "${delete_limit[@]}" \
-        -e "$RSYNC_SSH" \
+        "${ownership[@]}" \
+        -e "$transport" \
         "${RSYNC_INFO[@]}" \
         --exclude-from="$exclude_tmp" \
         "${src}" "${REMOTE_USER}@${REMOTE_HOST}:${full_dest_path}/" || rsync_rc=$?
@@ -372,6 +411,8 @@ main() {
         exit 1
     fi
 
+    acquire_sudo || exit 1
+
     # SSH ControlMaster reuses a single authenticated connection across all
     # ssh/rsync calls. The socket lives in a private (0700) directory.
     SSH_CONTROL_DIR="$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/backup-ssh.XXXXXX")"
@@ -409,10 +450,17 @@ main() {
     start="$(date +%s)"
     size_before="$(get_remote_size)" || size_before=""
 
-    # Every source runs; the run's status is the worst one.
-    for source_spec in "${HOME}/|home/${REMOTE_USER}" "/etc/|etc"; do
+    # Every source runs; the run's status is the worst one. /etc goes first,
+    # while the sudo authorisation taken above is still valid.
+    # Spec: source|remote subfolder|privilege.
+    local src rest subfolder privilege
+    for source_spec in "/etc/|etc|root" "${HOME}/|home/${REMOTE_USER}|user"; do
         rc=0
-        perform_rsync "${source_spec%%|*}" "${source_spec#*|}" || rc=$?
+        src="${source_spec%%|*}"
+        rest="${source_spec#*|}"
+        subfolder="${rest%%|*}"
+        privilege="${rest#*|}"
+        perform_rsync "$src" "$subfolder" "$privilege" || rc=$?
         if [ "$rc" -gt "$worst" ]; then
             worst="$rc"
         fi

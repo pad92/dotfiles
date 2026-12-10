@@ -265,6 +265,10 @@ Release history and changes planned for the next version.
   - A missing or empty source is refused, and rsync stops at
     `BACKUP_MAX_DELETIONS` deletions (default 1000; `--force-delete` lifts it).
   - No dry run before each source, which halves the run time.
+  - `/etc` is read as root, so `shadow`, `sudoers.d`, VPN and libvirt configs
+    are saved too. The sudo password is asked once before any transfer,
+    `/etc` runs first, and the NAS keeps its owners and modes with
+    `--fake-super`. The `backup` alias passes `--force-delete`.
   - A failed source no longer stops the other one, and the exit status is the
     worst one. ssh runs in batch mode with keepalives.
 - **CI**:
