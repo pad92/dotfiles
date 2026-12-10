@@ -295,6 +295,16 @@ follows log files across rotation; quote globs to include files created later:
 mtail '*.log' '/var/log/app/*.log'
 ```
 
+`voice` reads text aloud through speech-dispatcher (Piper voices from the
+`speech` role). It takes the text as arguments or on standard input, speaks
+French unless `-l en` or `VOICE_LANG` sets another language, and returns once
+the text is spoken:
+
+```zsh
+make && echo 'c est fini' | voice
+voice -l en 'build done'
+```
+
 Completion comes from zsh, the packages and the plugins, in that order.
 Commands that only ship a bash completion are completed through
 `bashcompinit` when their file works without the bash-completion helpers;

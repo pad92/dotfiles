@@ -123,6 +123,9 @@ Release history and changes planned for the next version.
   `YAY_RECENT_UPDATE`), for example `YAY_RECENT_UPDATE=0 yay -Syu`.
 - **Zsh**: completion for commands that ship only a bash completion or only
   `--help`, fzf's `**<TAB>`, and a `zsh.tar.gz` package published by CI.
+  The `voice` function speaks its arguments or standard input through
+  speech-dispatcher, in French unless `-l` or `VOICE_LANG` says otherwise:
+  `make && echo 'c est fini' | voice`.
 
 ### Changed
 
