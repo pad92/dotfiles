@@ -137,6 +137,12 @@ Release history and changes planned for the next version.
   included, closes another one first (`~/.bin/rofi-toggle.sh`). Applications start through UWSM, terminal ones
   with `uwsm app -T`. The rofi layer has no fade-in, since rofi starts cold at
   each press.
+- **Screenshots**: `make screenshot` also shows the keybinding list and the
+  clipboard history in the demo, and saves each menu as a still
+  (`dist/menu-launcher.webp`, `menu-keybinds.webp`, `menu-clipboard.webp`,
+  `menu-logout.webp`; `MENUS_DIR` sets where, empty for none), shown in the
+  README. The demo clipboard is a throwaway cliphist database with fixed
+  entries.
 - **AI coding agents**: by default the `agent_cli` role only sets values.
   Installing RTK with its hook (`agent_cli_rtk_enabled`) and removing MCP
   servers (`agent_cli_claude_mcp_absent`) are opt-in, turned on for both

@@ -7,10 +7,12 @@
 # terminal. That desktop is saved as a still WebP. Every step is also captured
 # frame by frame into an animated WebP: the demo starts on the empty desktop,
 # opens the windows one by one, moves the terminal across and back, then
-# the rofi launcher opens and searches for an application, Mako shows a
-# notification, the logout menu (wlogout) opens, and Hyprlock locks the
-# screen. Both files are written
-# atomically, so a failed run never leaves a broken image behind.
+# the rofi launcher opens and searches for an application, the keybinding
+# list (SUPER + F1) and the clipboard history (SUPER + SHIFT + V) open, Mako
+# shows a notification, the logout menu (wlogout) opens, and Hyprlock locks
+# the screen. Each menu is also saved as a still (menu-<name>.webp). Every
+# file is written atomically, so a failed run never leaves a broken image
+# behind.
 #
 # Nothing personal ends up in the pictures:
 #   - clients run in user, mount, UTS and PID namespaces as user "demo" on
@@ -20,6 +22,8 @@
 #     processes are visible;
 #   - they get a private D-Bus session bus and runtime directory, so the
 #     notification and the launcher never reach the daemons of the session;
+#   - the clipboard history is a throwaway cliphist database filled with
+#     fixed entries and the desktop still, never the clipboard of the session;
 #   - Hyprland starts with an empty environment too (it only keeps the host
 #     Wayland socket to open its nested window) and skips its
 #     `hyprland.start` hooks, so no gsettings, polkit agent, clipboard watcher
@@ -48,6 +52,9 @@
 #   DEMO_OUT         animated demo (default: OUT with a -demo suffix; empty: none)
 #   DEMO_WIDTH       width of the animated demo in pixels (default: 1280)
 #   DEMO_QUERY       text typed in the rofi launcher, a-z and 0-9 (default: fire)
+#   MENUS_DIR        directory of the menu stills (default: the directory of
+#                    OUT; empty: none). They come from the demo frames, so an
+#                    empty DEMO_OUT skips them too.
 #   RES              output resolution WIDTHxHEIGHT (default: 1920x1080)
 #   WEBP_QUALITY     WebP quality 0-100 (default: 80)
 #   EDITOR_FILE      file opened in Neovim, relative to the repository
@@ -83,6 +90,8 @@ DELAY_LAUNCHER_OPEN=50
 DELAY_KEYSTROKE=25
 DELAY_SEARCH_RESULT=150
 DELAY_NOTIFICATION=250
+DELAY_KEYBINDS=200
+DELAY_CLIPBOARD=200
 DELAY_LOGOUT_MENU=200
 DELAY_LOCK=250
 
@@ -91,6 +100,7 @@ OUT="${1:-${OUT:-$REPO/dist/hyprland.webp}}"
 DEMO_OUT="${DEMO_OUT-${OUT%.*}-demo.webp}"
 DEMO_WIDTH="${DEMO_WIDTH:-1280}"
 DEMO_QUERY="${DEMO_QUERY:-fire}"
+MENUS_DIR="${MENUS_DIR-$(dirname -- "$OUT")}"
 RES="${RES:-1920x1080}"
 WEBP_QUALITY="${WEBP_QUALITY:-80}"
 EDITOR_FILE="${EDITOR_FILE:-README.md}"
@@ -112,6 +122,8 @@ NESTED_WAYLAND=""
 FRAME_FILES=()
 FRAME_DELAYS=()
 STILL_FRAME=""
+# Menu name -> index in FRAME_FILES of the frame saved as menu-<name>.webp.
+declare -A MENU_FRAMES=()
 ICON_THEME_VARS=()
 
 die()
@@ -529,7 +541,7 @@ build_demo_home()
 
     mkdir -p -- "$home/.config/rofi"
     local rasi
-    for rasi in theme launcher; do
+    for rasi in theme launcher keybinds clipboard; do
         render_template "$DOTFILES_TEMPLATES/.config/rofi/$rasi.rasi.j2" \
             "$home/.config/rofi/$rasi.rasi" "${ICON_THEME_VARS[@]}"
     done
@@ -958,9 +970,61 @@ demo_launcher()
         capture_frame "$output" "$DELAY_KEYSTROKE"
     done
     FRAME_DELAYS[-1]="$DELAY_SEARCH_RESULT"
+    MENU_FRAMES[launcher]=$((${#FRAME_FILES[@]} - 1))
 
     send_key Escape
     wait_until "rofi to close" layer_gone rofi
+}
+
+# show_menu OUTPUT NAME DELAY COMMAND... - open a rofi menu in the sandbox,
+# capture it as the menu still NAME, then close it.
+show_menu()
+{
+    local output="$1" name="$2" delay="$3"
+    shift 3
+    spawn "$@"
+    wait_until "the $name menu" layer_mapped rofi
+    sleep "$REDRAW_DELAY"
+    capture_frame "$output" "$delay"
+    MENU_FRAMES[$name]=$((${#FRAME_FILES[@]} - 1))
+    send_key Escape
+    wait_until "the $name menu to close" layer_gone rofi
+}
+
+# The keybinding list of SUPER + F1, read from the nested instance.
+demo_keybinds()
+{
+    has rofi || { log "rofi not found, skipping the keybinding list"; return 0; }
+    show_menu "$1" keybinds "$DELAY_KEYBINDS" "$DEMO_HOME/.bin/hypr-keybinds.sh"
+}
+
+# seed_clipboard IMAGE - fill the demo's cliphist database: a few commands
+# and IMAGE last, so the picker opens on it and shows its preview.
+seed_clipboard()
+{
+    local db="$WORK_DIR/home/.cache/cliphist/db" entry
+    mkdir -p -- "$(dirname -- "$db")"
+    for entry in \
+        "git clone https://gitlab.com/pad92/dotfiles.git ~/.dotfiles" \
+        "make install TAGS=dotfiles_deploy" \
+        "hyprctl reload" \
+        "rofi -show drun"; do
+        printf '%s' "$entry" | cliphist -db-path "$db" store || return 1
+    done
+    cliphist -db-path "$db" store <"$1"
+}
+
+# The clipboard history of SUPER + SHIFT + V, with the desktop still as its
+# latest entry.
+demo_clipboard()
+{
+    local output="$1"
+    if ! has rofi || ! has cliphist; then
+        log "rofi or cliphist not found, skipping the clipboard history"
+        return 0
+    fi
+    seed_clipboard "${FRAME_FILES[$STILL_FRAME]}" || die "could not fill the demo clipboard history"
+    show_menu "$output" clipboard "$DELAY_CLIPBOARD" "$DEMO_HOME/.bin/cliphist-rofi.sh"
 }
 
 demo_notification()
@@ -1010,6 +1074,7 @@ demo_logout_menu()
     wait_until "the logout menu" layer_mapped "$LOGOUT_NAMESPACE"
     sleep "$REDRAW_DELAY"
     capture_frame "$output" "$DELAY_LOGOUT_MENU"
+    MENU_FRAMES[logout]=$((${#FRAME_FILES[@]} - 1))
 
     send_key Escape
     wait_until "the logout menu to close" layer_gone "$LOGOUT_NAMESPACE"
@@ -1058,12 +1123,28 @@ main()
     [[ -n $DEMO_OUT ]] || return 0
     demo_move "$output"
     demo_launcher "$output"
+    demo_keybinds "$output"
+    demo_clipboard "$output"
     demo_notification "$output"
     demo_logout_menu "$output"
     demo_lock "$output"
     write_atomically "$DEMO_OUT" encode_animation \
         || die "animated WebP encoding failed"
     log "saved ${#FRAME_FILES[@]}-frame demo (${DEMO_WIDTH}px wide) to $DEMO_OUT"
+    write_menu_stills "$encoder"
+}
+
+# write_menu_stills ENCODER - save each captured menu as MENUS_DIR/menu-<name>.webp.
+write_menu_stills()
+{
+    local name
+    [[ -n $MENUS_DIR ]] || return 0
+    for name in "${!MENU_FRAMES[@]}"; do
+        write_atomically "$MENUS_DIR/menu-$name.webp" encode_webp "$1" \
+            "${FRAME_FILES[${MENU_FRAMES[$name]}]}" \
+            || die "WebP encoding of the $name menu failed"
+        log "saved the $name menu to $MENUS_DIR/menu-$name.webp"
+    done
 }
 
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
