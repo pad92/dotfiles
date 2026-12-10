@@ -24,7 +24,8 @@ cat >"$TEST_DIR/bin/hyprctl" <<'EOF'
 #!/usr/bin/env bash
 [ "${FAKE_HYPRCTL_FAIL:-0}" = 1 ] && exit 3
 [ "$*" = "binds -j" ] || exit 4
-printf '%s' "$FAKE_BINDS"
+# A file holds binds too large for the environment.
+if [ -n "${FAKE_BINDS_FILE:-}" ]; then cat "$FAKE_BINDS_FILE"; else printf '%s' "$FAKE_BINDS"; fi
 EOF
 cat >"$TEST_DIR/bin/rofi" <<'EOF'
 #!/usr/bin/env bash
@@ -110,7 +111,8 @@ HOME="$TEST_DIR/home" FAKE_ROFI_STATUS=143 "$SCRIPT" || fail "a list closed by a
 
 # --- A second press closes the open list instead of opening another ----------
 rm -f "$LAUNCHER_INPUT"
-HOME="$TEST_DIR/home" FAKE_LIST_OPEN=1 "$SCRIPT" || fail "closing the open list failed"
+# hyprctl failing proves the close does not wait for the bind list.
+HOME="$TEST_DIR/home" FAKE_LIST_OPEN=1 FAKE_HYPRCTL_FAIL=1 "$SCRIPT" || fail "closing the open list failed"
 [ ! -e "$LAUNCHER_INPUT" ] || fail "a second press opened the list again"
 pattern=$(cat "$PGREP_PATTERN")
 [ "$(cat "$PKILL_LOG")" = "-f -- $pattern" ] || fail "the open list was not closed: $(cat "$PKILL_LOG")"
@@ -140,6 +142,33 @@ expect_error "invalid JSON" "could not be read" env FAKE_BINDS='not json' "$SCRI
 expect_error "no binds" "no keybindings" env FAKE_BINDS='[]' "$SCRIPT" --print
 # rofi failing (any status but 0 and 1) is reported, not taken for a close.
 expect_error "rofi failure" "rofi failed (status 3)" env HOME="$TEST_DIR/home" FAKE_ROFI_STATUS=3 "$SCRIPT"
+
+# --- Only rofi's status counts, not printf's SIGPIPE ---------------------------
+# A list larger than the pipe buffer and a menu that exits without reading it
+# kill printf with SIGPIPE (141); pipefail must not turn that into a failure.
+cat >"$TEST_DIR/bin/quick-toggle" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+chmod +x "$TEST_DIR/bin/quick-toggle"
+jq -n '[range(3000) | {modmask: 64, submap: "", key: "K\(.)", keycode: 0,
+  catch_all: false, has_description: true, description: ("bind number \(.) " * 3),
+  dispatcher: "HL.Dispatcher(exec_cmd)", arg: "1"}]' >"$TEST_DIR/big-binds.json"
+: >"$NOTIFY_LOG"
+FAKE_BINDS_FILE="$TEST_DIR/big-binds.json" HYPR_KEYBINDS_ROFI_TOGGLE="$TEST_DIR/bin/quick-toggle" "$SCRIPT" ||
+    fail "a menu that exits before reading the list was reported as a failure"
+[ ! -s "$NOTIFY_LOG" ] || fail "a menu that exits early notified an error: $(cat "$NOTIFY_LOG")"
+
+# --- The toggle pattern quotes the theme path ----------------------------------
+odd_theme="$TEST_DIR/keys(v2)+.rasi"
+rm -f "$PGREP_PATTERN"
+HYPR_KEYBINDS_ROFI_THEME=$odd_theme FAKE_LIST_OPEN=1 "$SCRIPT" || fail "closing a list with an odd theme path failed"
+pattern=$(cat "$PGREP_PATTERN")
+grep -Eq -- "$pattern" <<<"rofi -dmenu -i -no-custom -p Keybindings -theme $odd_theme" ||
+    fail "the toggle pattern misses a theme path with regex metacharacters: $pattern"
+if grep -Eq -- "$pattern" <<<"rofi -dmenu -i -no-custom -p Keybindings -theme $TEST_DIR/keysv2.rasi"; then
+    fail "the toggle pattern treats the theme path as a regex: $pattern"
+fi
 
 rm -f "$LAUNCHER_INPUT"
 expect_error "hyprctl failure before the list" "is Hyprland running" env FAKE_HYPRCTL_FAIL=1 "$SCRIPT"

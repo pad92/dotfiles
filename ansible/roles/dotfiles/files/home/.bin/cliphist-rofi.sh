@@ -14,7 +14,8 @@
 # the history are removed, but only after a successful `cliphist list`.
 #
 # One run at a time holds a lock: a second press closes the open picker, or
-# does nothing while the first run is still building thumbnails.
+# does nothing while the first run is still building thumbnails. Another open
+# rofi menu (launcher, keybinding list) is closed first (rofi-toggle.sh).
 #
 # Usage: cliphist-rofi.sh
 
@@ -31,6 +32,9 @@ LOCK_FILE=${CLIPHIST_ROFI_LOCK:-${XDG_RUNTIME_DIR:-/tmp}/cliphist-rofi.lock}
 # read a typed number as an entry id.
 ROFI_ARGS=(-dmenu -i -no-custom -p Clipboard)
 PICKER_PATTERN="^rofi ${ROFI_ARGS[*]} "
+# Starts the picker's rofi after closing another open rofi menu (launcher,
+# keybinding list): rofi runs one instance at a time.
+ROFI_TOGGLE=${CLIPHIST_ROFI_TOGGLE:-$(dirname -- "${BASH_SOURCE[0]}")/rofi-toggle.sh}
 
 # Descriptor of the held lock, closed for wl-copy (see copy_selection).
 LOCK_FD=
@@ -160,7 +164,7 @@ pick()
     TMP_FILES+=("$rows")
     build_rows >"$rows" || return 1
     # rofi exits non-zero when the picker is closed without a choice.
-    if selection=$(rofi "${ROFI_ARGS[@]}" -show-icons \
+    if selection=$("$ROFI_TOGGLE" "$PICKER_PATTERN" rofi "${ROFI_ARGS[@]}" -show-icons \
         -display-columns 2 -display-column-separator '\t' \
         -theme "$ROFI_THEME" <"$rows"); then
         copy_selection "$selection"
