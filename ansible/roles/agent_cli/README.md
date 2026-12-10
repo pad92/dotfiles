@@ -51,7 +51,8 @@ The role adds the `statusLine` key to `~/.claude/settings.json`. Other
 settings and their order are kept, and so is the mode of an existing file. A
 new file gets mode `0600` in a `0700` directory. The role never versions this
 file because it also holds local permissions and project context. A file that
-is not a JSON object stops the play before any change. Override
+cannot be read, is not valid JSON or is not a JSON object stops the play before
+any change, with a message that names the file but not its content. Override
 `agent_cli_claude_statusline` to change the command or to add options such as
 `padding` or `refreshInterval`.
 

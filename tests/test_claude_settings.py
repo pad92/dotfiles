@@ -1,5 +1,6 @@
 """Merge of the managed Claude Code settings into ~/.claude/settings.json."""
 
+import base64
 import json
 import os
 import shutil
@@ -269,9 +270,17 @@ class ClaudeSettingsTests(unittest.TestCase):
             json.dumps({"env": {"OTEL_EXPORTER_OTLP_HEADERS": header}}, indent=2)
         )
         self.state.write_text(json.dumps({"mcpServers": {}, "note": header}))
+        # slurp returns base64, which a plain search for the marker misses.
+        encoded = [
+            base64.b64encode(path.read_bytes()).decode()
+            for path in (self.settings, self.state)
+        ]
         result = self.run_play("-v", "--diff", extra_vars=MCP_OPT_IN)
         self.assert_succeeded(result, changed=1)
-        self.assertNotIn(marker, result.stdout + result.stderr)
+        output = result.stdout + result.stderr
+        self.assertNotIn(marker, output)
+        for content in encoded:
+            self.assertNotIn(content, output)
         self.assertEqual(
             json.loads(self.settings.read_text())["env"]["OTEL_EXPORTER_OTLP_HEADERS"],
             header,
@@ -288,11 +297,12 @@ class ClaudeSettingsTests(unittest.TestCase):
                 shutil.rmtree(self.settings.parent)
 
     def test_unmanaged_hooks_are_kept_as_they_are_without_rtk(self):
-        self.write_settings(json.dumps({"hooks": {"PreToolUse": "oops"}}))
-        self.assert_succeeded(self.run_play(), changed=1)
-        self.assertEqual(
-            json.loads(self.settings.read_text())["hooks"], {"PreToolUse": "oops"}
-        )
+        for hooks in ({"PreToolUse": "oops"}, []):
+            with self.subTest(hooks=hooks):
+                self.write_settings(json.dumps({"hooks": hooks}))
+                self.assert_succeeded(self.run_play(), changed=1)
+                self.assertEqual(json.loads(self.settings.read_text())["hooks"], hooks)
+                shutil.rmtree(self.settings.parent)
 
     def test_replaces_a_different_status_line(self):
         self.write_settings(
@@ -304,11 +314,16 @@ class ClaudeSettingsTests(unittest.TestCase):
         )
 
     def test_invalid_settings_fail_without_being_overwritten(self):
-        for original in ("{not json", "[1, 2]"):
+        for original, error in (
+            ("{not json", "is unreadable or not valid JSON"),
+            ("[1, 2]", "is not a JSON object"),
+        ):
             with self.subTest(original=original):
                 self.write_settings(original)
                 result = self.run_play()
                 self.assertNotEqual(result.returncode, 0, result.stdout)
+                # no_log hides the cause, so the play has to name it.
+                self.assertIn(error, result.stdout)
                 self.assertEqual(self.settings.read_text(), original)
                 shutil.rmtree(self.settings.parent)
 

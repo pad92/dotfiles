@@ -21,11 +21,6 @@
 
 - name: Configure the Claude Code status line
   when: agent_cli_claude_binary_lookup.rc == 0
-  vars:
-    # Same condition as the RTK install in rtk.yml.
-    agent_cli_claude_rtk_wanted: >-
-      {{ agent_cli_rtk_enabled | bool
-         and ansible_facts['architecture'] | default('x86_64') == 'x86_64' }}
   block:
     - name: Inspect Claude Code settings
       ansible.builtin.stat:
@@ -35,19 +30,28 @@
         get_attributes: false
       register: agent_cli_claude_settings_stat
 
-    - name: Read Claude Code settings
-      ansible.builtin.slurp:
-        src: '{{ agent_cli_home }}/{{ agent_cli_claude_settings }}'
-      register: agent_cli_claude_settings_raw
-      when: agent_cli_claude_settings_stat.stat.exists
-      no_log: true
+    # no_log hides the cause of a failure too, so the rescue names it.
+    - name: Read and parse Claude Code settings
+      block:
+        - name: Read Claude Code settings
+          ansible.builtin.slurp:
+            src: '{{ agent_cli_home }}/{{ agent_cli_claude_settings }}'
+          register: agent_cli_claude_settings_raw
+          when: agent_cli_claude_settings_stat.stat.exists
+          no_log: true
 
-    - name: Parse Claude Code settings
-      ansible.builtin.set_fact:
-        agent_cli_claude_settings_current: >-
-          {{ agent_cli_claude_settings_raw.content | b64decode | from_json
-             if agent_cli_claude_settings_stat.stat.exists else {} }}
-      no_log: true
+        - name: Parse Claude Code settings
+          ansible.builtin.set_fact:
+            agent_cli_claude_settings_current: >-
+              {{ agent_cli_claude_settings_raw.content | b64decode | from_json
+                 if agent_cli_claude_settings_stat.stat.exists else {} }}
+          no_log: true
+      rescue:
+        - name: Report unreadable Claude Code settings
+          ansible.builtin.fail:
+            msg: >-
+              {{ agent_cli_home }}/{{ agent_cli_claude_settings }} is unreadable
+              or not valid JSON; fix it by hand before deploying.
 
     # Refuse to rewrite a file that is not a JSON object rather than lose it.
     - name: Require a JSON object in Claude Code settings
@@ -70,9 +74,9 @@
           - agent_cli_claude_settings_current.permissions | default({}) is mapping
           - agent_cli_claude_deny_now is sequence
           - agent_cli_claude_deny_now is not string
-          - not agent_cli_claude_rtk_wanted or agent_cli_claude_hooks_now is mapping
+          - not agent_cli_rtk_active | bool or agent_cli_claude_hooks_now is mapping
           - >-
-            not agent_cli_claude_rtk_wanted
+            not agent_cli_rtk_active | bool
             or (agent_cli_claude_hooks_now.PreToolUse | default([]) is sequence
                 and agent_cli_claude_hooks_now.PreToolUse | default([]) is not string)
         fail_msg: >-
@@ -118,7 +122,7 @@
                  + [{'matcher': 'Bash',
                      'hooks': [{'type': 'command',
                                 'command': agent_cli_rtk_hook_command}]}]})}
-             if (agent_cli_claude_rtk_wanted
+             if (agent_cli_rtk_active | bool
                  and not agent_cli_claude_rtk_present | bool)
              else {} }}
         agent_cli_claude_denied: >-
