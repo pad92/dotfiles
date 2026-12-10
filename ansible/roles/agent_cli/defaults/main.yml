@@ -25,16 +25,18 @@ agent_cli_claude_permissions_deny:
   - Read(**/__pycache__/**)
 # User-scope MCP servers removed with `claude mcp remove`. Claude Code keeps
 # them in ~/.claude.json, which it rewrites itself, so the role never edits it.
+# Removing a server goes beyond setting a value, so the list is opt-in.
 agent_cli_claude_state: .claude.json
-agent_cli_claude_mcp_absent:
-  - caveman
+agent_cli_claude_mcp_absent: []
 # RTK (rtk-ai/rtk) filters shell command output before Claude Code reads it.
 # The pinned rtk-oss release (Apache-2.0, no BUSL pipeline engine) is verified
 # against a SHA-256 checksum and installed in ~/.local/bin. Its PreToolUse hook
 # is merged into settings.json without running `rtk init`, which would patch
 # the file outside this role. Telemetry stays off (rtk asks for consent).
 # Only x86_64 Linux is pinned; other architectures skip RTK entirely.
-agent_cli_rtk_enabled: true
+# Installing a binary and a hook that rewrites every Bash command goes beyond
+# setting a value, so RTK is opt-in.
+agent_cli_rtk_enabled: false
 agent_cli_rtk_version: 1.2.0
 agent_cli_rtk_asset: rtk-oss-x86_64-unknown-linux-musl.tar.gz
 agent_cli_rtk_checksum: sha256:a28407dc13038bdc9c2a1f5a047b0c636e0c1d495b15523576e2adb992a06a17

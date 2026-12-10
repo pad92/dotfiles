@@ -1,7 +1,9 @@
 ---
 # ~/.claude/settings.json also holds local permissions and session context
 # that must never be versioned, so only the keys named in the role defaults are
-# managed here, each merged into what the file already holds.
+# managed here, each merged into what the file already holds. Its env table
+# may hold OTEL credentials, so no task prints its content: no_log on the reads
+# and facts, and no diff on the write.
 - name: Look for the Claude Code binary
   ansible.builtin.command:
     # The native installer uses ~/.local/bin, which a non-login PATH may lack.
@@ -19,6 +21,11 @@
 
 - name: Configure the Claude Code status line
   when: agent_cli_claude_binary_lookup.rc == 0
+  vars:
+    # Same condition as the RTK install in rtk.yml.
+    agent_cli_claude_rtk_wanted: >-
+      {{ agent_cli_rtk_enabled | bool
+         and ansible_facts['architecture'] | default('x86_64') == 'x86_64' }}
   block:
     - name: Inspect Claude Code settings
       ansible.builtin.stat:
@@ -33,12 +40,14 @@
         src: '{{ agent_cli_home }}/{{ agent_cli_claude_settings }}'
       register: agent_cli_claude_settings_raw
       when: agent_cli_claude_settings_stat.stat.exists
+      no_log: true
 
     - name: Parse Claude Code settings
       ansible.builtin.set_fact:
         agent_cli_claude_settings_current: >-
           {{ agent_cli_claude_settings_raw.content | b64decode | from_json
              if agent_cli_claude_settings_stat.stat.exists else {} }}
+      no_log: true
 
     # Refuse to rewrite a file that is not a JSON object rather than lose it.
     - name: Require a JSON object in Claude Code settings
@@ -51,25 +60,32 @@
         quiet: true
 
     # A key of another type would make the merge below drop or mangle it.
+    # A string is a Jinja sequence, so lists also have to reject strings. The
+    # hooks are checked only when the RTK hook will be merged into them.
     - name: Require the managed Claude Code settings to keep their type
       ansible.builtin.assert:
         that:
           - agent_cli_claude_settings_current.env | default({}) is mapping
           - agent_cli_claude_settings_current.enabledPlugins | default({}) is mapping
           - agent_cli_claude_settings_current.permissions | default({}) is mapping
+          - agent_cli_claude_deny_now is sequence
+          - agent_cli_claude_deny_now is not string
+          - not agent_cli_claude_rtk_wanted or agent_cli_claude_hooks_now is mapping
           - >-
-            (agent_cli_claude_settings_current.permissions | default({})).deny
-            | default([]) is sequence
-          - agent_cli_claude_settings_current.hooks | default({}) is mapping
-          - >-
-            (agent_cli_claude_settings_current.hooks | default({})).PreToolUse
-            | default([]) is sequence
+            not agent_cli_claude_rtk_wanted
+            or (agent_cli_claude_hooks_now.PreToolUse | default([]) is sequence
+                and agent_cli_claude_hooks_now.PreToolUse | default([]) is not string)
         fail_msg: >-
           {{ agent_cli_home }}/{{ agent_cli_claude_settings }} holds an env,
           enabledPlugins, permissions, permissions.deny, hooks or
           hooks.PreToolUse value of the wrong
           type; fix it by hand before deploying.
         quiet: true
+      vars:
+        agent_cli_claude_deny_now: >-
+          {{ (agent_cli_claude_settings_current.permissions | default({})).deny
+             | default([]) }}
+        agent_cli_claude_hooks_now: '{{ agent_cli_claude_settings_current.hooks | default({}) }}'
 
     - name: Merge the managed settings
       ansible.builtin.set_fact:
@@ -83,6 +99,7 @@
                'permissions': (agent_cli_claude_settings_current.permissions | default({}))
                  | combine({'deny': agent_cli_claude_denied}),
              } | combine(agent_cli_claude_rtk_hooks)) }}
+      no_log: true
       vars:
         agent_cli_claude_denied_now: >-
           {{ (agent_cli_claude_settings_current.permissions | default({})).deny
@@ -101,8 +118,7 @@
                  + [{'matcher': 'Bash',
                      'hooks': [{'type': 'command',
                                 'command': agent_cli_rtk_hook_command}]}]})}
-             if (agent_cli_rtk_enabled | bool
-                 and ansible_facts['architecture'] | default('x86_64') == 'x86_64'
+             if (agent_cli_claude_rtk_wanted
                  and not agent_cli_claude_rtk_present | bool)
              else {} }}
         agent_cli_claude_denied: >-
@@ -126,12 +142,15 @@
         mode: >-
           {{ agent_cli_claude_settings_stat.stat.mode
              if agent_cli_claude_settings_stat.stat.exists else '0600' }}
+      diff: false
 
     - name: Inspect Claude Code state
       ansible.builtin.slurp:
         src: '{{ agent_cli_home }}/{{ agent_cli_claude_state }}'
       register: agent_cli_claude_state_raw
       failed_when: false
+      when: agent_cli_claude_mcp_absent | length > 0
+      no_log: true
 
     # `claude mcp remove` is the supported way to edit the user scope of a file
     # that Claude Code rewrites at any time. Only names listed in

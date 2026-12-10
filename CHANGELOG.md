@@ -129,6 +129,11 @@ Release history and changes planned for the next version.
 
 ### Changed
 
+- **AI coding agents**: by default the `agent_cli` role only sets values.
+  Installing RTK with its hook (`agent_cli_rtk_enabled`) and removing MCP
+  servers (`agent_cli_claude_mcp_absent`) are opt-in, turned on for both
+  workstations in `group_vars/all/main.yml`, so a deploy here behaves as
+  before.
 - **File manager**: Luciole replaces Nautilus in Hyprland (`SUPER + E`).
   `11_hyprland` installs `luciole` and `xdg-terminal-exec` for "Open in
   terminal", `20_apps` installs `ffmpegthumbnailer` for video thumbnails. Two
@@ -376,6 +381,13 @@ Release history and changes planned for the next version.
 
 ### Fixed
 
+- **AI coding agents**:
+  - `agent_cli` no longer prints `~/.claude/settings.json` or `~/.claude.json`
+    with `-v` or `--diff`, so OTEL credentials in `env` stay out of the
+    output.
+  - A string in `permissions.deny` or `hooks.PreToolUse` now stops the play
+    with the type error. Jinja treats a string as a sequence, so the check
+    passed and only the merge failed.
 - **Review findings**:
   - `docker`: a host without the `docker` group is skipped instead of failing
     on the `user` task.
