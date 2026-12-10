@@ -266,6 +266,9 @@ packages_family_groups:
       - terraform
     20_apps:
       - alacritty
+      # Voice for speech-dispatcher. It is only an optional dependency, so
+      # pacman never installs it along with speech-dispatcher.
+      - espeak-ng
       # Video thumbnails in Luciole and Nautilus.
       - ffmpegthumbnailer
       - firefox-i18n-en-us
@@ -285,6 +288,9 @@ packages_family_groups:
       - pavucontrol
       - proton-pass-cli-bin
       - seahorse
+      # Speech synthesis service for Firefox (Web Speech API, Reader View
+      # narration). libspeechd alone only holds the client library.
+      - speech-dispatcher
       - telegram-desktop
       - tree-sitter-cli
       - vlc
