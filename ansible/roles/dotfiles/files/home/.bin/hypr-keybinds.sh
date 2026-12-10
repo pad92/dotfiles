@@ -14,6 +14,10 @@ set -uo pipefail
 
 ROFI_THEME=${HYPR_KEYBINDS_ROFI_THEME:-$HOME/.config/rofi/keybinds.rasi}
 ROFI_ARGS=(-dmenu -i -no-custom -p Keybindings -theme "$ROFI_THEME")
+# Opens the list, or closes it when it is already open (same as SUPER + D).
+ROFI_TOGGLE=${HYPR_KEYBINDS_ROFI_TOGGLE:-$(dirname -- "${BASH_SOURCE[0]}")/rofi-toggle.sh}
+# Matches the command line of this list's rofi and of no other menu.
+LIST_PATTERN="^rofi ${ROFI_ARGS[*]}$"
 
 # jq program: one line per bind, "MODS + KEY  —  description".
 # jq has no bitwise operators, so modmask bits are tested by division.
@@ -84,7 +88,7 @@ die()
 
 main()
 {
-    local print_only=false binds lines
+    local print_only=false binds lines status
 
     case "${1:-}" in
         "") ;;
@@ -112,8 +116,15 @@ main()
     fi
 
     # The selection is ignored: the list is for reading, not for running binds.
-    # rofi exits non-zero when the list is closed without a choice.
-    printf '%s\n' "$lines" | rofi "${ROFI_ARGS[@]}" >/dev/null || true
+    # rofi exits 1 when the list is closed without a choice, and 143 (SIGTERM)
+    # when a second press or another menu closes it; any other non-zero
+    # status is a failure (rofi-toggle.sh: 3, another menu stayed open).
+    printf '%s\n' "$lines" | "$ROFI_TOGGLE" "$LIST_PATTERN" rofi "${ROFI_ARGS[@]}" >/dev/null
+    status=$?
+    case $status in
+        0 | 1 | 143) return 0 ;;
+        *) die "rofi failed (status $status)." ;;
+    esac
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

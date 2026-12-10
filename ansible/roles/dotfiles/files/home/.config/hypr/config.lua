@@ -23,12 +23,11 @@ local config = {
     file = uwsm .. "luciole",
     browser = uwsm .. (os.getenv("BROWSER") or "firefox"),
     password_manager = uwsm .. "proton-pass",
-    -- A second press closes the open menu. Applications start through UWSM,
-    -- like the other launchers here.
-    menu = "pkill -x rofi || rofi -show drun -theme ~/.config/rofi/launcher.rasi"
-      .. " -run-command '"
-      .. uwsm
-      .. "{cmd}'",
+    -- A second press closes the menu; another open rofi menu is closed first.
+    -- Applications start through UWSM like the other launchers here, terminal
+    -- ones (Terminal=true) in the default terminal (uwsm app -T).
+    menu = "~/.bin/rofi-toggle.sh '^rofi -show drun ' rofi -show drun -theme ~/.config/rofi/launcher.rasi"
+      .. " -run-command 'uwsm app -- {cmd}' -run-shell-command 'uwsm app -T -- {cmd}'",
   },
 
   visuals = {

@@ -133,7 +133,10 @@ Release history and changes planned for the next version.
   (`SUPER + F1`) open in Rofi with the look of the clipboard history
   (`SUPER + SHIFT + V`): `~/.config/rofi/theme.rasi` holds the shared
   palette, border and rows, and each menu only adds its own layout. A second
-  `SUPER + D` closes the menu, and applications start through UWSM.
+  press closes either menu, and opening one closes another rofi menu first
+  (`~/.bin/rofi-toggle.sh`). Applications start through UWSM, terminal ones
+  with `uwsm app -T`. The rofi layer has no fade-in, since rofi starts cold at
+  each press.
 - **AI coding agents**: by default the `agent_cli` role only sets values.
   Installing RTK with its hook (`agent_cli_rtk_enabled`) and removing MCP
   servers (`agent_cli_claude_mcp_absent`) are opt-in, turned on for both

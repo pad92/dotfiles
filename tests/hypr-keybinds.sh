@@ -17,7 +17,8 @@ fail()
 # --- Fake Hyprland tools -----------------------------------------------------
 # hyprctl prints $FAKE_BINDS (or fails when FAKE_HYPRCTL_FAIL=1); rofi records
 # its arguments and stdin so the test sees what the user would see, then exits
-# like a list closed without a choice.
+# with $FAKE_ROFI_STATUS (default 1: closed without a choice). pgrep finds no
+# process unless FAKE_LIST_OPEN=1, so rofi-toggle.sh never sees a real rofi.
 mkdir -p "$TEST_DIR/bin"
 cat >"$TEST_DIR/bin/hyprctl" <<'EOF'
 #!/usr/bin/env bash
@@ -29,7 +30,16 @@ cat >"$TEST_DIR/bin/rofi" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >"$LAUNCHER_ARGS"
 cat >"$LAUNCHER_INPUT"
+exit "${FAKE_ROFI_STATUS:-1}"
+EOF
+cat >"$TEST_DIR/bin/pgrep" <<'EOF'
+#!/usr/bin/env bash
+[ "${FAKE_LIST_OPEN:-0}" = 1 ] && [ "$1" = -f ] && printf '%s\n' "$3" >"$PGREP_PATTERN" && exit 0
 exit 1
+EOF
+cat >"$TEST_DIR/bin/pkill" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$PKILL_LOG"
 EOF
 # notify-send must not reach a real notification daemon during tests.
 cat >"$TEST_DIR/bin/notify-send" <<'EOF'
@@ -40,6 +50,7 @@ chmod +x "$TEST_DIR/bin/"*
 export PATH="$TEST_DIR/bin:$PATH"
 export LAUNCHER_ARGS="$TEST_DIR/launcher-args" LAUNCHER_INPUT="$TEST_DIR/launcher-input"
 export NOTIFY_LOG="$TEST_DIR/notify.log"
+export PGREP_PATTERN="$TEST_DIR/pgrep-pattern" PKILL_LOG="$TEST_DIR/pkill.log"
 
 # Fields mirror `hyprctl binds -j` from Hyprland 0.57 with the Lua config.
 export FAKE_BINDS='[
@@ -92,6 +103,22 @@ HOME="$TEST_DIR/home" "$SCRIPT" || fail "closing the list exited non-zero"
 expected_args="-dmenu -i -no-custom -p Keybindings -theme $TEST_DIR/home/.config/rofi/keybinds.rasi"
 [ "$(cat "$LAUNCHER_ARGS")" = "$expected_args" ] || fail "rofi was not started as the themed dmenu list: $(cat "$LAUNCHER_ARGS")"
 [ "$(cat "$LAUNCHER_INPUT")" = "$expected" ] || fail "rofi did not receive the bind list"
+HOME="$TEST_DIR/home" FAKE_ROFI_STATUS=0 "$SCRIPT" || fail "a chosen line exited non-zero"
+: >"$NOTIFY_LOG"
+HOME="$TEST_DIR/home" FAKE_ROFI_STATUS=143 "$SCRIPT" || fail "a list closed by another press exited non-zero"
+[ ! -s "$NOTIFY_LOG" ] || fail "closing the list by another press notified an error"
+
+# --- A second press closes the open list instead of opening another ----------
+rm -f "$LAUNCHER_INPUT"
+HOME="$TEST_DIR/home" FAKE_LIST_OPEN=1 "$SCRIPT" || fail "closing the open list failed"
+[ ! -e "$LAUNCHER_INPUT" ] || fail "a second press opened the list again"
+pattern=$(cat "$PGREP_PATTERN")
+[ "$(cat "$PKILL_LOG")" = "-f -- $pattern" ] || fail "the open list was not closed: $(cat "$PKILL_LOG")"
+# The pattern matches this list's rofi and not the other menus.
+grep -Eq -- "$pattern" <<<"rofi $expected_args" || fail "the toggle pattern misses the list: $pattern"
+if grep -Eq -- "$pattern" <<<"rofi -dmenu -i -no-custom -p Clipboard -show-icons"; then
+    fail "the toggle pattern also matches the clipboard picker"
+fi
 
 # --- Failures exit non-zero and tell the user ---------------------------------
 expect_error()
@@ -111,6 +138,8 @@ expect_error()
 expect_error "hyprctl failure" "is Hyprland running" env FAKE_HYPRCTL_FAIL=1 "$SCRIPT" --print
 expect_error "invalid JSON" "could not be read" env FAKE_BINDS='not json' "$SCRIPT" --print
 expect_error "no binds" "no keybindings" env FAKE_BINDS='[]' "$SCRIPT" --print
+# rofi failing (any status but 0 and 1) is reported, not taken for a close.
+expect_error "rofi failure" "rofi failed (status 3)" env HOME="$TEST_DIR/home" FAKE_ROFI_STATUS=3 "$SCRIPT"
 
 rm -f "$LAUNCHER_INPUT"
 expect_error "hyprctl failure before the list" "is Hyprland running" env FAKE_HYPRCTL_FAIL=1 "$SCRIPT"
@@ -173,10 +202,16 @@ elseif not tostring(config.utils.keybinds):find("hypr-keybinds.sh", 1, true) the
   errors[#errors + 1] = "config.utils.keybinds does not point to hypr-keybinds.sh"
 end
 
--- SUPER + D opens the rofi launcher with the shared theme, and its
--- applications start through UWSM like the other launchers.
+-- SUPER + D toggles the rofi launcher with the shared theme, and its
+-- applications, terminal ones included, start through UWSM.
 local menu = tostring(config.apps.menu)
-for _, needle in ipairs({ "rofi -show drun", "/.config/rofi/launcher.rasi", "-run-command 'uwsm app -- {cmd}'" }) do
+for _, needle in ipairs({
+  "rofi-toggle.sh '^rofi -show drun '",
+  "rofi -show drun",
+  "/.config/rofi/launcher.rasi",
+  "-run-command 'uwsm app -- {cmd}'",
+  "-run-shell-command 'uwsm app -T -- {cmd}'",
+}) do
   if not menu:find(needle, 1, true) then
     errors[#errors + 1] = "config.apps.menu lacks " .. needle
   end

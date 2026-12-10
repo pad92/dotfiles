@@ -181,6 +181,7 @@ test-shell: ## Run the shell integration tests
 	bash tests/claude-statusline.sh
 	bash tests/cliphist-rofi.sh
 	bash tests/hypr-keybinds.sh
+	bash tests/rofi-toggle.sh
 	bash tests/hypr-screenshot.sh
 	bash tests/hypr-record.sh
 	bash tests/vault-toggle.sh
