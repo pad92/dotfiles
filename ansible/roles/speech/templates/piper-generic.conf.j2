@@ -1,0 +1,21 @@
+# {{ ansible_managed }}
+# Piper voices for speech-dispatcher's generic module. speech-dispatcher
+# replaces $DATA, $VOICE and $RATE in the command and runs it with a shell.
+# It also rewrites other parts of the command (a ${var%%...} expansion came
+# out empty), so the work is done by piper-speak, which only gets arguments.
+#
+# Its rate (-100 to 100) becomes RATE 0 to 200, 100 being the normal speed.
+Debug 0
+GenericExecuteSynth \
+"printf %s \'$DATA\' | {{ speech_config_dir }}/piper-speak \'$VOICE\' \'$RATE\'"
+GenericCmdDependency "piper-tts"
+GenericCmdDependency "pw-play"
+GenericRateAdd 100
+GenericRateMultiply 1
+{% for voice in speech_voices %}
+GenericLanguage "{{ voice.language }}" "{{ voice.language }}" "utf-8"
+{% endfor %}
+{% for voice in speech_voices %}
+AddVoice "{{ voice.language }}" "FEMALE1" "{{ voice.name }}"
+{% endfor %}
+DefaultVoice "{{ speech_voices[0].name }}"

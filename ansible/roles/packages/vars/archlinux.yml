@@ -286,6 +286,9 @@ packages_family_groups:
       - gstreamer
       - neovim
       - pavucontrol
+      # Neural voices for speech-dispatcher (AUR). The packages role adds the
+      # onnxruntime variant it needs; the speech role adds the voices.
+      - piper-tts
       - proton-pass-cli-bin
       - seahorse
       # Speech synthesis service for Firefox (Web Speech API, Reader View

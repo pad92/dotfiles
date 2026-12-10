@@ -251,6 +251,14 @@
       {{ packages_group_contents | default({}) | dict2items
          | map(attribute='value') | flatten | unique | sort }}
 
+- name: Add the onnxruntime variant of the selected GPU groups
+  ansible.builtin.set_fact:
+    packages_desired: >-
+      {{ (packages_desired + (packages_desired | onnxruntime_variant_packages(
+          packages_selected_groups, packages_onnxruntime_consumers,
+          packages_onnxruntime_cuda_group, packages_onnxruntime_variants)))
+         | unique | sort }}
+
 # DKMS modules (NVIDIA, v4l2loopback) build only against installed headers of
 # the running kernel, which pacman reports as the owner of its vmlinuz.
 - name: Find the package that owns the running Arch kernel

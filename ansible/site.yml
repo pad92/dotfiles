@@ -160,6 +160,13 @@
       become: false
       when: packages_action | default('install') != 'plan'
       tags: [dotfiles, agent_cli]
+    # 20_apps installs speech-dispatcher and piper-tts; the role adds voices.
+    - role: speech
+      become: false
+      when:
+        - packages_action | default('install') != 'plan'
+        - "'20_apps' in (packages_selected_groups | default([]))"
+      tags: [dotfiles, speech]
     - role: obs
       when:
         - packages_action | default('install') != 'plan'

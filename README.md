@@ -152,13 +152,13 @@ The [roles table](./ansible/README.md#roles) says what each role does, and
 [Playbooks](./ansible/PLAYBOOKS.md#tags) lists the order, the conditions and
 the finer tags. These tags select more than one role or a part of one:
 
-| Tag               | Runs                                                                  |
-| :---------------- | :-------------------------------------------------------------------- |
-| `system`          | The host roles from `lact` to `gnome_keyring`, and the makepkg tasks. |
-| `dotfiles`        | The `dotfiles`, `audio` and `agent_cli` roles, as the SSH user.       |
-| `dotfiles_deploy` | The configuration and the pinned Vim and Zsh plugins only.            |
-| `packages`        | The pacman configuration, then the package installation.              |
-| `obs`             | On its own, the [OBS profile](./ansible/PLAYBOOKS.md#obs-profile).    |
+| Tag               | Runs                                                                      |
+| :---------------- | :------------------------------------------------------------------------ |
+| `system`          | The host roles from `lact` to `gnome_keyring`, and the makepkg tasks.     |
+| `dotfiles`        | The `dotfiles`, `audio`, `agent_cli` and `speech` roles, as the SSH user. |
+| `dotfiles_deploy` | The configuration and the pinned Vim and Zsh plugins only.                |
+| `packages`        | The pacman configuration, then the package installation.                  |
+| `obs`             | On its own, the [OBS profile](./ansible/PLAYBOOKS.md#obs-profile).        |
 
 Changed files notify [handlers](./ansible/PLAYBOOKS.md#handlers) that reload
 or restart the affected services. Hypridle needs `WAYLAND_DISPLAY` in the user

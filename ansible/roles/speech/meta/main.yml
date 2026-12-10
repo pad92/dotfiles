@@ -1,0 +1,14 @@
+---
+galaxy_info:
+  role_name: speech
+  author: pad
+  description: >-
+    Adds Piper neural voices to speech-dispatcher, one per language, with
+    espeak-ng for the other languages.
+  license: Unlicense
+  min_ansible_version: '2.21'
+  platforms:
+    - name: ArchLinux
+      versions: [all]
+  galaxy_tags: [speech, tts, piper, firefox]
+dependencies: []
