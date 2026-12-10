@@ -18,14 +18,16 @@ speech_voice_base_url: >-
 
 # One voice per language. path is the voice folder in the repository; the
 # model (.onnx) and its configuration (.onnx.json) are checked with SHA-256.
+# Piper speaks with the first speaker of a voice that has several: for
+# fr_FR-upmc-medium, jessica (pierre is the second one).
 # The checksums and their detect-secrets marker exceed the line length.
 # yamllint disable rule:line-length
 speech_voices:
   - language: fr
-    name: fr_FR-siwis-medium
-    path: fr/fr_FR/siwis/medium
-    model_sha256: b1d946fd68d0347155fa59bce0a018924abbef3c1561181db45ca463d83963ef # pragma: allowlist secret
-    config_sha256: 3b3efdbcdcae930c40d8255527170ec5c87bf05e510b67f53d75fd028df40f43 # pragma: allowlist secret
+    name: fr_FR-upmc-medium
+    path: fr/fr_FR/upmc/medium
+    model_sha256: 5fb1f33170653efe62f5d209d7c89743c5402e24e6010cb0b66cd39ec836e315 # pragma: allowlist secret
+    config_sha256: ee6df9a4ee72b042c0f8dc666bf3045c8a0c126c71b7bc5e45d2c61bcbdf8954 # pragma: allowlist secret
   - language: en
     name: en_US-lessac-medium
     path: en/en_US/lessac/medium

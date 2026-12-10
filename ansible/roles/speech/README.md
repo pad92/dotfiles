@@ -1,9 +1,10 @@
 # speech
 
 Adds Piper neural voices to speech-dispatcher, one per language: French
-(`fr_FR-siwis-medium`) and English (`en_US-lessac-medium`). Firefox reads pages
-aloud through speech-dispatcher (Web Speech API, Reader View narration), so it
-uses these voices. espeak-ng speaks every other language.
+(`fr_FR-upmc-medium`, speaker jessica) and English (`en_US-lessac-medium`).
+Firefox reads pages aloud through speech-dispatcher (Web Speech API, Reader
+View narration), so it uses these voices. espeak-ng speaks every other
+language.
 
 ## Requirements
 
@@ -35,7 +36,9 @@ The role downloads each voice model (`.onnx`) and its configuration
 matches is kept, and a download that does not match fails the run. The role
 then reads each configuration and stops if a voice uses another sample rate
 than `speech_sample_rate`. The module plays Piper's raw samples with that
-rate, so a mismatch would play the voice too fast or too slow.
+rate, so a mismatch would play the voice too fast or too slow. A voice with
+several speakers speaks with the first one (id 0): for `fr_FR-upmc-medium`,
+jessica rather than pierre.
 
 It writes three files in `speech_config_dir`:
 
