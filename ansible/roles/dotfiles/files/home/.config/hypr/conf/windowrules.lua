@@ -81,3 +81,7 @@ hl.window_rule({ match = { title = "^(About Mozilla Firefox|Picture-in-Picture)$
 hl.layer_rule({ match = { namespace = "logout_dialog" }, blur = true, ignore_alpha = 0 })
 -- Mako's translucent background; ignore_alpha keeps the rounded corners clear.
 hl.layer_rule({ match = { namespace = "notifications" }, blur = true, ignore_alpha = 0 })
+
+-- Rofi menus show at once: rofi starts cold at each press (~130 ms), and the
+-- layer fade-in (fadeLayersIn, ~180 ms) would add to it.
+hl.layer_rule({ match = { namespace = "rofi" }, no_anim = true })

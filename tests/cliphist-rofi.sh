@@ -55,9 +55,17 @@ printf '%s\n' "$*" >"$MOCK/rofi.args"
 [[ -n ${MOCK_ROFI_CANCEL:-} ]] && exit 1
 printf '%s\n' "$MOCK_ROFI_CHOICE"
 EOF
+# pgrep and pkill see one other rofi menu (the launcher) while
+# $MOCK/other-rofi exists, and never a real rofi.
 cat >"$TEST_DIR/bin/pkill" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$@" >"$MOCK/pkill.args"
+[[ $1 == -x ]] && rm -f -- "$MOCK/other-rofi"
+exit 0
+EOF
+cat >"$TEST_DIR/bin/pgrep" <<'EOF'
+#!/usr/bin/env bash
+[[ $1 == -x && $2 == rofi && -e $MOCK/other-rofi ]]
 EOF
 # wl-copy: like the real one, leaves a background process serving the
 # clipboard; it inherits every descriptor wl-copy was given.
@@ -187,3 +195,12 @@ mapfile -t pkill_args <"$MOCK/pkill.args"
 MOCK_ROFI_CANCEL=1 main || fail "a press after the lock was released failed"
 [[ -e $MOCK/rofi.in ]] || fail "the picker did not open once the lock was free"
 printf 'PASS: cliphist-rofi toggle\n'
+
+# --- Another rofi menu open: it closes, then the picker opens ------------------
+rm -f -- "$MOCK/rofi.in" "$MOCK/pkill.args"
+touch "$MOCK/other-rofi"
+MOCK_ROFI_CANCEL=1 main || fail "opening over another menu reported an error"
+[[ ! -e $MOCK/other-rofi ]] || fail "the other rofi menu was not closed"
+[[ $(<"$MOCK/pkill.args") == $'-x\nrofi' ]] || fail "the other menu was not closed by name: $(<"$MOCK/pkill.args")"
+[[ -e $MOCK/rofi.in ]] || fail "the picker did not open after the other menu closed"
+printf 'PASS: cliphist-rofi replaces another menu\n'

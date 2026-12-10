@@ -1,0 +1,17 @@
+/*
+ * Application launcher (rofi -show drun, SUPER + D).
+ * The shared look comes from theme.rasi; this menu adds the application
+ * icon before each name.
+ */
+
+@import "theme.rasi"
+
+configuration {
+    show-icons: true;
+    drun-display-format: "{name}";
+    display-drun: "Apps";
+}
+
+element {
+    children: [ element-icon, element-text ];
+}

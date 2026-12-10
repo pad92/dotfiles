@@ -6,12 +6,13 @@
 A Hyprland desktop for Arch Linux and CachyOS, with Zsh, Neovim, Alacritty,
 tmux, Waybar, and Mako, set up by a single Ansible playbook.
 
-[![Hyprland demo: Neovim and Fastfetch windows open on an empty desktop and move, then a Hyprlauncher search, a Mako notification, the logout menu, and the Hyprlock screen](./dist/hyprland-demo.webp)](./dist/hyprland.webp)
+[![Hyprland demo: Neovim and Fastfetch windows open on an empty desktop and move, then a Rofi launcher search, the keybinding list, the clipboard history, a Mako notification, the logout menu, and the Hyprlock screen](./dist/hyprland-demo.webp)](./dist/hyprland.webp)
 
 Neovim and a Fastfetch terminal opening on an empty desktop, the terminal
-moving across and back, a Hyprlauncher search, a Mako notification, the
-logout menu, then Hyprlock, recorded by `make screenshot` from the Hyprland
-config in this repository. Click it for the full-size still.
+moving across and back, a Rofi launcher search, the keybinding list, the
+clipboard history, a Mako notification, the logout menu, then Hyprlock,
+recorded by `make screenshot` from the Hyprland config in this repository.
+Click it for the full-size still. The [menus](#menus) have stills of their own.
 
 [Quick start guide](./QUICKSTART.md) · [Changelog](./CHANGELOG.md) ·
 [Releases](https://gitlab.com/pad92/dotfiles/-/releases) ·
@@ -19,8 +20,8 @@ config in this repository. Click it for the full-size still.
 
 ## Highlights
 
-- Hyprland 0.55+ configured in Lua, with Waybar, Hyprlauncher, Hyprlock, and
-  per-monitor wallpapers.
+- Hyprland 0.55+ configured in Lua, with Waybar, Rofi menus sharing one theme,
+  Hyprlock, and per-monitor wallpapers.
 - Mako notifications in the top-right corner, silenced while `steam-optimize`
   runs a game, except for critical alerts.
 - Zsh with Oh My Zsh, Neovim 0.7.2+ with native LSP, Vim, Alacritty, and tmux.
@@ -174,8 +175,8 @@ startup, GNOME Keyring PAM, UWSM, and the systemd session.
 | :-------------------------------------------------- | :-------------------------------------------------------------- |
 | `SUPER + Return`                                    | Terminal                                                        |
 | `SUPER + E / C / W`                                 | File manager / editor / browser                                 |
-| `SUPER + D`                                         | Application menu                                                |
-| `SUPER + F1`                                        | List the keybindings Hyprland has loaded                        |
+| `SUPER + D`                                         | Application menu in Rofi; press again to close it               |
+| `SUPER + F1`                                        | List the loaded keybindings in Rofi; press again to close it    |
 | `SUPER + SHIFT + Return`                            | Password manager (Proton Pass)                                  |
 | `SUPER + SHIFT + Q`                                 | Close the window                                                |
 | `SUPER + F` / `SUPER + ALT + Space`                 | Fullscreen / floating                                           |
@@ -229,6 +230,21 @@ wallpaper sharp and its center clear. A faint Winamp-style spectrum, fed by
 `cava`, moves with whatever is playing along the bottom edge. The carousel
 option has no spectrum and uses the `awww` sources; see the
 [Hyprlock template](./ansible/roles/dotfiles/templates/home/.config/hypr/hyprlock.conf.j2).
+
+### Menus
+
+The application menu, the keybinding list and the clipboard history are Rofi
+menus that share one theme (`~/.config/rofi/theme.rasi`). A second press
+closes a menu, and opening one closes another. `make screenshot` renders these
+stills along with the demo.
+
+| Application menu (`SUPER + D`)                                              | Keybinding list (`SUPER + F1`)                                             |
+| :-------------------------------------------------------------------------- | :------------------------------------------------------------------------- |
+| [![Application menu](./dist/menu-launcher.webp)](./dist/menu-launcher.webp) | [![Keybinding list](./dist/menu-keybinds.webp)](./dist/menu-keybinds.webp) |
+
+| Clipboard history (`SUPER + SHIFT + V`)                                        | Logout menu (`SUPER + Delete`)                                     |
+| :----------------------------------------------------------------------------- | :----------------------------------------------------------------- |
+| [![Clipboard history](./dist/menu-clipboard.webp)](./dist/menu-clipboard.webp) | [![Logout menu](./dist/menu-logout.webp)](./dist/menu-logout.webp) |
 
 ## Gaming and GPUs
 
@@ -354,6 +370,7 @@ Zsh adds it to `PATH`.
 | [`hypr-screenshot.sh`](./ansible/roles/dotfiles/files/home/.bin/hypr-screenshot.sh)                                              | Record the desktop still and animated demo.      |
 | [`hypr-record.sh`](./ansible/roles/dotfiles/files/home/.bin/hypr-record.sh)                                                      | Record a screen or a window as a light MP4.      |
 | [`hypr-keybinds.sh`](./ansible/roles/dotfiles/files/home/.bin/hypr-keybinds.sh)                                                  | List the loaded keybindings (`SUPER + F1`).      |
+| [`rofi-toggle.sh`](./ansible/roles/dotfiles/files/home/.bin/rofi-toggle.sh)                                                      | Open a rofi menu, or close it on a second press. |
 | [`comcut`](./ansible/roles/dotfiles/files/home/.bin/comcut), [`comskip.sh`](./ansible/roles/dotfiles/files/home/.bin/comskip.sh) | Detect and remove commercial breaks.             |
 | [`diff-cmd`](./ansible/roles/dotfiles/files/home/.bin/diff-cmd)                                                                  | Compare command output for two arguments.        |
 | [`vscodium_ext.sh`](./ansible/roles/dotfiles/files/home/.bin/vscodium_ext.sh)                                                    | Install VSCodium extensions.                     |

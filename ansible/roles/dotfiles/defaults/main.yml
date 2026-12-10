@@ -86,7 +86,6 @@ dotfiles_directories:
   - .config/yamllint
   - .config/yay
 dotfiles_directory_handlers:
-  .config/hypr: [Restart Hyprlauncher]
   .config/uwsm: [Report session restart required]
   .config/waybar: [Reload Waybar]
   .config/xdg-desktop-portal: [Restart XDG desktop portal]
@@ -94,8 +93,6 @@ dotfiles_directory_handlers:
 dotfiles_file_handlers:
   .config/hypr/hypridle.conf: [Restart hypridle]
   .config/hypr/hosts/settings.lua: [Reload Hyprland]
-  # Hyprlauncher reads the hyprtoolkit theme only at startup.
-  .config/hypr/hyprtoolkit.conf: [Restart Hyprlauncher]
   .config/mako/config: [Reload Mako configuration]
   .config/waybar/config: [Reload Waybar]
   .config/waybar/conf/temperature.json: [Reload Waybar]
@@ -154,8 +151,14 @@ dotfiles_templates:
     dest: .config/hypr/hyprtoolkit.conf
   - src: home/.config/mako/config.j2
     dest: .config/mako/config
+  - src: home/.config/rofi/theme.rasi.j2
+    dest: .config/rofi/theme.rasi
   - src: home/.config/rofi/clipboard.rasi.j2
     dest: .config/rofi/clipboard.rasi
+  - src: home/.config/rofi/launcher.rasi.j2
+    dest: .config/rofi/launcher.rasi
+  - src: home/.config/rofi/keybinds.rasi.j2
+    dest: .config/rofi/keybinds.rasi
   - src: home/.config/hypr/hypridle.conf.j2
     dest: .config/hypr/hypridle.conf
   - src: home/.config/hypr/hosts/settings.lua.j2

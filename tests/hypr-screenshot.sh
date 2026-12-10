@@ -65,7 +65,8 @@ home="$WORK_DIR/home"
 (build_demo_home "$home") || fail "the demo home could not be built"
 for rendered in .zshrc .config/hypr/hyprlock.conf .gtkrc-2.0 .config/gtk-3.0/settings.ini \
     .config/hypr/hyprtoolkit.conf .config/mako/config .config/waybar/config \
-    .config/hypr/hosts/settings.lua; do
+    .config/hypr/hosts/settings.lua .config/rofi/theme.rasi .config/rofi/launcher.rasi \
+    .config/rofi/keybinds.rasi .config/rofi/clipboard.rasi; do
     [[ -f $home/$rendered && ! -L $home/$rendered ]] \
         || fail "$rendered was not rendered into the demo home"
     grep -qE '\{\{|\{%' "$home/$rendered" && fail "$rendered kept a template expression"
@@ -444,3 +445,50 @@ printf 'dotfiles_waybar_modules_right:\n  - cpu\n  - network\ndotfiles_waybar_in
     && fail "an unknown Waybar module was accepted"
 
 printf 'PASS: hypr-screenshot Waybar anonymised\n'
+
+# --- The demo clipboard holds only fixed entries, the image last ---------------
+# cliphist logs each store: its database argument, then what it was given.
+cat >"$TEST_DIR/bin/cliphist" <<'EOF'
+#!/usr/bin/env bash
+[[ $1 == -db-path && $3 == store ]] || exit 9
+{ printf 'db=%s\n' "$2"; cat; printf '\n--\n'; } >>"$CLIPHIST_LOG"
+EOF
+chmod +x "$TEST_DIR/bin/cliphist"
+export CLIPHIST_LOG="$TEST_DIR/cliphist.log"
+printf 'PNGDATA' >"$TEST_DIR/still.png"
+seed_clipboard "$TEST_DIR/still.png" || fail "the demo clipboard could not be filled"
+grep -qvx "db=$WORK_DIR/home/.cache/cliphist/db" <(grep '^db=' "$CLIPHIST_LOG") \
+    && fail "an entry went to another database than the demo one: $(grep '^db=' "$CLIPHIST_LOG" | sort -u)"
+[[ $(grep -c '^db=' "$CLIPHIST_LOG") -ge 2 ]] || fail "the demo clipboard got fewer than two entries"
+[[ $(tail -n 2 "$CLIPHIST_LOG" | head -n 1) == PNGDATA ]] \
+    || fail "the image is not the last entry, so the picker would not open on it"
+grep -qi -- "$real_user" "$CLIPHIST_LOG" && [[ $real_user != demo ]] \
+    && fail "the demo clipboard names the real user"
+
+printf 'PASS: hypr-screenshot demo clipboard\n'
+
+# --- Each captured menu becomes its own still; an empty MENUS_DIR writes none --
+copy_encoder()
+{
+    cp -- "$2" "$3"
+}
+for name in launcher keybinds; do
+    printf '%s frame' "$name" >"$TEST_DIR/frame-$name.png"
+done
+# shellcheck disable=SC2034 # read by write_menu_stills
+FRAME_FILES=("$TEST_DIR/frame-launcher.png" "$TEST_DIR/frame-keybinds.png")
+# shellcheck disable=SC2034 # the associative array of the sourced script
+MENU_FRAMES["launcher"]=0
+# shellcheck disable=SC2034
+MENU_FRAMES["keybinds"]=1
+encode_webp() { copy_encoder "$@"; }
+(MENUS_DIR="$TEST_DIR/menus" write_menu_stills copy >/dev/null 2>&1) || fail "the menu stills could not be written"
+for name in launcher keybinds; do
+    [[ $(<"$TEST_DIR/menus/menu-$name.webp") == "$name frame" ]] \
+        || fail "menu-$name.webp is not the frame of the $name menu"
+done
+(MENUS_DIR='' write_menu_stills copy >/dev/null 2>&1) || fail "an empty MENUS_DIR failed"
+[[ $(find "$TEST_DIR" -name 'menu-*.webp' | wc -l) -eq 2 ]] \
+    || fail "an empty MENUS_DIR still wrote menu stills"
+
+printf 'PASS: hypr-screenshot menu stills\n'

@@ -129,6 +129,20 @@ Release history and changes planned for the next version.
 
 ### Changed
 
+- **Menus**: the application menu (`SUPER + D`) and the keybinding list
+  (`SUPER + F1`) open in Rofi with the look of the clipboard history
+  (`SUPER + SHIFT + V`): `~/.config/rofi/theme.rasi` holds the shared
+  palette, border and rows, and each menu only adds its own layout. A second
+  press closes either menu, and opening any rofi menu, the clipboard history
+  included, closes another one first (`~/.bin/rofi-toggle.sh`). Applications start through UWSM, terminal ones
+  with `uwsm app -T`. The rofi layer has no fade-in, since rofi starts cold at
+  each press.
+- **Screenshots**: `make screenshot` also shows the keybinding list and the
+  clipboard history in the demo, and saves each menu as a still
+  (`dist/menu-launcher.webp`, `menu-keybinds.webp`, `menu-clipboard.webp`,
+  `menu-logout.webp`; `MENUS_DIR` sets where, empty for none), shown in the
+  README. The demo clipboard is a throwaway cliphist database with fixed
+  entries.
 - **AI coding agents**: by default the `agent_cli` role only sets values.
   Installing RTK with its hook (`agent_cli_rtk_enabled`) and removing MCP
   servers (`agent_cli_claude_mcp_absent`) are opt-in, turned on for both
@@ -339,6 +353,10 @@ Release history and changes planned for the next version.
 
 ### Removed
 
+- **Hyprlauncher**: no longer installed nor started at login, along with
+  `~/.config/hypr/hyprlauncher.conf` and its restart handler. `make clean`
+  uninstalls the package (`RETIRED_PACKAGES`). The running daemon stays until
+  the next login.
 - **Debian, Ubuntu and Fedora**: the playbook stops on any distribution other
   than Arch Linux and CachyOS. Their package lists, the `apt` and generic
   package tasks and the removal without a transaction preview are gone, and

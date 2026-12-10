@@ -149,6 +149,7 @@ RETIRED_HOME_PATHS = {
 RETIRED_PACKAGES = {
     "dunst": "mako replaces it",
     "gitea-cli": "forgejo-cli replaces it",
+    "hyprlauncher": "rofi replaces it",
     "hyprshot": "grim and slurp replace it",
     "spotify-launcher": "Spotify was removed",
     "tlp": "power-profiles-daemon (27_power_profiles) replaces it",

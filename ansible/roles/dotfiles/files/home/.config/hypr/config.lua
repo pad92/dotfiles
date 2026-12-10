@@ -23,7 +23,11 @@ local config = {
     file = uwsm .. "luciole",
     browser = uwsm .. (os.getenv("BROWSER") or "firefox"),
     password_manager = uwsm .. "proton-pass",
-    menu = "hyprlauncher",
+    -- A second press closes the menu; another open rofi menu is closed first.
+    -- Applications start through UWSM like the other launchers here, terminal
+    -- ones (Terminal=true) in the default terminal (uwsm app -T).
+    menu = "~/.bin/rofi-toggle.sh '^rofi -show drun ' rofi -show drun -theme ~/.config/rofi/launcher.rasi"
+      .. " -run-command 'uwsm app -- {cmd}' -run-shell-command 'uwsm app -T -- {cmd}'",
   },
 
   visuals = {
@@ -124,7 +128,7 @@ local config = {
     -- Critical notifications never expire, so they need a keyboard dismissal.
     notification_dismiss = "makoctl dismiss --all",
     notification_restore = "makoctl restore",
-    -- Rofi, not Hyprlauncher: its dmenu mode shows images as thumbnails.
+    -- Rofi's dmenu mode shows images as thumbnails.
     clipboard = "~/.bin/cliphist-rofi.sh",
     -- Lua parser disables `hyprctl keyword`, so push zoom via `hyprctl eval` + hl.config (partial merge).
     zoom_in = zoom_cmd(".float * 1.3"),
@@ -137,9 +141,7 @@ local config = {
     font_size = font_size + 2,
   },
 
-  autostart = {
-    "hyprlauncher -d",
-  },
+  autostart = {},
 
   theme = {
     { key = "org.gnome.desktop.interface icon-theme", value = "'" .. (tk.icon_theme or "Papirus-Dark") .. "'" },
