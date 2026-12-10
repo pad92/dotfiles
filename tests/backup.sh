@@ -35,7 +35,11 @@ for arg in "${args[@]}"; do
         control_dir=$(dirname -- "${arg#ControlPath=}")
         stat -c '%a' "$control_dir" >> "$LOG/control-dir-mode"
     fi
-    [[ $arg == -O || $arg == -fN ]] && exit 0
+    if [[ $arg == -O ]]; then
+        [[ -n ${FAKE_MASTER_GONE:-} && " ${args[*]} " == *" check "* ]] && exit 255
+        exit 0
+    fi
+    [[ $arg == -fN ]] && exit 0
 done
 [[ $has_n == true ]] || cat > /dev/null
 command=${args[${#args[@]} - 1]}
@@ -67,14 +71,17 @@ if [[ $src == /etc/ ]]; then exit "${FAKE_RC_ETC:-0}"; fi
 exit "${FAKE_RC_HOME:-0}"
 FAKE
 
-# sudo -v asks the password (FAKE_SUDO_REFUSE refuses it); sudo -n true checks
-# the cached authorisation (FAKE_SUDO_EXPIRED makes it stale); any other
-# command runs with FAKE_AS=root so the fake rsync records its privilege.
+# sudo -v asks the password: only the first FAKE_SUDO_V_OK asks succeed
+# (default: all). sudo -n true checks the cached authorisation
+# (FAKE_SUDO_EXPIRED makes it stale). Any other command runs with FAKE_AS=root
+# so the fake rsync records its privilege.
 cat > "$BIN/sudo" << 'FAKE'
 #!/usr/bin/env bash
 echo "sudo $*" >> "$LOG/order.log"
 if [[ $1 == -v ]]; then
-    [[ -z ${FAKE_SUDO_REFUSE:-} ]] || exit 1
+    asks=$(($(cat "$LOG/sudo-v-count" 2> /dev/null || echo 0) + 1))
+    echo "$asks" > "$LOG/sudo-v-count"
+    ((asks <= ${FAKE_SUDO_V_OK:-1000})) || exit 1
     exit 0
 fi
 [[ $1 == -n ]] || { echo "fake sudo: missing -n in '$*'" >&2; exit 99; }
@@ -133,7 +140,7 @@ reset_case()
     printf 'x\n' > "$TEST_DIR/repo/dist/test_excludes.txt"
     unset FAKE_DU_BEFORE FAKE_DU_AFTER FAKE_RC_HOME FAKE_RC_ETC \
         FAKE_HOSTNAME FAKE_USER FAKE_PACMAN_FAIL BACKUP_MAX_DELETIONS \
-        FAKE_SUDO_REFUSE FAKE_SUDO_EXPIRED
+        FAKE_SUDO_V_OK FAKE_SUDO_EXPIRED FAKE_MASTER_GONE
 }
 
 # Runs the script; its status lands in RC, its output in $TEST_DIR/out|err.
@@ -317,20 +324,42 @@ grep -q -- '^--exclude-from=' "$LOG/args-etc" || fail "/etc lost its exclude lis
 
 # A refused password stops the run before any connection or transfer.
 reset_case
-FAKE_SUDO_REFUSE=1 run_backup
+FAKE_SUDO_V_OK=0 run_backup
 [[ $RC -ne 0 ]] || fail "a refused sudo must fail the run"
 [[ ! -f $LOG/rsync.log && ! -f $LOG/ssh.log ]] || fail "a refused sudo must stop before ssh and rsync"
 assert_out 'sudo authorisation refused' "refused-sudo message missing"
 assert_no_leftovers
 
-# An authorisation that expired before /etc skips it, never prompts mid-run,
-# and home still runs.
+# An authorisation that expired before /etc (slow remote du) is asked again
+# before /etc, which is still before any transfer.
 reset_case
 FAKE_SUDO_EXPIRED=1 run_backup
-[[ $RC -eq 1 ]] || fail "an expired sudo must fail the run with 1, got $RC"
+[[ $RC -eq 0 ]] || fail "a renewed sudo must let the run succeed, got $RC"
+assert_out 'asking again before /etc/' "renewal message missing"
+[[ $(grep -c '^sudo -v$' "$LOG/order.log") -eq 2 ]] || fail "an expired sudo must be asked again once"
+renew_line=$(grep -n '^sudo -v$' "$LOG/order.log" | tail -n 1 | cut -d: -f1)
+etc_line=$(grep -n '^rsync /etc/' "$LOG/order.log" | cut -d: -f1)
+[[ -n $etc_line ]] && ((renew_line < etc_line)) || fail "/etc must run as root after the renewal"
+[[ $(grep -c '^rsync ' "$LOG/order.log") -eq 2 ]] || fail "both sources must run after a renewal"
+((etc_line < $(grep -n "^rsync $TEST_DIR/home/" "$LOG/order.log" | cut -d: -f1))) \
+    || fail "the renewal must happen before any transfer"
+
+# If the renewal is refused, /etc is skipped and home still runs.
+reset_case
+FAKE_SUDO_EXPIRED=1 FAKE_SUDO_V_OK=1 run_backup
+[[ $RC -eq 1 ]] || fail "a refused renewal must fail the run with 1, got $RC"
 if grep -q '^rsync /etc/' "$LOG/order.log"; then fail "/etc synced without a valid sudo"; fi
 grep -q "^rsync $TEST_DIR/home/ as=user" "$LOG/order.log" || fail "home must run after /etc was skipped"
-assert_out 'sudo authorisation expired' "expired-sudo message missing"
+assert_out 'refused; /etc/ was not synced' "refused-renewal message missing"
+
+# Without the user's SSH master, the root pass stops with a clear message
+# instead of a direct root connection that cannot authenticate.
+reset_case
+FAKE_MASTER_GONE=1 run_backup
+[[ $RC -eq 1 ]] || fail "a lost ssh master must fail the run with 1, got $RC"
+if grep -q '^rsync /etc/' "$LOG/order.log"; then fail "/etc synced without the ssh master"; fi
+assert_out 'SSH master connection lost' "lost-master message missing"
+grep -q "^rsync $TEST_DIR/home/ as=user" "$LOG/order.log" || fail "home must still run"
 
 # --- 10. Functions (sourced) --------------------------------------------------
 # shellcheck source=/dev/null

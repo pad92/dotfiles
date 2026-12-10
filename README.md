@@ -384,7 +384,7 @@ exit status are documented at the top of the script.
 transfer. Root-only files such as `shadow` or VPN configs are then stored in
 clear on the NAS, so keep that share private. Their owners and modes are kept
 in xattrs (`--fake-super`); restore with
-`sudo rsync -a --xattrs -M--fake-super <nas>:<path>/etc/ /etc/`. The `backup`
+`sudo rsync -a --xattrs -M--fake-super <user>@<nas>:/volume1/NetBackup/<host>/etc/ /etc/`. The `backup`
 alias runs the script with `--force-delete`.
 
 - `-v`, `--verbose` lists each transferred file.

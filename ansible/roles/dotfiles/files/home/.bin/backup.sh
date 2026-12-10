@@ -16,12 +16,15 @@
 #     worst one.
 #   - /etc is read as root so root-only files (shadow, sudoers.d, VPN and
 #     libvirt configs) are saved too. The sudo password is asked once, before
-#     any transfer, and /etc runs first while that authorisation is fresh.
-#     Only that rsync runs as root; it reuses the user's SSH master
-#     connection, since root cannot reach the user's SSH agent or config.
+#     any transfer, and /etc runs first while that authorisation is fresh; if
+#     it expired anyway (slow remote du), it is asked again before /etc, so
+#     never in the middle of a transfer. Only that rsync runs as root; it
+#     reuses the user's SSH master connection, since root cannot reach the
+#     user's SSH agent or config.
 #   - The NAS stores /etc with --fake-super: owners, groups and modes the
 #     unprivileged remote user cannot set are kept in user.rsync.* xattrs.
-#     Restore with `sudo rsync -a --xattrs -M--fake-super <nas>:<path>/ /etc/`.
+#     Restore with `sudo rsync -a --xattrs -M--fake-super
+#     <user>@<nas>:/volume1/NetBackup/<host>/etc/ /etc/`.
 #   - Root-only files (shadow, keys) are stored in clear on the NAS, mode
 #     kept, owned by the remote user: the NAS share must be private.
 #   - Replaced or deleted files are not kept on the NAS (--backup-dir would
@@ -329,10 +332,18 @@ perform_rsync() {
     fi
 
     if [ "$privilege" = root ]; then
-        # -n: an expired authorisation fails here instead of prompting
-        # in the middle of the run.
+        # /etc runs before any other transfer, so asking again here never
+        # interrupts a running rsync.
         if ! sudo -n true 2>/dev/null; then
-            log "ERROR: sudo authorisation expired; ${src} was not synced." "$C_RED" >&2
+            log "sudo authorisation expired; asking again before ${src}." "$C_ORANGE"
+            if ! sudo -v; then
+                log "ERROR: sudo authorisation refused; ${src} was not synced." "$C_RED" >&2
+                return 1
+            fi
+        fi
+        # Root rides the user's master connection and cannot open its own.
+        if ! run_ssh -O check "${REMOTE_USER}@${REMOTE_HOST}" 2>/dev/null; then
+            log "ERROR: SSH master connection lost; ${src} was not synced (root cannot authenticate on its own)." "$C_RED" >&2
             return 1
         fi
         runner=(sudo -n)
