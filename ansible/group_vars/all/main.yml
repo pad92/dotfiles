@@ -28,3 +28,9 @@ dotfiles_hypr_workspace_rules: '{{ dotfiles_hypr_shared_workspace_rules }}'
 
 # Both workstations are used in France.
 wireless_regdom_country: FR
+
+# Opt-in agent_cli actions that go beyond setting values: install RTK and its
+# Claude Code hook, and remove the caveman user-scope MCP server.
+agent_cli_rtk_enabled: true
+agent_cli_claude_mcp_absent:
+  - caveman

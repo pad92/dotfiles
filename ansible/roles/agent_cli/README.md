@@ -5,6 +5,11 @@ Codex status lines, the token-saving settings of Claude Code, and the RTK
 output filter. The role changes only the keys it names in each tool's own
 configuration file and keeps the rest of the file.
 
+By default the role only sets values. The two actions that go further are
+opt-in: installing RTK with its Claude Code hook (`agent_cli_rtk_enabled`) and
+removing user-scope MCP servers (`agent_cli_claude_mcp_absent`). This
+repository turns both on for its workstations in `group_vars/all/main.yml`.
+
 ## Requirements
 
 - Runs as the user, without privilege escalation.
@@ -25,8 +30,8 @@ configuration file and keeps the rest of the file.
 | `agent_cli_claude_enabled_plugins`  | `frontend-design@claude-plugins-official: true`, `humanizer@humanizer: true`                                 | Entries merged into `enabledPlugins`.                     |
 | `agent_cli_claude_permissions_deny` | `Read(**/node_modules/**)`, `Read(**/.venv/**)`, `Read(**/__pycache__/**)`                                   | Entries appended to `permissions.deny`.                   |
 | `agent_cli_claude_state`            | `.claude.json`                                                                                               | Claude Code state file, relative to the home.             |
-| `agent_cli_claude_mcp_absent`       | `[caveman]`                                                                                                  | User-scope MCP servers removed when present.              |
-| `agent_cli_rtk_enabled`             | `true`                                                                                                       | Install RTK and merge its Claude Code hook.               |
+| `agent_cli_claude_mcp_absent`       | `[]`                                                                                                         | User-scope MCP servers removed when present (opt-in).     |
+| `agent_cli_rtk_enabled`             | `false`                                                                                                      | Install RTK and merge its Claude Code hook (opt-in).      |
 | `agent_cli_rtk_version`             | `1.2.0`                                                                                                      | Pinned rtk-oss release.                                   |
 | `agent_cli_rtk_asset`               | `rtk-oss-x86_64-unknown-linux-musl.tar.gz`                                                                   | Release archive.                                          |
 | `agent_cli_rtk_checksum`            | pinned SHA-256, see `defaults/main.yml`                                                                      | Checksum of the archive, checked before install.          |
@@ -46,7 +51,8 @@ The role adds the `statusLine` key to `~/.claude/settings.json`. Other
 settings and their order are kept, and so is the mode of an existing file. A
 new file gets mode `0600` in a `0700` directory. The role never versions this
 file because it also holds local permissions and project context. A file that
-is not a JSON object stops the play before any change. Override
+cannot be read, is not valid JSON or is not a JSON object stops the play before
+any change, with a message that names the file but not its content. Override
 `agent_cli_claude_statusline` to change the command or to add options such as
 `padding` or `refreshInterval`.
 
@@ -57,20 +63,25 @@ and `agent_cli_claude_permissions_deny` into `~/.claude/settings.json`. Each
 key listed in a variable is rewritten on every run. The other entries of `env`
 and `enabledPlugins`, and the other `permissions` entries, are kept. The deny
 list is appended to the existing one without duplicates. A key of another type
-in the file stops the play before any change.
+in the file stops the play before any change. The hooks are checked only when
+the RTK hook is merged into them; otherwise the role leaves them as they are.
 
 The role does not manage the `OTEL_*` variables, so their credentials never
-enter the repository.
+enter the repository. They stay out of the play output too: the tasks that
+read or merge the settings run with `no_log`, and the write shows no diff,
+even with `-v` or `--diff`. The state file is read the same way.
 
 For each name of `agent_cli_claude_mcp_absent` found in `mcpServers` of
 `~/.claude.json`, the role runs `claude mcp remove NAME --scope user`. It never
 edits that file itself, because Claude Code rewrites it at any time. Nothing
-runs in check mode or when the server is absent.
+runs in check mode, when the server is absent, or when the list is empty,
+which is the default.
 
 ## RTK output filter
 
 RTK ([rtk-ai/rtk](https://github.com/rtk-ai/rtk)) rewrites Bash commands so
-that Claude Code reads condensed output. On x86_64, the role installs the
+that Claude Code reads condensed output. It is off by default. With
+`agent_cli_rtk_enabled: true` on x86_64, the role installs the
 pinned `rtk-oss` release (Apache-2.0) in `agent_cli_rtk_bin_dir` after checking
 its SHA-256 checksum, and only when the installed version differs. To upgrade,
 change the version and the checksum together.
@@ -81,8 +92,9 @@ unless that command is already present. Other hooks are kept. The role does
 not run `rtk init`, so `RTK.md` and `CLAUDE.md` stay unchanged. Check the
 result with `rtk gain` after restarting Claude Code.
 
-Setting `agent_cli_rtk_enabled: false` stops the install and the hook merge,
-but removes neither the binary nor a hook written by an earlier run.
+With `agent_cli_rtk_enabled: false`, the default, the role neither installs
+RTK nor merges the hook. It does not remove a binary or a hook written by an
+earlier run.
 
 ## Codex status line
 

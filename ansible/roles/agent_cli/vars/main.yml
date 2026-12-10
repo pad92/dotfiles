@@ -1,0 +1,7 @@
+---
+# RTK runs only when enabled and on the one architecture it is pinned for.
+# The install (rtk.yml) and the hook merge (claude.yml) share this condition,
+# so the hook is never written without the binary.
+agent_cli_rtk_active: >-
+  {{ agent_cli_rtk_enabled | bool
+     and ansible_facts['architecture'] | default('x86_64') == 'x86_64' }}

@@ -2,9 +2,7 @@
 # RTK is a single static binary: pin the release, verify its checksum and copy
 # it into ~/.local/bin only when the installed version differs.
 - name: Install RTK
-  when:
-    - agent_cli_rtk_enabled | bool
-    - ansible_facts['architecture'] | default('x86_64') == 'x86_64'
+  when: agent_cli_rtk_active | bool
   block:
     - name: Read the installed RTK version
       ansible.builtin.command:

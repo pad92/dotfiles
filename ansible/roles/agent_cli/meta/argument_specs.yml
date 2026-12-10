@@ -35,10 +35,13 @@ argument_specs:
       agent_cli_claude_mcp_absent:
         type: list
         elements: str
-        description: User-scope MCP servers removed with claude mcp remove.
+        description: >-
+          User-scope MCP servers removed with claude mcp remove. Empty by default (opt-in).
       agent_cli_rtk_enabled:
         type: bool
-        description: Whether to install RTK and merge its Claude Code hook on x86_64 hosts.
+        description: >-
+          Whether to install RTK and merge its Claude Code hook on x86_64 hosts.
+          Off by default (opt-in).
       agent_cli_rtk_version:
         type: str
         description: Pinned RTK release version, without the leading v.

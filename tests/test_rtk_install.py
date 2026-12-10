@@ -42,10 +42,12 @@ class RtkInstallTests(unittest.TestCase):
             tar.addfile(license_info, io.BytesIO(b""))
         self.digest = hashlib.sha256(self.archive.read_bytes()).hexdigest()
 
-    def run_play(self, *arguments, checksum=None, extra_vars=None):
+    def run_play(self, *arguments, checksum=None, opt_in=True, extra_vars=None):
         play = local_play(
             vars={
                 "agent_cli_home": str(self.home),
+                # RTK is opt-in; opt_in=False keeps the role default.
+                **({"agent_cli_rtk_enabled": True} if opt_in else {}),
                 "agent_cli_rtk_version": VERSION,
                 "agent_cli_rtk_asset": self.archive.name,
                 "agent_cli_rtk_url": self.archive.as_uri(),
@@ -85,6 +87,11 @@ class RtkInstallTests(unittest.TestCase):
         result = self.run_play(extra_vars={"agent_cli_rtk_enabled": False})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertFalse((self.home / ".local/bin/rtk").exists())
+
+    def test_installs_nothing_by_default(self):
+        result = self.run_play(opt_in=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse((self.home / ".local/bin").exists())
 
     # The role names its download directory with the "rtk-" prefix.
     def test_download_directory_is_removed(self):
