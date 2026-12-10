@@ -266,6 +266,13 @@ class ArchPackageGroupTests(unittest.TestCase):
         self.assertIn("pipewire", installed)
         self.assertIn("rtkit", installed)
 
+    def test_apps_install_speech_dispatcher_with_a_voice(self):
+        # speech-dispatcher has no voice of its own: every synthesizer is an
+        # optional dependency, so the group must name one next to it.
+        packages = set(self.groups["20_apps"])
+        self.assertIn("speech-dispatcher", packages)
+        self.assertIn("espeak-ng", packages)
+
     def test_default_groups_install_the_notification_font(self):
         font = next(
             line.split("=", 1)[1]

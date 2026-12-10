@@ -103,6 +103,9 @@ Release history and changes planned for the next version.
   `scripts/ci/pages.json`.
 - **Razer**: a `21_steam` host with a Razer USB device gets OpenRazer
   (`25_razer`); `packages_razer_detection: false` turns this off.
+- **Speech synthesis**: `20_apps` installs `speech-dispatcher` with the
+  `espeak-ng` voice, so Firefox can read pages aloud (Web Speech API, Reader
+  View narration) instead of reporting that Speech Dispatcher is missing.
 - **Steam**: `21_steam` sets `vm.dirty_ratio = 10` and
   `vm.dirty_background_ratio = 5`.
 - **VPN**: `23_vpn` (`openfortivpn`) with SAML login, resolved DNS
