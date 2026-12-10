@@ -45,6 +45,20 @@ argument_specs:
       packages_usb_sysfs_devices:
         type: path
         description: Directory where the USB devices are read.
+      packages_onnxruntime_consumers:
+        type: list
+        elements: str
+        description: >-
+          Packages that need onnxruntime; selecting one adds the onnxruntime variant.
+      packages_onnxruntime_cuda_group:
+        type: str
+        description: >-
+          Package group whose selection installs the CUDA onnxruntime variant
+          instead of the CPU one.
+      packages_onnxruntime_variants:
+        type: dict
+        description: >-
+          onnxruntime packages of each variant, under the keys cuda and cpu.
       packages_gaming_required_packages:
         type: list
         elements: str

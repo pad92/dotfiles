@@ -106,6 +106,12 @@ Release history and changes planned for the next version.
 - **Speech synthesis**: `20_apps` installs `speech-dispatcher` with the
   `espeak-ng` voice, so Firefox can read pages aloud (Web Speech API, Reader
   View narration) instead of reporting that Speech Dispatcher is missing.
+  The new `speech` role (tags `speech`, `dotfiles`) adds Piper neural voices
+  for French (`fr_FR-siwis-medium`) and English (`en_US-lessac-medium`), from
+  a pinned revision checked with SHA-256; espeak-ng keeps the other languages.
+  `20_apps` installs `piper-tts` (AUR), and the `packages` role adds the CUDA
+  onnxruntime variant when `09_nvidia_modern` is selected, the CPU one
+  otherwise.
 - **Steam**: `21_steam` sets `vm.dirty_ratio = 10` and
   `vm.dirty_background_ratio = 5`.
 - **VPN**: `23_vpn` (`openfortivpn`) with SAML login, resolved DNS

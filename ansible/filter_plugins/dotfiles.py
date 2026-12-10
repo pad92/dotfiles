@@ -132,6 +132,36 @@ def dkms_kernel_headers(desired: Any, kernel_package: Any) -> list[str]:
     return [f"{kernel_package}-headers"]
 
 
+def onnxruntime_variant_packages(
+    desired: Any,
+    selected: Any,
+    consumers: Any,
+    cuda_group: Any,
+    variants: Any,
+) -> list[str]:
+    """Return the onnxruntime variant that a selected consumer needs.
+
+    A consumer such as piper-tts depends on the virtual onnxruntime and
+    python-onnxruntime packages, whose variants conflict with each other. Left
+    to the AUR helper, an unattended install takes its default provider. The CUDA
+    variant follows cuda_group (a GPU group of the selection), the CPU variant
+    covers every other host. Nothing is added without a consumer, or when an
+    argument is malformed, rather than guessing a variant.
+    """
+    if not all(isinstance(value, list) for value in (desired, selected, consumers)):
+        return []
+    if not isinstance(cuda_group, str) or not isinstance(variants, dict):
+        return []
+    if not set(consumers) & set(desired):
+        return []
+    packages = variants.get("cuda" if cuda_group in selected else "cpu")
+    if not isinstance(packages, list) or not packages:
+        return []
+    if not all(valid_package_name(name) for name in packages):
+        return []
+    return sorted(packages)
+
+
 def recorded_package_groups(current: Any, previous_state: Any, merge: Any) -> list[str]:
     """Return the group list to save in the package state.
 
@@ -531,6 +561,7 @@ class FilterModule:
             "usb_vendor_present": usb_vendor_present,
             "add_detected_group": add_detected_group,
             "dkms_kernel_headers": dkms_kernel_headers,
+            "onnxruntime_variant_packages": onnxruntime_variant_packages,
             "recorded_package_groups": recorded_package_groups,
             "parse_package_state_json": parse_package_state_json,
             "detect_graphics_groups": detect_graphics_groups,

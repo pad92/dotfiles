@@ -1,0 +1,96 @@
+---
+- name: Validate the Piper voices
+  ansible.builtin.assert:
+    quiet: true
+    that:
+      - speech_voices | length > 0
+      - speech_voices | map(attribute='language') | unique | length == speech_voices | length
+      - speech_voice_revision is match('^[0-9a-f]{40}$')
+      - speech_sample_rate | int > 0
+    fail_msg: >-
+      speech_voices needs at least one voice and one voice per language, and
+      speech_voice_revision a full commit hash.
+
+- name: Validate each Piper voice
+  ansible.builtin.assert:
+    quiet: true
+    that:
+      - item.language is match('^[a-z]{2,3}$')
+      - item.name is match('^[A-Za-z0-9_.-]+$')
+      - item.path is match('^[A-Za-z0-9_]+(/[A-Za-z0-9_.-]+)*$')
+      - item.model_sha256 is match('^[0-9a-f]{64}$')
+      - item.config_sha256 is match('^[0-9a-f]{64}$')
+    fail_msg: >-
+      Voice {{ item.name | default('?') }} needs a two- or three-letter
+      language, a file name, a repository path and two SHA-256 checksums.
+  loop: '{{ speech_voices }}'
+  loop_control:
+    label: '{{ item.name | default(item) }}'
+
+- name: Create the Piper voice and speech-dispatcher directories
+  ansible.builtin.file:
+    path: '{{ item }}'
+    state: directory
+    mode: '0755'
+  loop:
+    - '{{ speech_voice_dir }}'
+    - '{{ speech_config_dir }}'
+    - '{{ speech_config_dir }}/modules'
+
+# get_url keeps a file whose checksum matches, and refuses a download that
+# does not match.
+- name: Download the Piper voices
+  ansible.builtin.get_url:
+    url: '{{ speech_voice_base_url }}/{{ item.0.path }}/{{ item.0.name }}{{ item.1.suffix }}'
+    dest: '{{ speech_voice_dir }}/{{ item.0.name }}{{ item.1.suffix }}'
+    checksum: 'sha256:{{ item.0[item.1.checksum] }}'
+    mode: '0644'
+  loop: >-
+    {{ speech_voices | product([
+         {'suffix': '.onnx', 'checksum': 'model_sha256'},
+         {'suffix': '.onnx.json', 'checksum': 'config_sha256'}]) | list }}
+  loop_control:
+    label: '{{ item.0.name }}{{ item.1.suffix }}'
+  notify: Stop speech-dispatcher
+
+- name: Read the Piper voice configurations
+  ansible.builtin.slurp:
+    src: '{{ speech_voice_dir }}/{{ item.name }}.onnx.json'
+  register: speech_voice_configs
+  loop: '{{ speech_voices }}'
+  loop_control:
+    label: '{{ item.name }}'
+
+- name: Require the sample rate that the module plays
+  ansible.builtin.assert:
+    quiet: true
+    that:
+      - (item.content | b64decode | from_json).audio.sample_rate | int == speech_sample_rate | int
+    fail_msg: >-
+      {{ item.item.name }} plays at
+      {{ (item.content | b64decode | from_json).audio.sample_rate }} Hz, not
+      speech_sample_rate ({{ speech_sample_rate }} Hz).
+  loop: '{{ speech_voice_configs.results }}'
+  loop_control:
+    label: '{{ item.item.name }}'
+
+- name: Route the Piper languages in speech-dispatcher
+  ansible.builtin.template:
+    src: speechd.conf.j2
+    dest: '{{ speech_config_dir }}/speechd.conf'
+    mode: '0644'
+  notify: Stop speech-dispatcher
+
+- name: Install the Piper speaking script
+  ansible.builtin.template:
+    src: piper-speak.j2
+    dest: '{{ speech_config_dir }}/piper-speak'
+    mode: '0755'
+  notify: Stop speech-dispatcher
+
+- name: Configure the Piper speech-dispatcher module
+  ansible.builtin.template:
+    src: piper-generic.conf.j2
+    dest: '{{ speech_config_dir }}/modules/piper-generic.conf'
+    mode: '0644'
+  notify: Stop speech-dispatcher

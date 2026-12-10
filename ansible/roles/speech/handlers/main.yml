@@ -1,0 +1,9 @@
+---
+# pkill exits 1 when no speech-dispatcher runs: there is nothing to restart.
+- name: Stop speech-dispatcher
+  ansible.builtin.command:
+    argv: '{{ speech_stop_command }}'
+  register: speech_stop
+  changed_when: speech_stop.rc == 0
+  failed_when: speech_stop.rc not in [0, 1]
+  become: false

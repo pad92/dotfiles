@@ -272,6 +272,32 @@ class ArchPackageGroupTests(unittest.TestCase):
         packages = set(self.groups["20_apps"])
         self.assertIn("speech-dispatcher", packages)
         self.assertIn("espeak-ng", packages)
+        self.assertIn("piper-tts", packages)
+
+    def test_onnxruntime_variants_are_chosen_by_the_role_not_the_lists(self):
+        # The variants conflict: a group that pinned one would fight the
+        # variant the packages role picks from the GPU groups.
+        pinned = {
+            group: [name for name in packages if "onnxruntime" in name]
+            for group, packages in self.groups.items()
+        }
+        self.assertEqual({group: names for group, names in pinned.items() if names}, {})
+        defaults = yaml.safe_load(
+            (PACKAGE_VARS.parents[1] / "defaults/main.yml").read_text(encoding="utf-8")
+        )
+        self.assertIn(defaults["packages_onnxruntime_cuda_group"], self.groups)
+        for consumer in defaults["packages_onnxruntime_consumers"]:
+            with self.subTest(consumer=consumer):
+                self.assertTrue(
+                    any(consumer in packages for packages in self.groups.values())
+                )
+        cuda, cpu = (
+            defaults["packages_onnxruntime_variants"][k] for k in ("cuda", "cpu")
+        )
+        # Each variant replaces both the library and its Python binding.
+        self.assertEqual(len(cuda), 2)
+        self.assertEqual(len(cpu), 2)
+        self.assertFalse(set(cuda) & set(cpu))
 
     def test_default_groups_install_the_notification_font(self):
         font = next(

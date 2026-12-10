@@ -1,0 +1,32 @@
+#!/bin/sh
+# {{ ansible_managed }}
+# Reads text on stdin and speaks it with a Piper voice:
+#   piper-speak VOICE RATE
+# speech-dispatcher's piper-generic module runs it. RATE is 0 to 200 (100 is
+# the normal speed) and may have decimals: speech-dispatcher writes 100.00.
+set -u
+
+voice=${1-}
+rate=${2-100}
+
+# The voice names a file in the voice directory, nothing else.
+case $voice in
+  '' | *[!A-Za-z0-9_.-]* | .*) echo "piper-speak: invalid voice: $voice" >&2; exit 2 ;;
+esac
+
+# Keep the integer part; anything else falls back to the normal speed. Rates
+# below 25 are clamped so that a very slow request stays bounded.
+rate=${rate%%.*}
+case $rate in
+  '' | *[!0-9]*) rate=100 ;;
+esac
+[ "$rate" -lt 25 ] && rate=25
+
+# Piper's length scale is the inverse of the rate: bigger is slower.
+hundredths=$((10000 / rate))
+scale=$((hundredths / 100)).$(printf %02d $((hundredths % 100)))
+
+# Piper writes raw 16-bit mono samples, which pw-play reads only with --raw.
+piper-tts --model "{{ speech_voice_dir }}/$voice.onnx" --length-scale "$scale" \
+  --output-raw 2>/dev/null |
+  pw-play --raw --rate {{ speech_sample_rate }} --channels 1 --format s16 -

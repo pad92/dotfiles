@@ -85,6 +85,61 @@ class PackageFilterTests(unittest.TestCase):
         # An unquoted 1532 in YAML is an integer; it must not match by accident.
         self.assertIsNone(filters.usb_vendor_present(listing, 1532))
 
+    def test_onnxruntime_variant_follows_the_cuda_group(self):
+        variants = {
+            "cuda": ["python-onnxruntime-opt-cuda", "onnxruntime-opt-cuda"],
+            "cpu": ["onnxruntime-cpu", "python-onnxruntime-cpu"],
+        }
+
+        def variant(
+            desired, selected, consumers=("piper-tts",), cuda="09_nvidia_modern"
+        ):
+            return filters.onnxruntime_variant_packages(
+                desired, selected, list(consumers), cuda, variants
+            )
+
+        piper = ["firefox", "piper-tts"]
+        cuda = ["onnxruntime-opt-cuda", "python-onnxruntime-opt-cuda"]
+        cpu = ["onnxruntime-cpu", "python-onnxruntime-cpu"]
+        self.assertEqual(variant(piper, ["01_base", "09_nvidia_modern"]), cuda)
+        # A hybrid laptop selects its Intel and NVIDIA groups together.
+        self.assertEqual(
+            variant(piper, ["08_intel_modern", "09_nvidia_modern", "20_apps"]), cuda
+        )
+        # Intel, Radeon and legacy NVIDIA cards get the CPU variant.
+        for gpu in ("08_intel_modern", "08_amd", "09_nvidia_legacy"):
+            with self.subTest(gpu=gpu):
+                self.assertEqual(variant(piper, ["01_base", gpu]), cpu)
+        self.assertEqual(variant(piper, []), cpu)
+        # Without a consumer, no variant is forced on the host.
+        self.assertEqual(variant(["firefox"], ["09_nvidia_modern"]), [])
+        self.assertEqual(variant(piper, ["09_nvidia_modern"], consumers=()), [])
+
+    def test_onnxruntime_variant_refuses_malformed_arguments(self):
+        good = {"cuda": ["onnxruntime-opt-cuda"], "cpu": ["onnxruntime-cpu"]}
+
+        def variant(**overrides):
+            arguments = {
+                "desired": ["piper-tts"],
+                "selected": [],
+                "consumers": ["piper-tts"],
+                "cuda_group": "09_nvidia_modern",
+                "variants": good,
+            } | overrides
+            return filters.onnxruntime_variant_packages(**arguments)
+
+        self.assertEqual(variant(), ["onnxruntime-cpu"])
+        # A guessed variant could conflict with the installed one: give none.
+        self.assertEqual(variant(desired="piper-tts"), [])
+        self.assertEqual(variant(selected=None), [])
+        self.assertEqual(variant(consumers="piper-tts"), [])
+        self.assertEqual(variant(cuda_group=None), [])
+        self.assertEqual(variant(variants=None), [])
+        self.assertEqual(variant(variants={"cuda": ["onnxruntime-opt-cuda"]}), [])
+        self.assertEqual(variant(variants={"cpu": "onnxruntime-cpu"}), [])
+        self.assertEqual(variant(variants={"cpu": []}), [])
+        self.assertEqual(variant(variants={"cpu": ["onnxruntime cpu"]}), [])
+
     def test_detected_group_needs_its_required_group_and_proof(self):
         def add(selected, present, explicit=None, recorded=None):
             return filters.add_detected_group(
@@ -283,9 +338,13 @@ class PackageFilterTests(unittest.TestCase):
         self.assertIs(exported["dotfiles_to_lua"], filters.to_lua)
         self.assertIs(exported["usb_vendor_present"], filters.usb_vendor_present)
         self.assertIs(exported["add_detected_group"], filters.add_detected_group)
+        self.assertIs(
+            exported["onnxruntime_variant_packages"],
+            filters.onnxruntime_variant_packages,
+        )
         # valid_package_name is a helper: no task or template calls it.
         self.assertNotIn("valid_package_name", exported)
-        self.assertEqual(len(exported), 14)
+        self.assertEqual(len(exported), 15)
         # Python helpers, called by other filters but never by a template.
         self.assertNotIn("parse_package_state", exported)
         self.assertNotIn("protected_package", exported)

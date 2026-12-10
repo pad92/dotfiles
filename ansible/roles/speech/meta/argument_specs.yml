@@ -1,0 +1,30 @@
+---
+argument_specs:
+  main:
+    short_description: Add Piper voices to speech-dispatcher for French and English
+    options:
+      speech_config_dir:
+        type: path
+        description: User speech-dispatcher configuration directory.
+      speech_voice_dir:
+        type: path
+        description: Directory that holds the Piper voice files.
+      speech_voice_revision:
+        type: str
+        description: Commit of the rhasspy/piper-voices repository the voices come from.
+      speech_voice_base_url:
+        type: str
+        description: URL of the voice repository at speech_voice_revision.
+      speech_voices:
+        type: list
+        elements: dict
+        description: >-
+          Voices, one per language, with language, name, path, model_sha256
+          and config_sha256.
+      speech_sample_rate:
+        type: int
+        description: Sample rate of every voice, passed to pw-play.
+      speech_stop_command:
+        type: list
+        elements: str
+        description: Command that stops speech-dispatcher after a configuration change.

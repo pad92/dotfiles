@@ -24,6 +24,17 @@ packages_razer_required_group: 21_steam
 packages_razer_group: 25_razer
 packages_razer_usb_vendor_id: '1532'
 packages_usb_sysfs_devices: /sys/bus/usb/devices
+# onnxruntime variant for the packages that run neural models (Piper voices).
+# The variants conflict with each other, and an unattended AUR install would
+# take the helper's default provider: the CUDA variant follows
+# packages_onnxruntime_cuda_group, every other host gets the CPU one. Piper
+# itself runs on the CPU either way.
+packages_onnxruntime_consumers:
+  - piper-tts
+packages_onnxruntime_cuda_group: 09_nvidia_modern
+packages_onnxruntime_variants:
+  cuda: [onnxruntime-opt-cuda, python-onnxruntime-opt-cuda]
+  cpu: [onnxruntime-cpu, python-onnxruntime-cpu]
 packages_gaming_required_packages:
   - ananicy-cpp
   - power-profiles-daemon

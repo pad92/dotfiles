@@ -1,0 +1,48 @@
+---
+# Piper voices for speech-dispatcher, which Firefox uses for the Web Speech
+# API and Reader View narration. The packages role installs speech-dispatcher,
+# espeak-ng and piper-tts with 20_apps; this role adds the voices and the
+# user configuration that routes each language to its voice.
+speech_config_dir: >-
+  {{ ansible_facts['env'].get('XDG_CONFIG_HOME')
+     or ansible_facts['user_dir'] ~ '/.config' }}/speech-dispatcher
+speech_voice_dir: >-
+  {{ ansible_facts['env'].get('XDG_DATA_HOME')
+     or ansible_facts['user_dir'] ~ '/.local/share' }}/piper-voices
+
+# Commit of the rhasspy/piper-voices repository on Hugging Face. A branch
+# name would let the files change under the checksums below.
+speech_voice_revision: 3aa81dc90fa03bbac332095ba85e1f705d495d13 # pragma: allowlist secret
+speech_voice_base_url: >-
+  https://huggingface.co/rhasspy/piper-voices/resolve/{{ speech_voice_revision }}
+
+# One voice per language. path is the voice folder in the repository; the
+# model (.onnx) and its configuration (.onnx.json) are checked with SHA-256.
+# The checksums and their detect-secrets marker exceed the line length.
+# yamllint disable rule:line-length
+speech_voices:
+  - language: fr
+    name: fr_FR-siwis-medium
+    path: fr/fr_FR/siwis/medium
+    model_sha256: b1d946fd68d0347155fa59bce0a018924abbef3c1561181db45ca463d83963ef # pragma: allowlist secret
+    config_sha256: 3b3efdbcdcae930c40d8255527170ec5c87bf05e510b67f53d75fd028df40f43 # pragma: allowlist secret
+  - language: en
+    name: en_US-lessac-medium
+    path: en/en_US/lessac/medium
+    model_sha256: 5efe09e69902187827af646e1a6e9d269dee769f9877d17b16b1b46eeaaf019f # pragma: allowlist secret
+    config_sha256: efe19c417bed055f2d69908248c6ba650fa135bc868b0e6abb3da181dab690a0 # pragma: allowlist secret
+# yamllint enable rule:line-length
+
+# Piper writes raw 16-bit mono samples at the voice's rate, which pw-play
+# cannot read from a header. Every voice must use this rate: the role reads
+# each voice configuration and stops on another one.
+speech_sample_rate: 22050
+
+# Run when the configuration changes. speech-dispatcher reads it only at
+# start, and its client library starts it again on the next request.
+speech_stop_command:
+  - pkill
+  - --exact
+  - --uid
+  - "{{ ansible_facts['user_id'] }}"
+  - speech-dispatch

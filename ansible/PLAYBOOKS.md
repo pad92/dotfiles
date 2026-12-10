@@ -28,8 +28,8 @@ you pass:
 
 ## Roles
 
-The play runs with `become: true`. The three home roles (`dotfiles`, `audio`,
-`agent_cli`) set `become: false` and run as the SSH user.
+The play runs with `become: true`. The four home roles (`dotfiles`, `audio`,
+`agent_cli`, `speech`) set `become: false` and run as the SSH user.
 
 | Order | Role               | Tags                         | Runs when                                           |
 | ----: | :----------------- | :--------------------------- | :-------------------------------------------------- |
@@ -53,8 +53,9 @@ The play runs with `become: true`. The three home roles (`dotfiles`, `audio`,
 |    18 | `dotfiles`         | `dotfiles`                   | not `plan`                                          |
 |    19 | `audio`            | `dotfiles`, `audio`          | not `plan`                                          |
 |    20 | `agent_cli`        | `dotfiles`, `agent_cli`      | not `plan`                                          |
-|    21 | `obs`              | `obs`                        | not `plan`, `22_obs` selected                       |
-|    22 | `print3d`          | `3dprint`                    | not `plan`, Arch Linux, `24_3dprint` selected       |
+|    21 | `speech`           | `dotfiles`, `speech`         | not `plan`, `20_apps` selected                      |
+|    22 | `obs`              | `obs`                        | not `plan`, `22_obs` selected                       |
+|    23 | `print3d`          | `3dprint`                    | not `plan`, Arch Linux, `24_3dprint` selected       |
 
 "not `plan`" means `packages_action` is not `plan`. `make plan` sets it. The
 `packages` role then prints the package plan and ends the play with
@@ -70,7 +71,7 @@ defined.
 Each role has a tag named after it, except `print3d`, whose tag is `3dprint`
 (a role name cannot start with a digit). Two group tags cover several roles:
 `system` runs the host roles from `lact` to `gnome_keyring`, and `dotfiles`
-runs the three home roles. The `pre_tasks` are tagged `always`. `make tags`
+runs the four home roles. The `pre_tasks` are tagged `always`. `make tags`
 prints every tag.
 
 Some roles also tag part of their tasks. These finer tags are listed in the
