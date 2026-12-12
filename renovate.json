@@ -1,0 +1,85 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "timezone": "Europe/Paris",
+  "semanticCommits": "enabled",
+  "prHourlyLimit": 0,
+  "prConcurrentLimit": 10,
+  "pre-commit": {
+    "enabled": true
+  },
+  "customManagers": [
+    {
+      "description": "Role variables annotated with a renovate comment on the line above.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^ansible/.+\\.ya?ml$/"],
+      "matchStrings": [
+        "#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)(?:\\s+versioning=(?<versioning>\\S+))?\\s*\\n\\s*\\w+:\\s*['\"]?(?<currentValue>[^'\"\\s]+)['\"]?"
+      ],
+      "versioningTemplate": "{{#if versioning}}{{{versioning}}}{{else}}semver{{/if}}",
+      "extractVersionTemplate": "^v?(?<version>.+)$"
+    },
+    {
+      "description": "Vim and Zsh plugins cloned at a pinned commit of their default branch.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^ansible/roles/dotfiles/defaults/main\\.yml$/"],
+      "matchStrings": [
+        "- repo: (?<depName>https://\\S+)\\n\\s+dest: [^\\n]+\\n\\s+version: (?<currentDigest>[0-9a-f]{40})"
+      ],
+      "datasourceTemplate": "git-refs"
+    },
+    {
+      "description": "PyYAML installed inline by the package jobs.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.gitlab-ci\\.yml$/"],
+      "matchStrings": [
+        "pip install[^\\n]*\\s(?<depName>PyYAML)==(?<currentValue>[\\w.]+)"
+      ],
+      "datasourceTemplate": "pypi"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Kept equal to the Arch packages python-markdown and python-pygments (see the file).",
+      "matchFileNames": ["scripts/ci/pages-requirements.txt"],
+      "enabled": false
+    },
+    {
+      "description": "ansible-lint follows ansible-core.",
+      "matchPackageNames": ["ansible-core", "ansible-lint"],
+      "groupName": "Ansible tooling"
+    },
+    {
+      "matchPackageNames": ["PyYAML", "pyyaml"],
+      "groupName": "PyYAML"
+    },
+    {
+      "matchManagers": ["pre-commit"],
+      "groupName": "pre-commit hooks"
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "groupName": "GitHub Actions"
+    },
+    {
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["python"],
+      "groupName": "Python CI images"
+    },
+    {
+      "matchDatasources": ["git-refs"],
+      "groupName": "Vim and Zsh plugins"
+    },
+    {
+      "description": "The archive checksum must follow the version, or the role refuses the download.",
+      "matchPackageNames": ["rtk-ai/rtk"],
+      "postUpgradeTasks": {
+        "commands": [
+          "sh scripts/renovate/update_rtk_checksum.sh {{{newVersion}}}"
+        ],
+        "fileFilters": ["ansible/roles/agent_cli/defaults/main.yml"],
+        "executionMode": "update"
+      }
+    }
+  ]
+}

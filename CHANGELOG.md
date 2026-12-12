@@ -92,6 +92,13 @@ Release history and changes planned for the next version.
     list covers `tlp`, `dunst`, `hyprshot` and `spotify-launcher`, besides
     `gitea-cli`.
   - `make pages` builds and opens the site.
+- **Renovate**:
+  - A scheduled `renovate` job opens Forgejo pull requests for the pinned
+    versions: Ansible collections, Python requirements, pre-commit hooks,
+    GitHub Actions, CI images, Vim and Zsh plugin commits, and RTK.
+  - The RTK pull request also updates the archive checksum from the
+    release's `checksums.txt`.
+  - `renovate_config` checks `renovate.json` when it changes.
 - **OBS**: `make install-obs` installs OBS and configures it from the host
   (encoder, canvas, webcam, profiles, three scene collections). The virtual
   camera works in Teams and Firefox, and obs-backgroundremoval blurs the

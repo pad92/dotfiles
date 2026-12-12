@@ -38,6 +38,7 @@ stages:
         - 'tests/**/*'
         - 'scripts/**/*'
         - 'requirements-*.txt'
+        - 'renovate.json'
         - '.coveragerc'
         - '.gitlab-ci.yml'
         - '.gitmodules'
@@ -119,6 +120,51 @@ shell_tests:
   # The Makefile holds the list, so a new test runs here and locally alike.
   script:
     - make test-shell
+
+# Renovate opens pull requests on the Forgejo instance for the versions pinned
+# in this repository (see renovate.json). Only a pipeline schedule that sets
+# RENOVATE_RUN=1 starts it; the Forgejo bot token (RENOVATE_TOKEN) and a
+# read-only github.com token (RENOVATE_GITHUB_COM_TOKEN) are masked CI/CD
+# variables. The commands it may run after an update are limited to the RTK
+# checksum script with a plain version argument.
+renovate:
+  stage: .pre
+  image:
+    name: ghcr.io/renovatebot/renovate:45.30.3
+    entrypoint: ['']
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $RENOVATE_RUN == "1"'
+  resource_group: renovate
+  variables:
+    RENOVATE_PLATFORM: forgejo
+    RENOVATE_ENDPOINT: https://git.home.lan/api/v1
+    RENOVATE_REPOSITORIES: pascal/dotfiles
+    # Only the lookup cache is kept between runs. The clone, whose Git remote
+    # holds the token, stays in the default base dir inside the container.
+    RENOVATE_CACHE_DIR: $CI_PROJECT_DIR/.cache/renovate
+    RENOVATE_ALLOWED_COMMANDS: '["^sh scripts/renovate/update_rtk_checksum\\.sh [0-9A-Za-z.+-]+$"]'
+    LOG_LEVEL: info
+  cache:
+    - key: renovate
+      paths: [.cache/renovate/]
+      when: always
+  script:
+    - renovate
+
+# Checks renovate.json against the schema of the Renovate version above, also
+# when an update of that version changes only this file.
+renovate_config:
+  stage: validate
+  interruptible: true
+  image:
+    name: ghcr.io/renovatebot/renovate:45.30.3
+    entrypoint: ['']
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - changes: [renovate.json, .gitlab-ci.yml]
+  script:
+    - renovate-config-validator --strict renovate.json
 
 ansible_lint:
   stage: validate

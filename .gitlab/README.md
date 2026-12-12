@@ -11,7 +11,7 @@ on the GitHub Actions page: see
 ## Stages
 
 ```
-test → validate → package → pages → release
+[.pre] → test → validate → package → pages → release
 ```
 
 ## Included templates
@@ -36,6 +36,8 @@ to the end.
 | `unit_tests`         | test     | Every default-branch, tag, scheduled or manual pipeline; elsewhere, changes to code, tests, roles, scripts or CI settings             | Run the Python suite in parallel under coverage.                                                           |
 | `shell_tests`        | test     | Same as `unit_tests`                                                                                                                  | Run `make test-shell` next to the Python suite.                                                            |
 | `pages_tests`        | test     | Same changes as `build_pages_review`, on any branch including the default one; never on tags                                          | Run the page generator tests (`test_gen_pages.py`).                                                        |
+| `renovate`           | .pre     | A pipeline schedule that sets `RENOVATE_RUN=1`                                                                                        | Open Forgejo pull requests for the pinned versions (see [`renovate`](#renovate)).                          |
+| `renovate_config`    | validate | Changes to `renovate.json` or `.gitlab-ci.yml`; never on tags                                                                         | Check `renovate.json` with `renovate-config-validator --strict`.                                           |
 | `ansible_lint`       | validate | Branch and tag pipelines                                                                                                              | Install `make` and `requirements-ansible.txt`, which includes the test pins, then run `make lint-ansible`. |
 | `package_vim`        | package  | Every default-branch pipeline; elsewhere, changes to `.vim/`, `.vimrc`, the role defaults, `fetch_vim_plugins.py` or `package_vim.sh` | Package Vim configuration and pinned plugins as `vim.tar.gz`.                                              |
 | `package_zsh`        | package  | Every default-branch pipeline; elsewhere, changes to `zsh/`, `.zshenv`, `.zshrc.j2`, the role defaults or the build scripts           | Package Zsh configuration and pinned plugins as `zsh.tar.gz`.                                              |
@@ -74,7 +76,7 @@ reads the pip cache, so the two concurrent jobs never overwrite each other's
 archive.
 
 On merge requests and branch pushes, the two jobs run only when a change
-touches `ansible/`, `tests/`, `scripts/`, `requirements-*.txt`, `.coveragerc`,
+touches `ansible/`, `tests/`, `scripts/`, `requirements-*.txt`, `renovate.json`, `.coveragerc`,
 `.gitlab-ci.yml`, `.gitmodules`, `Makefile`, `ansible.cfg` or `mypy.ini`. The
 tests do not read Markdown files or `assets/`, so documentation-only changes
 skip them. A branch with an open merge request runs them only in the merge
@@ -117,6 +119,59 @@ a week and deploys nothing. GitLab treats `rules:changes` as true on pipelines
 without a push diff, so the job explicitly skips tag pipelines
 ([GitLab rules](https://docs.gitlab.com/ci/yaml/#ruleschanges)).
 
+### `renovate`
+
+[Renovate](https://docs.renovatebot.com/) runs from the GitLab pipeline, but
+its pull requests go to the Forgejo instance (`RENOVATE_PLATFORM=forgejo`,
+`https://git.home.lan/api/v1`), where the repository's pull requests live.
+[`renovate.json`](../renovate.json) tells it what to follow:
+
+- the collections of `ansible/requirements.yml` and the pins of
+  `requirements-*.txt`;
+- the pre-commit hooks, the GitHub Actions and the CI images;
+- the Vim and Zsh plugin commits of the `dotfiles` role, which follow the
+  default branch of each plugin;
+- a role variable with a `# renovate: datasource=... depName=...` comment on
+  the line above it, such as `agent_cli_rtk_version`;
+- the `PyYAML==` installed inline by the package jobs.
+
+`scripts/ci/pages-requirements.txt` stays out: it has to match the Arch
+packages. So does Neovim's `lazy-lock.json`, which Renovate cannot read;
+update it with `:Lazy update`.
+
+The RTK archive is pinned by its checksum as well, so the RTK pull request also
+runs [`scripts/renovate/update_rtk_checksum.sh`](../scripts/renovate/update_rtk_checksum.sh).
+The script copies the new archive's SHA-256 from the release's `checksums.txt`
+and fails, leaving the file alone, when the asset is missing or listed twice.
+`RENOVATE_ALLOWED_COMMANDS` allows only that command followed by a plain
+version.
+
+Renovate pull requests add no `CHANGELOG.md` entry, and none is added by hand
+before merging them: version bumps stay out of the changelog. A change made on
+top of a Renovate branch, such as a fix for a breaking release, gets its entry
+as usual.
+
+Setup, once:
+
+1. On Forgejo, create a bot account with write access to `pascal/dotfiles`
+   and a token with the `write:repository`, `write:issue` and `read:user`
+   scopes.
+2. On GitLab, add the masked, protected variables `RENOVATE_TOKEN` (that
+   token) and `RENOVATE_GITHUB_COM_TOKEN` (a github.com token with no scope,
+   for the release and tag lookups).
+3. If `git.home.lan` uses a private CA, add it as a file variable named
+   `NODE_EXTRA_CA_CERTS`. Do not turn off TLS verification.
+4. Create a pipeline schedule on `main`, for example weekly, with the
+   variable `RENOVATE_RUN=1`.
+
+The runner `chataigne` must reach `git.home.lan`. A scheduled pipeline also
+runs the other jobs whose rules accept a scheduled `main` pipeline: the tests,
+`ansible_lint`, the package jobs and `pages`, which deploys the site again
+from the same commit. `resource_group: renovate` keeps two runs from
+overlapping. Only the lookup cache (`RENOVATE_CACHE_DIR`) persists in the
+runner cache under `.cache/renovate/`; the clone of the repository, whose Git
+remote holds the token, stays in the job container.
+
 ### `create_release`
 
 This job runs on every tag pipeline, whatever the tag name. It runs
@@ -131,8 +186,8 @@ to extract that version's section from `CHANGELOG.md`, then passes the notes to
 
 ## Variables and secrets
 
-The pipeline uses GitLab's predefined variables. No custom CI/CD variable is
-needed.
+The pipeline uses GitLab's predefined variables. Only the `renovate` job
+needs custom CI/CD variables.
 
 | Name                                    | Used by                                                        | Source                      | Manual setup |
 | --------------------------------------- | -------------------------------------------------------------- | --------------------------- | ------------ |
@@ -144,6 +199,10 @@ needed.
 | `CI_PROJECT_DIR`                        | pip cache path, `ANSIBLE_CONFIG` in `ansible_lint`             | Predefined                  | None         |
 | `CI_PROJECT_URL`, `CI_COMMIT_SHA`       | `gen_pages.py`, file browser links                             | Predefined                  | None         |
 | `CI`                                    | `build_pages.sh`, fails instead of skipping without `markdown` | Predefined                  | None         |
+| `RENOVATE_RUN`                          | `renovate` rule                                                | Pipeline schedule variable  | Required     |
+| `RENOVATE_TOKEN`                        | `renovate`, Forgejo API and Git                                | Masked CI/CD variable       | Required     |
+| `RENOVATE_GITHUB_COM_TOKEN`             | `renovate`, github.com lookups                                 | Masked CI/CD variable       | Required     |
+| `NODE_EXTRA_CA_CERTS`                   | `renovate`, private CA of `git.home.lan`                       | File CI/CD variable         | If needed    |
 
 > [!NOTE]
 > `release-cli` uses the predefined `CI_JOB_TOKEN` to authenticate with the

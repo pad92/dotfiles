@@ -37,6 +37,9 @@ agent_cli_claude_mcp_absent: []
 # Installing a binary and a hook that rewrites every Bash command goes beyond
 # setting a value, so RTK is opt-in.
 agent_cli_rtk_enabled: false
+# Renovate updates the version, then scripts/renovate/update_rtk_checksum.sh
+# copies the matching checksum from the release's checksums.txt.
+# renovate: datasource=github-releases depName=rtk-ai/rtk
 agent_cli_rtk_version: 1.2.0
 agent_cli_rtk_asset: rtk-oss-x86_64-unknown-linux-musl.tar.gz
 agent_cli_rtk_checksum: sha256:a28407dc13038bdc9c2a1f5a047b0c636e0c1d495b15523576e2adb992a06a17
