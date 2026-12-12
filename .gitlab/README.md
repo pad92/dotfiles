@@ -146,6 +146,11 @@ and fails, leaving the file alone, when the asset is missing or listed twice.
 `RENOVATE_ALLOWED_COMMANDS` allows only that command followed by a plain
 version.
 
+Renovate pull requests add no `CHANGELOG.md` entry, and none is added by hand
+before merging them: version bumps stay out of the changelog. A change made on
+top of a Renovate branch, such as a fix for a breaking release, gets its entry
+as usual.
+
 Setup, once:
 
 1. On Forgejo, create a bot account with write access to `pascal/dotfiles`
