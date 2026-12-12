@@ -85,6 +85,31 @@ class RenovateConfigTests(unittest.TestCase):
         self.assertEqual(len(found), text.count("PyYAML=="))
         self.assertTrue(found)
 
+    def test_ci_caches_no_renovate_clone(self):
+        ci = yaml.load(GITLAB_CI.read_text(), Loader=GitLabLoader)
+        job = ci["renovate"]
+        cached = [path for cache in job["cache"] for path in cache["paths"]]
+        self.assertNotIn("RENOVATE_BASE_DIR", job["variables"])
+        self.assertEqual(
+            [job["variables"]["RENOVATE_CACHE_DIR"]],
+            [f"$CI_PROJECT_DIR/{path.rstrip('/')}" for path in cached],
+        )
+
+    def test_renovate_config_changes_trigger_the_tests_and_validator(self):
+        ci = yaml.load(GITLAB_CI.read_text(), Loader=GitLabLoader)
+        test_inputs = [
+            rule["changes"]
+            for rule in ci[".unit_test_rules"]["rules"]
+            if "changes" in rule
+        ]
+        self.assertTrue(test_inputs)
+        for changes in test_inputs:
+            self.assertIn("renovate.json", changes)
+        validator = [
+            r["changes"] for r in ci["renovate_config"]["rules"] if "changes" in r
+        ]
+        self.assertEqual(validator, [["renovate.json", ".gitlab-ci.yml"]])
+
     def test_ci_allows_the_rtk_post_upgrade_command_only(self):
         rule = next(
             r
@@ -188,6 +213,13 @@ class UpdateRtkChecksumTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("is not 1.4.0", result.stderr)
         self.assertEqual(self.defaults.read_text(), self.original)
+
+    def test_version_dots_are_literal(self):
+        self.defaults.write_text(self.original.replace("1.3.0", "1x3y0"))
+        self.publish(f"{NEW_DIGEST}  {ASSET}\n")
+        result = self.run_script("1.3.0")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("is not 1.3.0", result.stderr)
 
     def test_rejects_unsafe_versions(self):
         for version in ("", "1.3.0;id", "../1.3.0", "1.3.0 x"):

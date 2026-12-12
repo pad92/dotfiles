@@ -37,7 +37,7 @@ to the end.
 | `shell_tests`        | test     | Same as `unit_tests`                                                                                                                  | Run `make test-shell` next to the Python suite.                                                            |
 | `pages_tests`        | test     | Same changes as `build_pages_review`, on any branch including the default one; never on tags                                          | Run the page generator tests (`test_gen_pages.py`).                                                        |
 | `renovate`           | .pre     | A pipeline schedule that sets `RENOVATE_RUN=1`                                                                                        | Open Forgejo pull requests for the pinned versions (see [`renovate`](#renovate)).                          |
-| `renovate_config`    | validate | Changes to `renovate.json`; never on tags                                                                                             | Check `renovate.json` with `renovate-config-validator --strict`.                                           |
+| `renovate_config`    | validate | Changes to `renovate.json` or `.gitlab-ci.yml`; never on tags                                                                         | Check `renovate.json` with `renovate-config-validator --strict`.                                           |
 | `ansible_lint`       | validate | Branch and tag pipelines                                                                                                              | Install `make` and `requirements-ansible.txt`, which includes the test pins, then run `make lint-ansible`. |
 | `package_vim`        | package  | Every default-branch pipeline; elsewhere, changes to `.vim/`, `.vimrc`, the role defaults, `fetch_vim_plugins.py` or `package_vim.sh` | Package Vim configuration and pinned plugins as `vim.tar.gz`.                                              |
 | `package_zsh`        | package  | Every default-branch pipeline; elsewhere, changes to `zsh/`, `.zshenv`, `.zshrc.j2`, the role defaults or the build scripts           | Package Zsh configuration and pinned plugins as `zsh.tar.gz`.                                              |
@@ -76,7 +76,7 @@ reads the pip cache, so the two concurrent jobs never overwrite each other's
 archive.
 
 On merge requests and branch pushes, the two jobs run only when a change
-touches `ansible/`, `tests/`, `scripts/`, `requirements-*.txt`, `.coveragerc`,
+touches `ansible/`, `tests/`, `scripts/`, `requirements-*.txt`, `renovate.json`, `.coveragerc`,
 `.gitlab-ci.yml`, `.gitmodules`, `Makefile`, `ansible.cfg` or `mypy.ini`. The
 tests do not read Markdown files or `assets/`, so documentation-only changes
 skip them. A branch with an open merge request runs them only in the merge
@@ -168,8 +168,9 @@ The runner `chataigne` must reach `git.home.lan`. A scheduled pipeline also
 runs the other jobs whose rules accept a scheduled `main` pipeline: the tests,
 `ansible_lint`, the package jobs and `pages`, which deploys the site again
 from the same commit. `resource_group: renovate` keeps two runs from
-overlapping, and the Renovate cache persists in the runner cache under
-`.cache/renovate/`.
+overlapping. Only the lookup cache (`RENOVATE_CACHE_DIR`) persists in the
+runner cache under `.cache/renovate/`; the clone of the repository, whose Git
+remote holds the token, stays in the job container.
 
 ### `create_release`
 

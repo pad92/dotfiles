@@ -23,7 +23,7 @@ esac
 defaults=${RTK_DEFAULTS:-ansible/roles/agent_cli/defaults/main.yml}
 releases=${RTK_RELEASES_URL:-https://github.com/rtk-ai/rtk/releases/download}
 
-grep -qx "agent_cli_rtk_version: $version" "$defaults" ||
+grep -Fqx "agent_cli_rtk_version: $version" "$defaults" ||
 	fail "agent_cli_rtk_version is not $version in $defaults"
 asset=$(sed -n 's/^agent_cli_rtk_asset: *//p' "$defaults")
 [ -n "$asset" ] || fail "no agent_cli_rtk_asset in $defaults"

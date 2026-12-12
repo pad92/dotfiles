@@ -38,6 +38,7 @@ stages:
         - 'tests/**/*'
         - 'scripts/**/*'
         - 'requirements-*.txt'
+        - 'renovate.json'
         - '.coveragerc'
         - '.gitlab-ci.yml'
         - '.gitmodules'
@@ -138,7 +139,9 @@ renovate:
     RENOVATE_PLATFORM: forgejo
     RENOVATE_ENDPOINT: https://git.home.lan/api/v1
     RENOVATE_REPOSITORIES: pascal/dotfiles
-    RENOVATE_BASE_DIR: $CI_PROJECT_DIR/.cache/renovate
+    # Only the lookup cache is kept between runs. The clone, whose Git remote
+    # holds the token, stays in the default base dir inside the container.
+    RENOVATE_CACHE_DIR: $CI_PROJECT_DIR/.cache/renovate
     RENOVATE_ALLOWED_COMMANDS: '["^sh scripts/renovate/update_rtk_checksum\\.sh [0-9A-Za-z.+-]+$"]'
     LOG_LEVEL: info
   cache:
@@ -148,7 +151,8 @@ renovate:
   script:
     - renovate
 
-# Checks renovate.json against the schema of the Renovate version above.
+# Checks renovate.json against the schema of the Renovate version above, also
+# when an update of that version changes only this file.
 renovate_config:
   stage: validate
   interruptible: true
@@ -158,7 +162,7 @@ renovate_config:
   rules:
     - if: $CI_COMMIT_TAG
       when: never
-    - changes: [renovate.json]
+    - changes: [renovate.json, .gitlab-ci.yml]
   script:
     - renovate-config-validator --strict renovate.json
 
