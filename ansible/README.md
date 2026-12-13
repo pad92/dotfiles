@@ -94,6 +94,19 @@ whole run instead of copying and starting a module for each task, so a deploy
 spends less time on SSH round trips. `10_sre_devops` installs the `mitogen`
 package from the AUR next to `ansible-core`.
 
+A full `make deploy BECOME_PASS=1` on PadsTower (Ryzen 5 5600X, 663 tasks, one
+change), measured with `time` on 2026-12-13 with Mitogen 0.3.55 and
+ansible-core 2.22.1:
+
+| Strategy                      | Wall time | CPU (user + system) | CPU use |
+| :---------------------------- | --------: | ------------------: | ------: |
+| `linear` (`MITOGEN=0`)        |   5:21.06 |              90.6 s |    28 % |
+| `mitogen_linear` (by default) |   2:12.10 |              64.8 s |    49 % |
+
+The run is 2.4 times faster, mostly because it waits less on SSH: the CPU is
+busy 49 % of the time instead of 28 %. Both wall times include typing the sudo
+password.
+
 The `make` targets look for the `ansible_mitogen` package with the Python of
 `ansible-playbook`. When they find it, they export
 `ANSIBLE_STRATEGY=mitogen_linear` and `ANSIBLE_STRATEGY_PLUGINS`. Otherwise
