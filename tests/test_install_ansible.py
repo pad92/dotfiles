@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -283,6 +284,82 @@ class InstallerTargetTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn('--limit "PadsTower"', result.stdout)
+
+
+class MitogenTargetTests(unittest.TestCase):
+    """The Makefile turns Mitogen on only where Ansible can load it."""
+
+    MITOGEN_VARIABLES = (
+        "ANSIBLE_STRATEGY_PLUGINS=",
+        "ANSIBLE_STRATEGY=mitogen_linear",
+        "ANSIBLE_SUDO_EXE=sudo",
+    )
+
+    def dry_run(self, *arguments, mitogen_installed):
+        with tempfile.TemporaryDirectory() as temporary:
+            site = Path(temporary)
+            if mitogen_installed:
+                strategy = site / "ansible_mitogen/plugins/strategy"
+                strategy.mkdir(parents=True)
+                (site / "ansible_mitogen/__init__.py").write_text("")
+                (strategy / "mitogen_linear.py").write_text("")
+            # -S hides the site-packages, where a mitogen package of the
+            # developer's machine would be found: only the fake one answers.
+            python = site / "python"
+            python.write_text(f'#!/bin/sh\nexec "{sys.executable}" -S "$@"\n')
+            python.chmod(0o755)
+            env = os.environ.copy()
+            env["PYTHONPATH"] = str(site)
+            result = subprocess.run(
+                [
+                    "make",
+                    "--no-print-directory",
+                    "-n",
+                    "deploy",
+                    "HOST=PadsP5560",
+                    f"ANSIBLE_PYTHON={python}",
+                    *arguments,
+                ],
+                cwd=ROOT,
+                env=env,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            return result, site
+
+    def test_installed_mitogen_becomes_the_strategy(self):
+        result, site = self.dry_run(mitogen_installed=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        strategy = site / "ansible_mitogen/plugins/strategy"
+        self.assertIn(f'ANSIBLE_STRATEGY_PLUGINS="{strategy}"', result.stdout)
+        self.assertIn("ANSIBLE_STRATEGY=mitogen_linear", result.stdout)
+        # Mitogen runs the become executable as a single program name.
+        self.assertIn("ANSIBLE_SUDO_EXE=sudo", result.stdout)
+
+    def test_missing_mitogen_keeps_the_stock_strategy(self):
+        result, _ = self.dry_run(mitogen_installed=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('ansible/site.yml" --limit "PadsP5560"', result.stdout)
+        for variable in self.MITOGEN_VARIABLES:
+            self.assertNotIn(variable, result.stdout)
+
+    def test_mitogen_0_disables_an_installed_mitogen(self):
+        result, _ = self.dry_run("MITOGEN=0", mitogen_installed=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for variable in self.MITOGEN_VARIABLES:
+            self.assertNotIn(variable, result.stdout)
+
+    def test_mitogen_1_fails_when_mitogen_is_missing(self):
+        result, _ = self.dry_run("MITOGEN=1", mitogen_installed=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("cannot import ansible_mitogen", result.stderr)
+        self.assertNotIn("ansible-playbook", result.stdout)
+
+    def test_unknown_mitogen_value_is_refused(self):
+        result, _ = self.dry_run("MITOGEN=yes", mitogen_installed=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("MITOGEN=yes is not auto, 0 or 1", result.stderr)
 
 
 class RepositorySplitTests(unittest.TestCase):

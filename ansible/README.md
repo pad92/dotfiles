@@ -70,6 +70,7 @@ make deploy BECOME_PASS=1
 | `SKIP_TAGS`    | Skip these comma-separated tags (`--skip-tags`).                                                   |
 | `BECOME_PASS`  | Any non-empty value adds `--ask-become-pass`, which asks for the sudo password once.               |
 | `ANSIBLE_ARGS` | Any other `ansible-playbook` option, passed last, such as `-e packages_action=reconcile` or `-vv`. |
+| `MITOGEN`      | `auto` (default) runs with Mitogen when it is installed, `1` requires it, `0` turns it off.        |
 
 The main targets:
 
@@ -84,6 +85,39 @@ The main targets:
   no task, so they never ask for the sudo password, even with `BECOME_PASS`.
 - `make install-obs` forces `TAGS=obs` and clears `SKIP_TAGS`.
 - `make help` lists every target.
+
+### Mitogen
+
+[Mitogen](https://mitogen.networkgenomics.com/) replaces the stock `linear`
+strategy with `mitogen_linear`. It keeps one Python process per host for the
+whole run instead of copying and starting a module for each task, so a deploy
+spends less time on SSH round trips. `10_sre_devops` installs the `mitogen`
+package from the AUR next to `ansible-core`.
+
+The `make` targets look for the `ansible_mitogen` package with the Python of
+`ansible-playbook`. When they find it, they export
+`ANSIBLE_STRATEGY=mitogen_linear` and `ANSIBLE_STRATEGY_PLUGINS`. Otherwise
+the run keeps `linear`. The
+setting lives in the environment rather than in `ansible.cfg`: Ansible stops
+every play whose strategy it cannot load, and the CI, a pip install of
+`ansible-core` and the first deploy of a new machine have no Mitogen. The
+deploy that installs the package therefore still runs without it, and the next
+one uses it.
+
+Mitogen runs the sudo executable as a single program, so it cannot run the
+`env TERM=dumb sudo` that `ansible.cfg` sets for the `pam_systemd` escape
+sequences. With Mitogen the targets also export `ANSIBLE_SUDO_EXE=sudo`.
+Mitogen gives sudo a TTY for the password prompt only and moves its data over
+a separate socket pair, so the sequences that sudo writes to the TTY never mix
+with a module result.
+
+`MITOGEN=0` runs without Mitogen, to compare timings or to rule it out when a
+task fails. `MITOGEN=1` stops before the run when Mitogen is missing. A plain
+`ansible-playbook` command outside `make` does not use it.
+
+Every run with Mitogen prints a deprecation warning: ansible-core deprecates
+strategy plugins from outside `ansible.builtin` and plans to remove them, with
+no replacement announced. `MITOGEN=0` stays the way back when that happens.
 
 ## Per-host settings
 
