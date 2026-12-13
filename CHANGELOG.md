@@ -27,6 +27,11 @@ Release history and changes planned for the next version.
   - `10_sre_devops` installs `claude-code`, `claude-desktop` (AUR),
     `openai-codex` and `agent-browser`.
 - **Ansible**:
+  - `10_sre_devops` installs `mitogen` (AUR) with `ansible-core`, and the
+    `make` targets run with the `mitogen_linear` strategy once the Python of
+    `ansible-playbook` imports it. `MITOGEN=0` turns it off, `MITOGEN=1`
+    requires it. With Mitogen, sudo runs without the `env TERM=dumb` wrapper,
+    which Mitogen cannot execute.
   - New roles for manual steps of the Arch install guide: `time_sync`,
     `power_save`, `wireless_regdom` and `gnome_keyring`. `package_services`
     enables `fstrim.timer` and `paccache.timer`.

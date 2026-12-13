@@ -25,6 +25,9 @@ SKIP_TAGS ?=
 BECOME_PASS ?=
 # Any other ansible-playbook option, for example "-e packages_upgrade_system=true".
 ANSIBLE_ARGS ?=
+# Mitogen strategy: auto uses it when the Python of ansible-playbook can import
+# ansible_mitogen, 1 requires it, 0 keeps the stock linear strategy.
+MITOGEN ?= auto
 
 # Tools and paths
 PYTHON ?= python3
@@ -67,7 +70,26 @@ DOTFILES_VAULT_PASSWORD_FILE ?= $(CURDIR)/.vault
 ANSIBLE_VAULT_ENV = $(if $(wildcard $(DOTFILES_VAULT_PASSWORD_FILE)),ANSIBLE_VAULT_PASSWORD_FILE="$(DOTFILES_VAULT_PASSWORD_FILE)")
 # ansible.cfg is named explicitly: Ansible ignores it in a world-writable
 # directory, and the targets may run from elsewhere with make -C.
-ANSIBLE_ENV = ANSIBLE_CONFIG="$(CURDIR)/ansible.cfg" $(ANSIBLE_VAULT_ENV)
+ANSIBLE_ENV = ANSIBLE_CONFIG="$(CURDIR)/ansible.cfg" $(ANSIBLE_VAULT_ENV) $(MITOGEN_ENV)
+
+# Mitogen is set in the environment, not in ansible.cfg: a strategy Ansible
+# cannot load stops every play, and the CI, the first deploy and a pip install
+# of ansible-core have no Mitogen. Its strategy directory sits in the
+# ansible_mitogen package of the interpreter that runs ansible-playbook.
+MITOGEN_FIND = $(shell "$(ANSIBLE_PYTHON)" -c 'import os, ansible_mitogen; \
+	d = os.path.join(os.path.dirname(ansible_mitogen.__file__), "plugins", "strategy"); \
+	print(d if os.path.isfile(os.path.join(d, "mitogen_linear.py")) else "")' 2>/dev/null)
+# Resolved on first use, then kept: each lookup runs ansible-playbook --version.
+MITOGEN_STRATEGY_PLUGINS = $(eval MITOGEN_STRATEGY_PLUGINS := $(MITOGEN_RESOLVE))$(MITOGEN_STRATEGY_PLUGINS)
+MITOGEN_RESOLVE = $(if $(filter-out auto 0 1,$(MITOGEN)),$(error MITOGEN=$(MITOGEN) is not auto, 0 or 1))$(if \
+	$(filter 0,$(MITOGEN)),,$(or $(MITOGEN_FIND),$(if $(filter 1,$(MITOGEN)),$(error \
+	MITOGEN=1 but $(ANSIBLE_PYTHON) cannot import ansible_mitogen: install the mitogen package))))
+# Mitogen runs the become executable as one program, so the "env TERM=dumb
+# sudo" of ansible.cfg would be looked up as a single command name. Its sudo
+# talks to a pseudo-terminal of its own and does not parse module output from
+# the TTY, so plain sudo is enough here.
+MITOGEN_ENV = $(if $(MITOGEN_STRATEGY_PLUGINS),ANSIBLE_STRATEGY_PLUGINS="$(MITOGEN_STRATEGY_PLUGINS)" \
+	ANSIBLE_STRATEGY=mitogen_linear ANSIBLE_SUDO_EXE=sudo)
 
 # $(call run_playbook,<extra options>): run PLAYBOOK on HOST. The selection
 # options come first, so ANSIBLE_ARGS can still add to or override them.
@@ -94,6 +116,7 @@ help: ## Show this help
 		'TAGS=a,b' 'run only these tags, TAGS=obs for OBS alone (make tags lists them)' \
 		'SKIP_TAGS=a,b' 'skip these tags' \
 		'BECOME_PASS=1' 'ask for the sudo password' \
+		'MITOGEN=$(MITOGEN)' 'Mitogen strategy: auto (when installed), 1 (required) or 0 (off)' \
 		'ANSIBLE_ARGS=...' 'any other ansible-playbook option'
 
 ## Ansible runs ---------------------------------------------------------------

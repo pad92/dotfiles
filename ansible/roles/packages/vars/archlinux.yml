@@ -177,6 +177,9 @@ packages_family_groups:
       - kubectx
       - kustomize
       - lsof
+      # Ansible strategy plugins (AUR) installed with ansible-core above. The
+      # Makefile turns them on once the Python of ansible-playbook imports them.
+      - mitogen
       - mtr
       - mypy
       - nmap
