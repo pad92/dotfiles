@@ -1436,6 +1436,16 @@ class MakefileTests(unittest.TestCase):
             '"/opt/ansible/bin/python" scripts/clean_obsolete.py', result.stdout
         )
 
+    def test_clean_does_not_depend_on_the_mitogen_setting(self):
+        # clean runs no play: neither a required nor an invalid MITOGEN value
+        # may stop it, and it exports no strategy.
+        for value in ["1", "yes"]:
+            with self.subTest(MITOGEN=value):
+                result = self.make("clean", f"MITOGEN={value}")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("scripts/clean_obsolete.py", result.stdout)
+                self.assertNotIn("ANSIBLE_STRATEGY", result.stdout)
+
     def test_dry_run_takes_only_zero_or_one(self):
         self.assertIn("--dry-run", self.make("clean", "DRY_RUN=1").stdout)
         self.assertNotIn("--dry-run", self.make("clean", "DRY_RUN=0").stdout)

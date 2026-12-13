@@ -70,7 +70,10 @@ DOTFILES_VAULT_PASSWORD_FILE ?= $(CURDIR)/.vault
 ANSIBLE_VAULT_ENV = $(if $(wildcard $(DOTFILES_VAULT_PASSWORD_FILE)),ANSIBLE_VAULT_PASSWORD_FILE="$(DOTFILES_VAULT_PASSWORD_FILE)")
 # ansible.cfg is named explicitly: Ansible ignores it in a world-writable
 # directory, and the targets may run from elsewhere with make -C.
-ANSIBLE_ENV = ANSIBLE_CONFIG="$(CURDIR)/ansible.cfg" $(ANSIBLE_VAULT_ENV) $(MITOGEN_ENV)
+ANSIBLE_BASE_ENV = ANSIBLE_CONFIG="$(CURDIR)/ansible.cfg" $(ANSIBLE_VAULT_ENV)
+# Environment of the playbook runs. Commands that run no play, such as make
+# clean, take ANSIBLE_BASE_ENV and never depend on the Mitogen setting.
+ANSIBLE_ENV = $(ANSIBLE_BASE_ENV) $(MITOGEN_ENV)
 
 # Mitogen is set in the environment, not in ansible.cfg: a strategy Ansible
 # cannot load stops every play, and the CI, the first deploy and a pip install
@@ -157,7 +160,7 @@ install-obs: ## Same as deploy TAGS=obs: install OBS only, with its demo scenes
 	$(call run_playbook)
 
 # $(call clean_obsolete,<extra options>)
-clean_obsolete = $(ANSIBLE_ENV) "$(ANSIBLE_PYTHON)" scripts/clean_obsolete.py --root "$(CLEAN_ROOT)" $(1)
+clean_obsolete = $(ANSIBLE_BASE_ENV) "$(ANSIBLE_PYTHON)" scripts/clean_obsolete.py --root "$(CLEAN_ROOT)" $(1)
 
 clean: ## Remove dotfile and /etc backups, migration leftovers, retired packages and broken links (DRY_RUN=1 lists)
 	$(if $(filter-out 0 1,$(DRY_RUN)),$(error DRY_RUN=$(DRY_RUN) is not 0 or 1))
