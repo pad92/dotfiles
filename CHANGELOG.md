@@ -98,9 +98,9 @@ Release history and changes planned for the next version.
     `gitea-cli`.
   - `make pages` builds and opens the site.
 - **Renovate**:
-  - A scheduled `renovate` job opens Forgejo pull requests for the pinned
-    versions: Ansible collections, Python requirements, pre-commit hooks,
-    GitHub Actions, CI images, Vim and Zsh plugin commits, and RTK.
+  - Renovate, run from `pascal/renovate`, opens Forgejo pull requests for the
+    pinned versions: Ansible collections, Python requirements, pre-commit
+    hooks, GitHub Actions, CI images, Vim and Zsh plugin commits, and RTK.
   - The RTK pull request also updates the archive checksum from the
     release's `checksums.txt`.
   - `renovate_config` checks `renovate.json` when it changes.

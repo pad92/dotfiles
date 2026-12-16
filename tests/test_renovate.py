@@ -85,16 +85,6 @@ class RenovateConfigTests(unittest.TestCase):
         self.assertEqual(len(found), text.count("PyYAML=="))
         self.assertTrue(found)
 
-    def test_ci_caches_no_renovate_clone(self):
-        ci = yaml.load(GITLAB_CI.read_text(), Loader=GitLabLoader)
-        job = ci["renovate"]
-        cached = [path for cache in job["cache"] for path in cache["paths"]]
-        self.assertNotIn("RENOVATE_BASE_DIR", job["variables"])
-        self.assertEqual(
-            [job["variables"]["RENOVATE_CACHE_DIR"]],
-            [f"$CI_PROJECT_DIR/{path.rstrip('/')}" for path in cached],
-        )
-
     def test_renovate_config_changes_trigger_the_tests_and_validator(self):
         ci = yaml.load(GITLAB_CI.read_text(), Loader=GitLabLoader)
         test_inputs = [
@@ -110,26 +100,20 @@ class RenovateConfigTests(unittest.TestCase):
         ]
         self.assertEqual(validator, [["renovate.json", ".gitlab-ci.yml"]])
 
-    def test_ci_allows_the_rtk_post_upgrade_command_only(self):
+    def test_rtk_post_upgrade_command_matches_the_runner_allowlist(self):
+        # pascal/renovate allows exactly this command with a plain version
+        # (RENOVATE_ALLOWED_COMMANDS of its workflow). Any other form is
+        # refused there and the RTK pull request keeps the old checksum.
         rule = next(
             r
             for r in json.loads(CONFIG.read_text())["packageRules"]
             if "postUpgradeTasks" in r
         )
-        [command] = rule["postUpgradeTasks"]["commands"]
-        ci = yaml.load(GITLAB_CI.read_text(), Loader=GitLabLoader)
-        allowed = [
-            re.compile(p)
-            for p in json.loads(
-                ci["renovate"]["variables"]["RENOVATE_ALLOWED_COMMANDS"]
-            )
-        ]
-        self.assertTrue(
-            any(p.search(command.replace("{{{newVersion}}}", "1.3.0")) for p in allowed)
+        self.assertEqual(
+            rule["postUpgradeTasks"]["commands"],
+            ["sh scripts/renovate/update_rtk_checksum.sh {{{newVersion}}}"],
         )
-        for injected in ("1.3.0; id", "1.3.0 && id", "$(id)"):
-            rendered = command.replace("{{{newVersion}}}", injected)
-            self.assertFalse(any(p.search(rendered) for p in allowed), rendered)
+        self.assertTrue(SCRIPT.is_file())
 
 
 @unittest.skipUnless(shutil.which("curl"), "requires curl")
