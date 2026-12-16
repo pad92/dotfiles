@@ -530,6 +530,18 @@ prune_render_cache() {
         --protect "$1"
 }
 
+# Prints the reduction, in percent, and the blur sigma at that size for a
+# background blurred by sigma $1. Blurring the full-size image cost about 14
+# times as much: the blur removes the detail that the reduction loses, as long
+# as the reduced sigma stays at 3 pixels. A blur of 3 or less is not reduced.
+blur_reduction() {
+    awk -v sigma="$1" 'BEGIN {
+        scale = 3 / sigma
+        if (scale > 1) scale = 1
+        printf "%.4f %.4f\n", scale * 100, sigma * scale
+    }'
+}
+
 prepare_display_image() {
     local dimensions="$1"
     local image="$2"
@@ -538,6 +550,7 @@ prepare_display_image() {
     local image_metadata
     local temporary_image
     local -a render_command
+    local blur_percent blur_sigma
 
     if [ "${AWWW_BLURRED_BACKGROUND}" = "false" ] \
         && [ "${AWWW_METADATA_OVERLAY}" = "false" ]; then
@@ -549,7 +562,7 @@ prepare_display_image() {
 
     image_metadata=$(run_for_active_source stat --format='%Y:%s' "${image}") || return 1
     cache_key=$(printf '%s\n' \
-        "v3|${image}|${image_metadata}|${dimensions}|${AWWW_BLURRED_BACKGROUND}|${AWWW_BACKGROUND_BLUR}|${AWWW_METADATA_OVERLAY}|${AWWW_METADATA_DATE_FORMAT}|${AWWW_METADATA_FONT}|${AWWW_METADATA_FONT_SIZE}|${AWWW_METADATA_MARGIN}" \
+        "v4|${image}|${image_metadata}|${dimensions}|${AWWW_BLURRED_BACKGROUND}|${AWWW_BACKGROUND_BLUR}|${AWWW_METADATA_OVERLAY}|${AWWW_METADATA_DATE_FORMAT}|${AWWW_METADATA_FONT}|${AWWW_METADATA_FONT_SIZE}|${AWWW_METADATA_MARGIN}" \
         | sha256sum) || return 1
     cache_key="${cache_key%% *}"
 
@@ -577,11 +590,14 @@ prepare_display_image() {
             '.awww-render.XXXXXX.jpg') || return 1
 
         if [ "${AWWW_BLURRED_BACKGROUND}" = "true" ]; then
+            read -r blur_percent blur_sigma \
+                < <(blur_reduction "${AWWW_BACKGROUND_BLUR}") || return 1
             render_command=(
                 magick -limit thread "${AWWW_RENDER_THREADS}"
                 "${image}" -auto-orient -write mpr:source +delete
                 mpr:source -resize "${dimensions}^" -gravity center
-                -extent "${dimensions}" -blur "0x${AWWW_BACKGROUND_BLUR}"
+                -extent "${dimensions}" -resize "${blur_percent}%"
+                -blur "0x${blur_sigma}" -resize "${dimensions}!"
                 \( mpr:source -resize "${dimensions}" \)
                 -gravity center -composite
             )

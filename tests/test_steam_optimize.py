@@ -193,12 +193,22 @@ class SteamOptimizeTests(unittest.TestCase):
         power is the profile power-profiles-daemon reports once the game has
         exited; None means the daemon is stopped.
         """
-        state = {"profile": current, "sets": [], "logged": [], "ppd_queries": 0}
+        state = {
+            "profile": current,
+            "sets": [],
+            "logged": [],
+            "ppd_queries": 0,
+            "refreshes": 0,
+        }
         profiles = profiles or ["Auto", "Adaptive", "PreferMaximumPerformance"]
 
         def run(cmd, **kwargs):
             if cmd[0] in ("logger", "notify-send"):
                 state["logged"].append(cmd[-1])
+                return SimpleNamespace(returncode=0, stdout="")
+            if cmd[0] == "pkill":
+                self.assertEqual(cmd, ["pkill", "-RTMIN+10", "-x", "waybar"])
+                state["refreshes"] += 1
                 return SimpleNamespace(returncode=0, stdout="")
             if cmd[0] == "systemctl":
                 self.assertIn("power-profiles-daemon.service", cmd)
@@ -243,6 +253,19 @@ class SteamOptimizeTests(unittest.TestCase):
         self.assertEqual(state["profile"], "Adaptive")
         self.assertEqual(state["sets"], ["PreferMaximumPerformance", "Adaptive"])
         self.assertTrue(restored)
+        # Waybar polls the power mode once a minute: each change signals it.
+        self.assertEqual(state["refreshes"], 2)
+
+    def test_a_failed_gpu_switch_does_not_refresh_waybar(self):
+        _, state, _ = self.play_with_lact(current="Adaptive", fail_set=True)
+
+        self.assertEqual(state["sets"], ["PreferMaximumPerformance"])
+        self.assertEqual(state["refreshes"], 0)
+
+    def test_the_waybar_signal_matches_the_power_mode_module(self):
+        system = WAYBAR_POWER_PROFILE.parents[1] / "conf/system.json"
+        settings = json.loads(system.read_text())["custom/power-profile"]
+        self.assertEqual(settings["signal"], self.script["WAYBAR_POWER_SIGNAL"])
 
     # The daemon has released the hold when hyprland_end() runs: the GPU
     # profile follows the power profile it went back to, as the Waybar

@@ -14,7 +14,6 @@ import fcntl
 import html
 import json
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -27,9 +26,20 @@ POWER_ICONS = {
     "balanced": "\U000f05d1",
     "performance": "\U000f04c5",
 }
-# A profile line of `powerprofilesctl list`; `*` marks the active one. The
-# indent is optional: query() strips the first line of the output.
-POWER_PROFILE_LINE = re.compile(r"^[* ]? ?([a-z-]+):$")
+# Reads the active and the offered profiles of power-profiles-daemon in one
+# call. busctl starts in a few milliseconds, where each powerprofilesctl call
+# starts a Python interpreter: Waybar runs the status on every interval.
+PPD_PROPERTIES = [
+    "busctl",
+    "--system",
+    "--json=short",
+    "get-property",
+    "net.hadess.PowerProfiles",
+    "/net/hadess/PowerProfiles",
+    "net.hadess.PowerProfiles",
+    "ActiveProfile",
+    "Profiles",
+]
 # LACT profile for each power profile, from the most frugal. On NVIDIA they
 # are PowerMizer modes: Adaptive lowers the clocks as soon as the GPU idles,
 # Auto lets the driver choose, PreferMaximumPerformance keeps them high. On
@@ -44,7 +54,8 @@ LINKED_GPU_PROFILES = {
 }
 GPU_PROFILES = tuple(LINKED_GPU_PROFILES.values())
 # Waybar refreshes the module on SIGRTMIN+<signal>, as set in system.json: a
-# click then shows its result without waiting for the 30-second interval.
+# click, or steam-optimize, then shows its result without waiting for the
+# interval.
 WAYBAR_SIGNAL = 10
 GPU_ICONS = {"Auto": "", "Adaptive": "", "PreferMaximumPerformance": ""}
 
@@ -59,6 +70,10 @@ def error_detail(error: Exception) -> str:
     if isinstance(error, subprocess.CalledProcessError) and error.stderr:
         return error.stderr.strip()
     return str(error)
+
+
+# The systemd properties of a service, or the error that kept them unread.
+ServiceState = dict[str, str] | Exception
 
 
 def service_properties(service: str) -> dict[str, str]:
@@ -76,11 +91,18 @@ def service_properties(service: str) -> dict[str, str]:
     )
 
 
-def service_status(service: str) -> str:
+def read_service(service: str) -> ServiceState:
     try:
-        properties = service_properties(service)
+        return service_properties(service)
     except (OSError, subprocess.SubprocessError) as error:
-        return f"{service}: cannot read state\n{error_detail(error)}"
+        return error
+
+
+def service_status(service: str, state: ServiceState | None = None) -> str:
+    """One tooltip line; `state` saves a second query of the same service."""
+    properties = read_service(service) if state is None else state
+    if isinstance(properties, Exception):
+        return f"{service}: cannot read state\n{error_detail(properties)}"
     if properties.get("LoadState") == "not-found":
         return f"{service}: not installed"
     active = properties.get("ActiveState", "unknown")
@@ -88,37 +110,43 @@ def service_status(service: str) -> str:
     return f"{service}: {active} ({substate})"
 
 
-def power_profiles() -> list[str]:
-    """Profiles power-profiles-daemon offers, in cycling order."""
-    offered = {
-        match.group(1)
-        for line in query(["powerprofilesctl", "list"]).splitlines()
-        if (match := POWER_PROFILE_LINE.match(line))
-    }
-    return [profile for profile in POWER_PROFILES if profile in offered]
+def ppd_profiles() -> tuple[str, list[str]]:
+    """The active profile and the offered ones, in cycling order.
 
-
-def ppd_running() -> bool:
-    """Whether power-profiles-daemon runs.
-
-    powerprofilesctl would start a stopped daemon through D-Bus activation,
-    so it is only asked once the service runs.
+    Raises ValueError when the answer of busctl does not have the shape of
+    the net.hadess.PowerProfiles properties.
     """
     try:
-        properties = service_properties("power-profiles-daemon")
-    except (OSError, subprocess.SubprocessError):
-        return False
-    return properties.get("ActiveState") == "active"
+        active, profiles = (
+            json.loads(line)["data"] for line in query(PPD_PROPERTIES).splitlines()
+        )
+        offered = {entry["Profile"]["data"] for entry in profiles}
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError(f"unexpected power-profiles-daemon answer: {error}") from error
+    if not isinstance(active, str):
+        raise ValueError("unexpected power-profiles-daemon answer: no active profile")
+    return active, [profile for profile in POWER_PROFILES if profile in offered]
 
 
-def power_state() -> tuple[str, list[str]] | None:
+def ppd_running(state: ServiceState | None = None) -> bool:
+    """Whether power-profiles-daemon runs.
+
+    A D-Bus query would start a stopped daemon through D-Bus activation, so
+    the daemon is only asked once the service runs.
+    """
+    properties = read_service("power-profiles-daemon") if state is None else state
+    return not isinstance(properties, Exception) and (
+        properties.get("ActiveState") == "active"
+    )
+
+
+def power_state(ppd: ServiceState) -> tuple[str, list[str]] | None:
     """The active power profile and the offered ones, or None without ppd."""
-    if not ppd_running():
+    if not ppd_running(ppd):
         return None
     try:
-        profile = query(["powerprofilesctl", "get"])
-        offered = power_profiles()
-    except (OSError, subprocess.SubprocessError):
+        profile, offered = ppd_profiles()
+    except (OSError, subprocess.SubprocessError, ValueError):
         return None
     return (profile, offered) if profile else None
 
@@ -134,7 +162,8 @@ def gpu_state() -> tuple[str, list[str]] | None:
 
 
 def status() -> dict[str, str | list[str]]:
-    power = power_state()
+    ppd = read_service("power-profiles-daemon")
+    power = power_state(ppd)
     gpu = gpu_state()
     if power is None and gpu is None:
         return {"text": ""}
@@ -170,7 +199,10 @@ def status() -> dict[str, str | list[str]]:
             lines.append(line)
     tooltip = "\n".join(lines)
     tooltip += "\n\n" + "\n".join(
-        service_status(service) for service in ("power-profiles-daemon", "ananicy-cpp")
+        (
+            service_status("power-profiles-daemon", ppd),
+            service_status("ananicy-cpp"),
+        )
     )
     if clickable:
         tooltip += "\nclick: next power mode\nscroll up/down: more/less power"
@@ -215,8 +247,7 @@ def switch(move: str) -> None:
     """
     with_lact = lact_profiles_present()
     if ppd_running():
-        current = query(["powerprofilesctl", "get"])
-        offered = power_profiles()
+        current, offered = ppd_profiles()
         if len(offered) < 2:
             raise ValueError("power-profiles-daemon offers a single profile")
         target = move_in(offered, current, move)

@@ -8,6 +8,12 @@ argument_specs:
         description: >-
           Units to enable and start, keyed by OS family, then by package group,
           each group mapping to a list of unit names.
+      package_services_disabled_by_group:
+        type: dict
+        description: >-
+          Units to disable, keyed by OS family, then by package group, each
+          group mapping to a list of unit names, such as a service that its
+          socket already starts on demand.
       package_services_boot_only:
         type: list
         elements: str

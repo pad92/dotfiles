@@ -67,6 +67,10 @@ comments each one.
 | `dotfiles_hypr_touch_monitor`          | `''`                                                                                 | Layout name of the monitor that receives touch input. Empty leaves it unset.              |
 | `dotfiles_waybar_modules_right`        | See `defaults/main.yml`                                                              | Right-hand Waybar modules.                                                                |
 | `dotfiles_waybar_portable_modules`     | `backlight`, `battery`                                                               | Modules added on a portable machine.                                                      |
+| `dotfiles_vpn_group`                   | `23_vpn`                                                                             | Package group that adds the `custom/vpn` module. It installs `openfortivpn`.              |
+| `dotfiles_waybar_vpn_enabled`          | `true` when `23_vpn` is in `packages_selected_groups`                                | Show the `custom/vpn` module.                                                             |
+| `dotfiles_bluetooth_sysfs`             | `/sys/class/bluetooth`                                                               | Where the deploy looks for `hciN` Bluetooth controllers.                                  |
+| `dotfiles_bluetooth_present`           | Set by the deploy                                                                    | Start the blueman applet. Without a controller its autostart entry is hidden.             |
 | `dotfiles_waybar_temperature_sensors`  | `[]`                                                                                 | Sensors of the `temperature#<name>` modules.                                              |
 | `dotfiles_waybar_temperature_critical` | `90`                                                                                 | Default critical temperature of a sensor.                                                 |
 | `dotfiles_waybar_includes`             | Five files under `~/.config/waybar/conf/`                                            | Module definitions included by the Waybar configuration.                                  |
@@ -146,18 +150,24 @@ upstream go with it. A clone with local changes stops the deployment. The
 The role ships one template per file, never a copy per hostname. Templates
 read variables only, and Ansible makes the host decisions:
 
-| File                                     | Variables                                                                                                            |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `~/.config/waybar/config`                | `dotfiles_waybar_modules_right`, `dotfiles_waybar_portable_modules`, `dotfiles_waybar_includes`                      |
-| `~/.config/waybar/conf/temperature.json` | `dotfiles_waybar_temperature_sensors`                                                                                |
-| `~/.config/hypr/hypridle.conf`           | `dotfiles_hypridle_lock_timeout`, `_dpms_timeout`, `_suspend_timeout`                                                |
-| `~/.config/hypr/hosts/settings.lua`      | `dotfiles_hypr_monitors`, `_monitor_mode`, `_workspace_rules`, `_window_rules`, `_touch_monitor`, `_effects_enabled` |
+| File                                     | Variables                                                                                                                      |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `~/.config/waybar/config`                | `dotfiles_waybar_modules_right`, `dotfiles_waybar_portable_modules`, `dotfiles_waybar_vpn_enabled`, `dotfiles_waybar_includes` |
+| `~/.config/autostart/blueman.desktop`    | `dotfiles_bluetooth_present`                                                                                                   |
+| `~/.config/waybar/conf/temperature.json` | `dotfiles_waybar_temperature_sensors`                                                                                          |
+| `~/.config/hypr/hypridle.conf`           | `dotfiles_hypridle_lock_timeout`, `_dpms_timeout`, `_suspend_timeout`                                                          |
+| `~/.config/hypr/hosts/settings.lua`      | `dotfiles_hypr_monitors`, `_monitor_mode`, `_workspace_rules`, `_window_rules`, `_touch_monitor`, `_effects_enabled`           |
 
 `dotfiles_is_portable` is true when the `form_factor` fact, read from the DMI
 chassis type, is in `dotfiles_portable_form_factors`. Set it in
 `host_vars/<hostname>.yml` when the firmware reports the wrong type. On a
 portable machine, Waybar adds the backlight and battery modules and Hyprland
 turns off blur and shadows.
+
+`blueman.desktop` replaces the entry of `/etc/xdg/autostart`. On a host
+without a Bluetooth controller it is hidden, so uwsm does not start the applet
+(about 95 MB of RAM). A controller plugged in later, a USB dongle say, shows it
+again at the next deploy.
 
 `hypridle.conf` gets a suspend listener only when
 `dotfiles_hypridle_suspend_timeout` is above 0. PadsTower sets 3600.
@@ -271,14 +281,18 @@ time, so quick scrolling never loses or reorders a step:
 | `performance`         | `PreferMaximumPerformance` |
 
 The module shows the icon of the power profile, underlined green for
-`power-saver` and orange for `performance`. It refreshes every 30 seconds, and
-at once after a click, which sends it `SIGRTMIN+10`. Its tooltip shows both
+`power-saver` and orange for `performance`. It refreshes every minute, and at
+once after a click or a GPU profile change by `steam-optimize`, which send it
+`SIGRTMIN+10`. A profile that power-profiles-daemon changes on its own, when
+the laptop switches between battery and mains, shows at the next refresh. One
+refresh reads both profiles of power-profiles-daemon from D-Bus with a single
+`busctl` call and asks systemd once per service. Its tooltip shows both
 profiles, flags a LACT profile changed elsewhere (the next click links the pair
 again), and shows the state of power-profiles-daemon and ananicy-cpp. A failed
 click or scroll shows a notification; each new failure replaces it, so a burst
 of scroll events leaves a single one.
 
-- power-profiles-daemon is only queried while it runs: `powerprofilesctl` would
+- power-profiles-daemon is only queried while it runs: a D-Bus query would
   otherwise start it through D-Bus activation. While it runs it leads, and a
   failed query stops the click rather than moving LACT alone. Stopped, the
   click and the scroll move the LACT profiles alone, in the same order.

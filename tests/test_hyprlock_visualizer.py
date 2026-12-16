@@ -144,6 +144,16 @@ class ConfigTests(unittest.TestCase):
         # Drawn before every other widget, so it stays underneath.
         self.assertLess(block.start(), text.index("input-field {"))
 
+    def test_cava_computes_only_the_frames_the_label_shows(self):
+        block = re.search(r"label \{[^}]*visualizer\.sh[^}]*\}", CONFIG.read_text())
+        update_ms = int(re.search(r"cmd\[update:(\d+)\]", block.group(0)).group(1))
+        config = visualizer.cava_config(10)
+        self.assertIn(f"framerate = {1000 // update_ms}\n", config)
+        # cava stops computing in silence, which renders an empty frame.
+        timer = int(re.search(r"sleep_timer = (\d+)", config).group(1))
+        self.assertGreater(timer, 0)
+        self.assertEqual(visualizer.render([0] * 10), "")
+
     def test_music_block_is_opaque_and_above_the_visualizer(self):
         text = CONFIG.read_text()
         colors = dict(re.findall(r"^(\$\w+) = rgba\((\w{8})\)$", text, re.MULTILINE))

@@ -1,10 +1,12 @@
 import os
 import runpy
+import subprocess
 import tempfile
 import time
 import unittest
 from pathlib import Path
 
+AWWW = Path(__file__).parents[1] / "ansible/roles/dotfiles/files/home/.bin/awww.sh"
 PRUNE = runpy.run_path(
     str(
         Path(__file__).parents[1]
@@ -74,3 +76,28 @@ class WallpaperCacheTests(unittest.TestCase):
             cache.symlink_to(target)
             with self.assertRaises(ValueError):
                 PRUNE(cache, root / "missing", 1, 86400, [])
+
+
+class BlurReductionTests(unittest.TestCase):
+    def reduction(self, sigma):
+        # Only the function: the script itself starts a wallpaper daemon.
+        script = (
+            'eval "$(sed -n \'/^blur_reduction() {$/,/^}$/p\' "$1")"\n'
+            'blur_reduction "$2"'
+        )
+        output = subprocess.run(
+            ["bash", "-c", script, "bash", str(AWWW), sigma],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.split()
+        return tuple(float(value) for value in output)
+
+    def test_a_strong_blur_runs_on_a_reduced_image_at_sigma_three(self):
+        self.assertEqual(self.reduction("30"), (10.0, 3.0))
+        self.assertEqual(self.reduction("12.5"), (24.0, 3.0))
+
+    def test_a_small_blur_keeps_the_full_size(self):
+        for sigma in ("1", "3"):
+            with self.subTest(sigma=sigma):
+                self.assertEqual(self.reduction(sigma), (100.0, float(sigma)))

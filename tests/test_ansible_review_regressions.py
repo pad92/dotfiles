@@ -653,7 +653,8 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
         self.assertEqual((elsewhere / "gitconfig").read_text(), "local\n")
         self.assertFalse((waybar / "config").is_symlink())
         self.assertIn(
-            "custom/vpn", json.loads((waybar / "config").read_text())["modules-right"]
+            "custom/recording",
+            json.loads((waybar / "config").read_text())["modules-right"],
         )
         self.assertEqual(
             os.readlink(waybar / "config.bak"), str(waybar / "config.PadsTower")
@@ -925,7 +926,7 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
         stop = next(
             index
             for index, task in enumerate(tasks)
-            if task["name"] == "Enable and start services for the selected packages"
+            if "ansible.builtin.systemd_service" in task
         )
         tasks = tasks[:stop]
         defaults = yaml.safe_load(
@@ -941,6 +942,9 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
                         "ansible_facts": {"os_family": "Archlinux"},
                         "package_services_by_group": defaults[
                             "package_services_by_group"
+                        ],
+                        "package_services_disabled_by_group": defaults[
+                            "package_services_disabled_by_group"
                         ],
                         "package_services_unit_directory": str(unit_directory),
                         "package_services_device_requirements": {
@@ -958,7 +962,12 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
                             "ansible.builtin.debug": {
                                 "msg": "ENABLE {{ package_services_to_enable }}"
                             }
-                        }
+                        },
+                        {
+                            "ansible.builtin.debug": {
+                                "msg": "DISABLE {{ package_services_to_disable }}"
+                            }
+                        },
                     ],
                 }
             ],
@@ -1038,9 +1047,53 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
         self.assertIn("no matching device was found: bluetooth.service", output)
 
     def test_services_without_unit_files_are_reported_not_enabled(self):
-        output = self.run_package_services(["20_apps", "04_printers"], ["cups.socket"])
+        output = self.run_package_services(
+            ["12_containers_docker", "04_printers"], ["cups.socket"]
+        )
         self.assertIn("ENABLE ['cups.socket']", output)
-        self.assertIn("unit file is missing: fwupd-refresh.timer", output)
+        self.assertIn("unit file is missing: docker.socket", output)
+
+    def test_units_replaced_by_a_socket_are_disabled(self):
+        # The socket starts cupsd or dockerd on demand: the service, and the
+        # file watch of cups.path, only kept the daemon loaded from boot.
+        output = self.run_package_services(
+            ["04_printers", "12_containers_docker", "20_apps"],
+            [
+                "cups.path",
+                "cups.service",
+                "cups.socket",
+                "docker.service",
+                "docker.socket",
+                "fwupd-refresh.timer",
+            ],
+        )
+        self.assertIn("ENABLE ['cups.socket', 'docker.socket']", output)
+        self.assertIn(
+            "DISABLE ['cups.path', 'cups.service', 'docker.service',"
+            " 'fwupd-refresh.timer']",
+            output,
+        )
+
+    def test_units_to_disable_are_skipped_when_not_installed(self):
+        output = self.run_package_services(["04_printers"], ["cups.socket"])
+        self.assertIn("DISABLE []", output)
+
+    def test_units_are_disabled_before_the_sockets_are_enabled(self):
+        # cups.service lists cups.socket in Also=: disabling it after the
+        # enable task would leave the socket disabled until the next deploy.
+        tasks = yaml.safe_load((ROLES / "package_services/tasks/main.yml").read_text())
+        names = [task["name"] for task in tasks]
+        self.assertLess(
+            names.index("Disable the units that keep a daemon resident"),
+            names.index("Enable and start services for the selected packages"),
+        )
+        defaults = yaml.safe_load(
+            (ROLES / "package_services/defaults/main.yml").read_text()
+        )
+        disabled = defaults["package_services_disabled_by_group"]["Archlinux"]
+        enabled = defaults["package_services_by_group"]["Archlinux"]
+        for group, units in disabled.items():
+            self.assertFalse(set(units) & set(enabled.get(group, [])), group)
 
     def test_conflicting_power_managers_are_removed_only_when_accepted(self):
         tasks = yaml.safe_load(

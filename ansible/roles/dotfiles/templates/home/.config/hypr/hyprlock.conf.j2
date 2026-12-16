@@ -42,7 +42,8 @@ background {
 # AUDIO VISUALIZER: faint Winamp-style spectrum (6 rows) over
 # the bottom third, drawn first so the text and the music block stay on top
 # of it. font_size must match FONT_SIZE_PT in hyprlock/visualizer.py, which
-# sizes the bars to the widest monitor.
+# sizes the bars to the widest monitor, and the update interval its
+# FRAMERATE.
 label {
     monitor =
     text = cmd[update:50] ~/.config/hypr/hyprlock/visualizer.sh

@@ -2,6 +2,18 @@
 ---
 # KICS "Risky File Permissions": mode: preserve is deliberate. The files come
 # from this repository, and their mode (the scripts' executable bit) is kept.
+# Read-only: the autostart entry of the blueman applet depends on it.
+- name: Look for a Bluetooth controller
+  ansible.builtin.find:
+    paths: '{{ dotfiles_bluetooth_sysfs }}'
+    patterns: ['hci*']
+    file_type: any
+  register: dotfiles_bluetooth_controllers
+
+- name: Record whether a Bluetooth controller exists
+  ansible.builtin.set_fact:
+    dotfiles_bluetooth_present: '{{ dotfiles_bluetooth_controllers.matched | default(0) > 0 }}'
+
 - name: Build managed path lists
   ansible.builtin.set_fact:
     dotfiles_directory_paths: >-

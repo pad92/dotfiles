@@ -178,12 +178,13 @@ prepare_art_dir()
     [[ -d $ART_DIR && ! -L $ART_DIR && -O $ART_DIR ]]
 }
 
-init_art_dir()
+# Removes old and excess cache files. Only a conversion or a failure adds one,
+# so it runs on that path, not on each label update.
+prune_art_dir()
 {
     local cache_file
     local -a excess_cache_files
 
-    prepare_art_dir || return 1
     chmod 700 -- "$ART_DIR" || return 1
     find "$ART_DIR" -maxdepth 1 -type f -name 'mpris_artUrl_*' \
         -mmin "+$CACHE_RETENTION_MINUTES" -delete 2>/dev/null || true
@@ -207,6 +208,15 @@ init_art_dir()
     done
 }
 
+# Creates WORK_DIR, removed on exit, for a download or a conversion.
+start_work()
+{
+    prune_art_dir || return 1
+    WORK_DIR=$(mktemp -d "$ART_DIR/mpris_artUrl.XXXXXXXXXX") || return 1
+    trap 'rm -rf -- "$WORK_DIR"' EXIT
+    trap 'exit 1' HUP INT TERM
+}
+
 lock_cache_file()
 {
     local lock_file=$1
@@ -218,6 +228,19 @@ lock_cache_file()
 
 file_url_path()
 {
+    local path=""
+
+    # Most players give a plain path: without an escape, a query, a fragment
+    # or a character urlsplit strips, bash reads it the way Python would,
+    # without starting an interpreter on each label update.
+    case $1 in
+        file://localhost/*) path=${1#file://localhost} ;;
+        file:///*) path=${1#file://} ;;
+    esac
+    if [[ -n $path && $path != *[%?#$'\t\r\n']* ]]; then
+        printf '%s' "$path"
+        return
+    fi
     python3 -c '
 import re
 import sys
@@ -255,13 +278,11 @@ get_artwork()
     local source_stamp stamp_file cached_stamp
     local stale_art_file="" failure_file=""
 
-    init_art_dir || { echo "$EMPTY_FILE"; return; }
+    # hyprlock asks every 3 s: an empty URL or a valid cache entry answers
+    # without cleaning the cache or creating a work directory.
     url=$(get_metadata "mpris:artUrl")
     [[ -n $url ]] || { echo "$EMPTY_FILE"; return; }
-
-    WORK_DIR=$(mktemp -d "$ART_DIR/mpris_artUrl.XXXXXXXXXX") || { echo "$EMPTY_FILE"; return; }
-    trap 'rm -rf -- "$WORK_DIR"' EXIT
-    trap 'exit 1' HUP INT TERM
+    prepare_art_dir || { echo "$EMPTY_FILE"; return; }
 
     case "$url" in
         file://localhost/*|file:///*)
@@ -298,6 +319,7 @@ get_artwork()
                 return
             fi
 
+            start_work || { fallback_artwork "$stale_art_file"; return; }
             source_path="$WORK_DIR/download"
             if ! curl -fsS --location \
                 --proto '=https' --proto-redir '=https' \
@@ -346,6 +368,7 @@ get_artwork()
             echo "$art_file"
             return
         fi
+        start_work || { fallback_artwork "$stale_art_file"; return; }
     fi
 
     [[ -f $source_path && -r $source_path ]] \

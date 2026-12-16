@@ -16,7 +16,6 @@ packages_family_groups:
       - bluez-utils
       - cifs-utils
       - downgrade
-      - exo
       - fastfetch
       - ffmpeg
       - fprintd
@@ -50,10 +49,8 @@ packages_family_groups:
       - pipewire-audio
       - pipewire-jack
       - pipewire-pulse
-      - plocate
       - powertop
       - reflector
-      - rkhunter
       - rtkit
       - thefuck
       - traceroute
@@ -65,17 +62,10 @@ packages_family_groups:
       - vim-spell-fr
       - wireless-regdb
       - wireplumber
-      - xarchiver
-      - xclip
       - xorg-fonts-misc
       - xorg-mkfontscale
-      - xorg-server
-      - xorg-xbacklight
-      - xorg-xdpyinfo
-      - xorg-xinit
       - xorg-xrandr
       - xorg-xrdb
-      - xorg-xwininfo
     02_fonts:
       - otf-font-awesome
       - terminus-font
@@ -221,8 +211,6 @@ packages_family_groups:
       - hyprland
       - hyprlock
       - hyprpicker
-      - hyprpwcenter
-      - hyprsysteminfo
       - imagemagick
       # Wayland file manager (SUPER+E). Nautilus is no longer listed: GNOME's
       # group installs it, and packages_protected keeps reconciles off it.
@@ -231,7 +219,6 @@ packages_family_groups:
       # nm-applet, started by ~/.config/autostart/nm-applet.desktop.
       - network-manager-applet
       - noto-fonts-emoji
-      - nwg-displays
       - nwg-look
       - perl-image-exiftool
       - playerctl

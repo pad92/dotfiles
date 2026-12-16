@@ -220,6 +220,10 @@ _gpu_profile_restore_failed: str | None = None
 # LACT lists its unprofiled settings as "Default"; setting it back by name is
 # not a documented command, so a game started from it leaves LACT alone.
 LACT_DEFAULT_PROFILE = "Default"
+# Waybar refreshes its power mode module on SIGRTMIN+<signal>, as set for
+# custom/power-profile in waybar/conf/system.json. The module polls once a
+# minute, so the signal shows a GPU profile change at once.
+WAYBAR_POWER_SIGNAL = 10
 _mako_dnd_added = False
 _hdr_monitor = None
 
@@ -235,6 +239,14 @@ def run_silent(cmd):
         return result.returncode == 0
     except OSError:
         return False
+
+
+def set_gpu_profile(profile: str) -> bool:
+    """Set a LACT profile, then refresh the Waybar power mode module."""
+    if not run_silent(["lact", "cli", "profile", "set", profile]):
+        return False
+    run_silent(["pkill", f"-RTMIN+{WAYBAR_POWER_SIGNAL}", "-x", "waybar"])
+    return True
 
 
 def build_launch_command(game_command: list[str], power_hold: list[str]) -> list[str]:
@@ -330,7 +342,7 @@ def apply_gpu_profile() -> None:
     if current == LACT_DEFAULT_PROFILE or not current:
         log_info_silent("LACT runs without a profile; GPU profile left unchanged")
         return
-    if run_silent(["lact", "cli", "profile", "set", GAME_GPU_PROFILE]):
+    if set_gpu_profile(GAME_GPU_PROFILE):
         _original_gpu_profile = current
         _gpu_profile_changed = True
         collector.gpu_profile = f"{GAME_GPU_PROFILE} (was {current or 'none'})"
@@ -885,7 +897,7 @@ def restore_gpu_profile() -> None:
     target = gpu_profile_to_restore()
     if target == GAME_GPU_PROFILE:
         return
-    if not run_silent(["lact", "cli", "profile", "set", target]):
+    if not set_gpu_profile(target):
         _gpu_profile_restore_failed = target
         log_msg(
             "ERROR",

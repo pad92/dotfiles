@@ -1,6 +1,7 @@
 # package_services
 
-Enables the services of the selected package groups, adds the regular users to
+Enables the services of the selected package groups, disables the units that
+would keep their daemons loaded from boot, adds the regular users to
 the groups those packages create, and stops those users from lowering their
 nice value below 0.
 
@@ -15,6 +16,7 @@ nice value below 0.
 | Variable                                | Default                                                               | Description                                                            |
 | :-------------------------------------- | :-------------------------------------------------------------------- | :--------------------------------------------------------------------- |
 | `package_services_by_group`             | See [Default units](#default-units).                                  | Units to enable and start, by OS family and package group.             |
+| `package_services_disabled_by_group`    | See [Default units](#default-units).                                  | Units to disable, by OS family and package group.                      |
 | `package_services_boot_only`            | `[linux-modules-cleanup.service]`                                     | Units enabled but not started, because they run once at boot.          |
 | `package_services_unit_directory`       | `/usr/lib/systemd/system`                                             | Where the unit files are looked up.                                    |
 | `package_services_device_requirements`  | `bluetooth.service`: `path: /sys/class/bluetooth`, `patterns: [hci*]` | Units enabled only when an entry matching `patterns` exists in `path`. |
@@ -33,7 +35,23 @@ On Arch Linux:
 | `04_printers`          | `cups.socket`                                                                          |
 | `11_hyprland`          | `swayosd-libinput-backend.service`                                                     |
 | `12_containers_docker` | `docker.socket`                                                                        |
-| `20_apps`              | `fwupd-refresh.timer`                                                                  |
+
+Disabled units:
+
+| Group                  | Units                       |
+| :--------------------- | :-------------------------- |
+| `04_printers`          | `cups.path`, `cups.service` |
+| `12_containers_docker` | `docker.service`            |
+| `20_apps`              | `fwupd-refresh.timer`       |
+
+`cups.socket` and `docker.socket` start `cupsd` and `dockerd` on the first
+client. The service units, and the file watch of `cups.path`, only started the
+daemons at boot, where they stayed loaded: about 110 MB for `dockerd` and
+`containerd`. `fwupd-refresh.timer` kept `fwupd` resident after each refresh;
+run `fwupdmgr refresh` before `fwupdmgr get-updates` instead. The role disables
+these units without stopping them, so a running daemon and its containers keep
+going until the next reboot. A container with a restart policy then starts
+again at the first `docker` command, not at boot.
 
 `fstrim.timer` trims the mounted filesystems once a week. `paccache.timer` keeps
 the last three versions of each package in the pacman cache.
@@ -71,7 +89,10 @@ when no package has.
 ## Behavior
 
 - A unit whose file is missing is reported instead of enabled. An enabled unit
-  stays enabled.
+  stays enabled, unless `package_services_disabled_by_group` lists it.
+- The units to disable are disabled before the others are enabled:
+  `cups.service` lists `cups.socket` in `Also=`, so disabling it also disables
+  the socket, which the enable step turns back on.
 - `bluetooth.service` is skipped, with a message, when the host has no
   Bluetooth controller (no `hci*` entry in `/sys/class/bluetooth`).
 - `package_services_group_users` must list non-empty names other than `root`,

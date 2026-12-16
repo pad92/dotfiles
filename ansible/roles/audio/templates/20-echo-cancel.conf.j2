@@ -41,8 +41,13 @@ context.modules = [
                 node.passive = true
             }
             # Records the speakers, the echo to remove (monitor.mode).
+            # Passive like the capture: playing a sound alone no longer runs
+            # the echo canceller, RNNoise, the voice effects and the
+            # microphone, nor drives the graph at their quantum, when nothing
+            # records.
             sink.props = {
-                node.name = {{ spa(echo_cancel_name ~ '.monitor') }}
+                node.name    = {{ spa(echo_cancel_name ~ '.monitor') }}
+                node.passive = true
             }
             source.props = {
                 node.name                = {{ spa(echo_cancel_name) }}

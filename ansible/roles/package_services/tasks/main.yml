@@ -44,6 +44,26 @@
          | map(attribute='item')
          | reject('in', package_services_without_device) | list }}
 
+- name: Select the units to disable for the selected package groups
+  ansible.builtin.set_fact:
+    package_services_disabled_selected: >-
+      {{ package_services_disabled_by_group.get(ansible_facts['os_family'], {})
+         | dict2items | selectattr('key', 'in', packages_selected_groups)
+         | map(attribute='value') | flatten | unique | sort }}
+
+- name: Find unit files for the units to disable
+  ansible.builtin.stat:
+    path: '{{ package_services_unit_directory }}/{{ item }}'
+    get_checksum: false
+  loop: '{{ package_services_disabled_selected }}'
+  register: package_services_disabled_stats
+
+- name: Select installed units to disable
+  ansible.builtin.set_fact:
+    package_services_to_disable: >-
+      {{ package_services_disabled_stats.results | selectattr('stat.exists')
+         | map(attribute='item') | list }}
+
 - name: Report services skipped because their device is absent
   ansible.builtin.debug:
     msg: >-
@@ -57,6 +77,14 @@
       Not enabled because their unit file is missing:
       {{ package_services_missing | join(', ') }}
   when: package_services_missing | length > 0
+
+# Before the enable task: cups.service lists cups.socket in Also=, so
+# disabling it also disables the socket, which the next task enables again.
+- name: Disable the units that keep a daemon resident
+  ansible.builtin.systemd_service:
+    name: '{{ item }}'
+    enabled: false
+  loop: '{{ package_services_to_disable }}'
 
 # A boot-only unit is enabled without being started: see
 # package_services_boot_only.

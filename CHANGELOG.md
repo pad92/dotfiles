@@ -196,6 +196,10 @@ Release history and changes planned for the next version.
     `powerprofilesctl launch` when CachyOS `game-performance` is missing.
     Afterwards it restores the previous LACT profile, unless you picked
     another one during the game.
+  - The module reads power-profiles-daemon with one `busctl` call instead of
+    two `powerprofilesctl` interpreters, which divides the CPU of a refresh by
+    three. It refreshes every minute, and at once when `steam-optimize`
+    changes the GPU profile.
 - **CPU power**: power-profiles-daemon replaces auto-cpufreq on every
   workstation, Intel and AMD.
   - The new `27_power_profiles` group (in `packages_workstation_groups`)
@@ -270,6 +274,9 @@ Release history and changes planned for the next version.
     with adaptive LDAC.
   - The echo canceller works in mono with a 1024-sample quantum
     (`audio_quantum`) and no voice detection, which cuts its CPU use.
+  - The echo canceller reads the speaker monitor passively: playing a sound
+    with nothing recording no longer runs the microphone, WebRTC, RNNoise and
+    the voice effects, nor forces their quantum on the whole graph.
 - **Backup** (`backup.sh`):
   - Broader exclusions (caches, runtimes, models, `*.qcow2`, sockets), and
     symlinks are backed up.
@@ -314,6 +321,9 @@ Release history and changes planned for the next version.
     from `host_vars`. Portable machines get backlight and battery modules and
     no blur.
   - `dotfiles_icon_theme` (default `Papirus-Dark`) sets the icon theme.
+  - On a host without a Bluetooth controller, a managed
+    `~/.config/autostart/blueman.desktop` keeps the blueman applet from
+    starting.
 - **hypridle and hyprlock**:
   - `hyprlock-carousel-idle.sh dpms|suspend` replaces the two carousel
     scripts, and the media labels share one cached `playerctl` call.
@@ -322,6 +332,10 @@ Release history and changes planned for the next version.
     at the bottom turns yellow while checking or with Caps Lock and red on
     failure, with the attempt count. The carousel lock screen gets the same
     style.
+  - The audio visualizer computes 20 frames a second, the rate its label
+    shows, and cava stops computing after 2 seconds of silence.
+  - The artwork label cleans its cache only when it converts a cover, and
+    reads a plain `file://` URL without starting Python.
 - **Makefile**: `make deploy` and `make check` take `HOST`, `PLAYBOOK`,
   `TAGS`, `SKIP_TAGS` and `BECOME_PASS=1`. New `plan`, `tags`, `tasks`,
   `verify`, `galaxy` and `galaxy-force` targets. `PLAYBOOK` only accepts
@@ -355,7 +369,9 @@ Release history and changes planned for the next version.
   - Every tooltip follows `Name: state`, details, then one line per click.
     CPU, memory, battery, backlight and headset get their own tooltips, and
     Bluetooth no longer shows MAC addresses.
-  - The LACT and VPN modules poll every 30 seconds instead of 5.
+  - The power mode module polls every minute and the VPN module every
+    30 seconds, instead of every 5 seconds. The VPN module is shown only with
+    `23_vpn`.
   - The volume and the headset battery move to the right end, just left
     of the tray. The headset shows `42%` plus the pulseaudio headset icon at the
     same size, instead of `HS 42%`.
@@ -368,8 +384,21 @@ Release history and changes planned for the next version.
     unchanged (`l`, `c`, `t`, `u`, `r`, `s`).
   - `SUPER + Delete` closes only wlogout (`pkill -x`).
 
+- **Services**: `package_services` disables `cups.service`, `cups.path` and
+  `docker.service`, which their sockets already start on demand, and
+  `fwupd-refresh.timer`, which kept `fwupd` resident. Run `fwupdmgr refresh`
+  by hand before an update check.
+- **Wallpaper**: `awww.sh` blurs the background on an image reduced to keep a
+  3-pixel sigma, then enlarges it: a render costs about five times less CPU
+  for the same picture. Earlier renders are made again once.
+
 ### Removed
 
+- **Unused packages**: `01_base` no longer installs `exo`, `xarchiver`,
+  `rkhunter`, `plocate` (whose database was never updated), `xclip` and the
+  X11 tools `xorg-server`, `xorg-xinit`, `xorg-xbacklight`, `xorg-xdpyinfo`
+  and `xorg-xwininfo`. `11_hyprland` no longer installs `hyprpwcenter`,
+  `hyprsysteminfo` and `nwg-displays`. A reconcile uninstalls them.
 - **Hyprlauncher**: no longer installed nor started at login, along with
   `~/.config/hypr/hyprlauncher.conf` and its restart handler. `make clean`
   uninstalls the package (`RETIRED_PACKAGES`). The running daemon stays until
