@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # The plugins pinned in the dotfiles role, without their .git directory.
       - name: Package Vim configuration and plugins
@@ -44,7 +44,7 @@ jobs:
           sh scripts/ci/package_vim.sh vim.tar.gz
 
       - name: Upload package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: vim-package
           path: vim.tar.gz

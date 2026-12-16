@@ -36,13 +36,13 @@ dotfiles_manifest_directory: '{{ dotfiles_home }}/.local/state/dotfiles/manifest
 dotfiles_zsh_plugins:
   - repo: https://github.com/zsh-users/zsh-syntax-highlighting.git
     dest: '{{ dotfiles_zsh_dest }}/plugins/zsh-syntax-highlighting'
-    version: 1d85c692615a25fe2293bdd44b34c217d5d2bf04 # pragma: allowlist secret
+    version: 0c549153c86faeac6078497c9c34a4abb11da001 # pragma: allowlist secret
   - repo: https://github.com/zsh-users/zsh-autosuggestions.git
     dest: '{{ dotfiles_zsh_dest }}/plugins/zsh-autosuggestions'
     version: 85919cd1ffa7d2d5412f6d3fe437ebdbeeec4fc5 # pragma: allowlist secret
   - repo: https://github.com/zsh-users/zsh-completions.git
     dest: '{{ dotfiles_zsh_dest }}/plugins/zsh-completions'
-    version: f954400c72530daccb38868ebc8da42dace56bb0 # pragma: allowlist secret
+    version: 496e684ffa1bc6bb7f89aada79943a40f10b2a00 # pragma: allowlist secret
 # Vim plugins, cloned on the target at a pinned commit into a Vim package,
 # which Vim loads at startup (:help packages). Like the Zsh plugins, a
 # deployment moves an existing clone to its pinned commit. The package jobs

@@ -1,4 +1,4 @@
 # Lint tools on top of the test requirements, which pin ansible-core.
 -r requirements-test.txt
-ansible-lint==26.10.0
+ansible-lint==26.11.1
 yamllint==1.38.0
