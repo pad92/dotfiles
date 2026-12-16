@@ -275,6 +275,9 @@ Release history and changes planned for the next version.
     with adaptive LDAC.
   - The echo canceller works in mono with a 1024-sample quantum
     (`audio_quantum`) and no voice detection, which cuts its CPU use.
+  - The echo canceller reads the speaker monitor passively: with no sound
+    playing and nothing recording, the microphone, WebRTC, RNNoise and the
+    voice effects stay idle. They still run during any playback.
 - **Backup** (`backup.sh`):
   - Broader exclusions (caches, runtimes, models, `*.qcow2`, sockets), and
     symlinks are backed up.

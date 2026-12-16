@@ -54,6 +54,11 @@ default microphone, in mono, which gives `voice.echo-cancel`. RNNoise then
 removes the non-voice noise and mutes the output between phrases. Without
 RNNoise, the echo canceller output is `voice.clean`.
 
+The streams that read the microphone and the speaker monitor are passive: the
+chain, and the microphone, stay idle while no sound plays and no application
+records. They run during any playback or recording, because PipeWire runs
+every node linked to a running sink, through passive links too.
+
 Both stages are WirePlumber smart source filters (`filter.smart`). WirePlumber
 never makes a smart filter the default source. It chains them by
 `filter.smart.before`/`after` (RNNoise nearest the applications, the echo

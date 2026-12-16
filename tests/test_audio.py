@@ -245,7 +245,8 @@ class AudioRoleTests(unittest.TestCase):
         self.assertRegex(echo, r"node\.latency\s*= " + re.escape(latency))
         self.assertIn("label = noise_suppressor_mono", echo)
         self.assert_smart_filter_chain(echo, ["voice.clean", "voice.echo-cancel"])
-        self.assertIn('node.name = "voice.echo-cancel.monitor"', echo)
+        self.assertIn('node.name    = "voice.echo-cancel.monitor"', echo)
+        self.assert_input_streams_are_passive(echo)
         self.assertEqual(echo.count("flags = [ nofail ]"), 2)
         self.assertEqual(
             set(re.findall(r'node\.name\s*= "([^"]+)"', echo)),
@@ -285,9 +286,22 @@ class AudioRoleTests(unittest.TestCase):
         self.assertIn("changed=0", self.run_role())
         self.assertFalse(self.log.exists())
 
+    def assert_input_streams_are_passive(self, echo):
+        # A non-passive stream on the microphone or on the speaker monitor
+        # keeps the whole chain running, even in silence.
+        streams = re.findall(
+            r'node\.name\s*= "([^"]+\.(?:capture|monitor))"\s*\n'
+            r"\s*node\.passive\s*= (\w+)",
+            echo,
+        )
+        names = set(re.findall(r'node\.name\s*= "([^"]+\.(?:capture|monitor))"', echo))
+        self.assertEqual({name for name, _ in streams}, names)
+        self.assertEqual({passive for _, passive in streams}, {"true"})
+
     def test_without_rnnoise_the_echo_canceller_is_the_clean_source(self):
         self.run_role(audio_rnnoise_enabled=False)
         echo = (self.pipewire / "20-echo-cancel.conf").read_text()
+        self.assert_input_streams_are_passive(echo)
         self.assertNotIn("filter-chain", echo)
         self.assert_smart_filter_chain(echo, ["voice.clean"])
         self.assertEqual(
