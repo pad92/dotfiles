@@ -132,6 +132,28 @@ PATH="$CASE_DIR/bin:$PATH" toggle "$TARGET" \
     || fail "without a password source the prompt was not requested: $(<"$CASE_DIR/args")"
 printf 'PASS: vault-toggle prompts when no password source exists\n'
 
+# --- A password source in ansible.cfg survives a long ansible-config dump ----
+# grep -q exits at the first match. When ansible-config still has output to
+# write, it dies of SIGPIPE, and under pipefail that failure used to hide the
+# match. Writing more than a pipe buffer after the match makes it certain.
+new_case sigpipe
+mkdir -p "$CASE_DIR/bin"
+cat >"$CASE_DIR/bin/ansible-config" <<'EOF'
+#!/bin/sh
+echo 'DEFAULT_VAULT_PASSWORD_FILE(/project/ansible.cfg) = /project/.pass'
+head -c 1048576 /dev/zero | tr '\0' '\n'
+EOF
+cat >"$CASE_DIR/bin/ansible-vault" <<EOF
+#!/bin/sh
+printf '%s\n' "\$@" >"$CASE_DIR/args"
+EOF
+chmod 755 "$CASE_DIR/bin/ansible-config" "$CASE_DIR/bin/ansible-vault"
+PATH="$CASE_DIR/bin:$PATH" toggle "$TARGET" \
+    || fail "encrypting with a configured password failed: $(<"$TEST_DIR/stderr")"
+[[ $(<"$CASE_DIR/args") == $'encrypt\n--\n'"$TARGET" ]] \
+    || fail "the ansible.cfg password source was missed: $(<"$CASE_DIR/args")"
+printf 'PASS: vault-toggle finds the configured source in a long config dump\n'
+
 # --- Decryption refuses files Git would commit -------------------------------
 new_case git
 write_password "$CASE_DIR/project/.vault" git-password

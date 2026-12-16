@@ -417,6 +417,12 @@ Release history and changes planned for the next version.
 
 ### Fixed
 
+- **vault-toggle**: a `vault_password_file` or `vault_identity_list` set in
+  `ansible.cfg` is no longer missed at random. `grep -q` read the
+  `ansible-config` output through a pipe, and under `pipefail` the SIGPIPE
+  that `ansible-config` could get after the match made the check fail, so the
+  script asked for the password or used another file. ShellCheck 0.12 reports
+  this pattern (SC2337).
 - **AI coding agents**:
   - `agent_cli` no longer prints `~/.claude/settings.json` or `~/.claude.json`
     with `-v` or `--diff`, so OTEL credentials in `env` stay out of the
