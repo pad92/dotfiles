@@ -62,7 +62,7 @@ shards ran on the same runner host, competed for its CPUs and each lasted
 longer (about 850 s) than the single job (about 690 s). Shard only if the
 runner has spare capacity.
 
-The job runs on Python 3.14 with `COVERAGE_CORE=sysmon`, which makes branch
+The job runs on Python 3.15 with `COVERAGE_CORE=sysmon`, which makes branch
 coverage cheaper than the default tracer. Tests started as subprocesses, such
 as `ansible-playbook`, are not traced. `coverage report` fails the job below
 the `fail_under` floor of `.coveragerc` (98%), as `make coverage` does
@@ -85,7 +85,7 @@ When a test starts reading another path, add it to `.unit_test_rules` in
 
 ### `pages_tests`
 
-This job runs `scripts/ci/test_gen_pages.py` on `python:3.14-alpine` with
+This job runs `scripts/ci/test_gen_pages.py` on `python:3.15-alpine` with
 `git` and the `markdown` and `pygments` versions pinned in
 `scripts/ci/pages-requirements.txt`. It watches the inputs of
 `build_pages_review`, which include the test file and the Hyprtoolkit palette
@@ -95,7 +95,7 @@ job of their own.
 
 ### `pages` and `build_pages_review`
 
-Both jobs run on `python:3.14-alpine`, install the versions pinned in
+Both jobs run on `python:3.15-alpine`, install the versions pinned in
 [`scripts/ci/pages-requirements.txt`](../scripts/ci/pages-requirements.txt)
 and call [`scripts/ci/build_pages.sh`](../scripts/ci/build_pages.sh). The
 image has no Git, so `gen_pages.py` finds the Markdown files by walking the

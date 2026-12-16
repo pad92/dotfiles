@@ -53,7 +53,7 @@ stages:
   before_script:
     - apk add --no-cache bash zsh coreutils findutils grep file flock imagemagick git jq make lua5.4 tar
 
-# Python 3.14 and coverage's sysmon core make tracing cheaper. Tests run in a
+# Python 3.14+ and coverage's sysmon core make tracing cheaper. Tests run in a
 # subprocess are not traced (see .coveragerc). Splitting the suite into two
 # jobs was tried: they fought over the same runner's CPUs and took longer than
 # the single job.

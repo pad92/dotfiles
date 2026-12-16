@@ -76,6 +76,9 @@ jobs:
         uses: actions/upload-pages-artifact@v5
         with:
           path: public/
+          # Since v4 the action leaves out dot paths unless asked, which would
+          # drop the .gitlab/ page and .nojekyll.
+          include-hidden-files: true
 
       - name: Deploy to GitHub Pages
         id: deployment
