@@ -404,7 +404,11 @@ Release history and changes planned for the next version.
   `rkhunter`, `plocate` (whose database was never updated), `xclip` and the
   X11 tools `xorg-server`, `xorg-xinit`, `xorg-xbacklight`, `xorg-xdpyinfo`
   and `xorg-xwininfo`. `11_hyprland` no longer installs `hyprpwcenter`,
-  `hyprsysteminfo` and `nwg-displays`. A reconcile uninstalls them.
+  `hyprsysteminfo` and `nwg-displays`. A reconcile uninstalls them only where
+  the role installed them. On a host that had them before the role kept its
+  package state, remove them with `pacman -Rs`, after
+  `pacman -D --asexplicit xorg-xrdb`: `xorg-xinit` pulled it in and `01_base`
+  still lists it.
 - **Hyprlauncher**: no longer installed nor started at login, along with
   `~/.config/hypr/hyprlauncher.conf` and its restart handler. `make clean`
   uninstalls the package (`RETIRED_PACKAGES`). The running daemon stays until
