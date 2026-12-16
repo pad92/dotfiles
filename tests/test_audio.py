@@ -287,8 +287,8 @@ class AudioRoleTests(unittest.TestCase):
         self.assertFalse(self.log.exists())
 
     def assert_input_streams_are_passive(self, echo):
-        # An active stream on the speaker monitor runs the whole microphone
-        # chain whenever a sound plays, even with nothing recording.
+        # A non-passive stream on the microphone or on the speaker monitor
+        # keeps the whole chain running, even in silence.
         streams = re.findall(
             r'node\.name\s*= "([^"]+\.(?:capture|monitor))"\s*\n'
             r"\s*node\.passive\s*= (\w+)",
