@@ -32,7 +32,7 @@ repository turns both on for its workstations in `group_vars/all/main.yml`.
 | `agent_cli_claude_state`            | `.claude.json`                                                                                               | Claude Code state file, relative to the home.             |
 | `agent_cli_claude_mcp_absent`       | `[]`                                                                                                         | User-scope MCP servers removed when present (opt-in).     |
 | `agent_cli_rtk_enabled`             | `false`                                                                                                      | Install RTK and merge its Claude Code hook (opt-in).      |
-| `agent_cli_rtk_version`             | `1.2.0`                                                                                                      | Pinned rtk-oss release.                                   |
+| `agent_cli_rtk_version`             | `1.4.0`                                                                                                      | Pinned rtk-oss release.                                   |
 | `agent_cli_rtk_asset`               | `rtk-oss-x86_64-unknown-linux-musl.tar.gz`                                                                   | Release archive.                                          |
 | `agent_cli_rtk_checksum`            | pinned SHA-256, see `defaults/main.yml`                                                                      | Checksum of the archive, checked before install.          |
 | `agent_cli_rtk_url`                 | `https://github.com/rtk-ai/rtk/releases/download/v{{ agent_cli_rtk_version }}/{{ agent_cli_rtk_asset }}`     | Download URL.                                             |

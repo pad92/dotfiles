@@ -114,7 +114,9 @@ skipping `skipped_dirs` and the submodules listed in `.gitmodules`.
 Each page keeps its source path with an `.html` extension:
 `dist/arch/install.md` becomes `dist/arch/install.html`. The `home` page
 becomes the site index, and `.github/` is published as `github/` because
-`actions/upload-pages-artifact` drops `.github` from the artifact. A page's
+`actions/upload-pages-artifact` drops `.github` from the artifact. Other dot
+paths, such as `.gitlab/` and `.nojekyll`, are kept because the workflow sets
+`include-hidden-files: true`, which the action requires since v4. A page's
 title is its first heading, else its path; the home page takes the site title.
 
 `gen_pages.py` rewrites the `href` and `src` of real `<a>`, `<img>` and

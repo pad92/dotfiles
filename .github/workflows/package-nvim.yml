@@ -26,13 +26,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Package Neovim configuration
         run: tar -czf nvim.tar.gz -C ansible/roles/dotfiles/files/home .config/nvim
 
       - name: Upload package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: nvim-package
           path: nvim.tar.gz
