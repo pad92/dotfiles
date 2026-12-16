@@ -39,7 +39,12 @@ MAX_BARS = 512
 CELL_PX = round(FONT_SIZE_PT * ADVANCE_EM * PT_TO_PX) + int(
     LETTER_SPACING_PT * PT_TO_PX
 )
-FRAMERATE = 25
+# The label of hyprlock.conf reads a frame every 50 ms (cmd[update:50]): cava
+# would compute five frames a second that nobody shows at 25.
+FRAMERATE = 20
+# Seconds of silence after which cava stops computing until a sound comes
+# back. Silence renders an empty frame, so the screen does not change.
+SLEEP_SECONDS = 2
 
 STEPS = 8
 MAX_LEVEL = ROWS * STEPS
@@ -166,7 +171,7 @@ def cava_config(bars):
     return f"""[general]
 bars = {bars}
 framerate = {FRAMERATE}
-sleep_timer = 0
+sleep_timer = {SLEEP_SECONDS}
 
 [output]
 method = raw

@@ -54,6 +54,11 @@ default microphone, in mono, which gives `voice.echo-cancel`. RNNoise then
 removes the non-voice noise and mutes the output between phrases. Without
 RNNoise, the echo canceller output is `voice.clean`.
 
+The streams that read the microphone and the speaker monitor are passive: the
+chain, and the microphone, run only while an application records. Playing a
+sound alone no longer runs WebRTC, RNNoise and the voice effects, nor forces
+their quantum on the whole graph.
+
 Both stages are WirePlumber smart source filters (`filter.smart`). WirePlumber
 never makes a smart filter the default source. It chains them by
 `filter.smart.before`/`after` (RNNoise nearest the applications, the echo

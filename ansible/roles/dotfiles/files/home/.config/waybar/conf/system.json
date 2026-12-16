@@ -27,7 +27,7 @@
     "on-scroll-up": "$HOME/.config/waybar/modules/power-profile up",
     "on-scroll-down": "$HOME/.config/waybar/modules/power-profile down",
     "return-type": "json",
-    "interval": 30,
+    "interval": 60,
     "signal": 10,
     "hide-empty-text": true,
     "tooltip": true

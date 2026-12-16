@@ -42,13 +42,21 @@ class FakeSystem:
         self.lact_set_fails = lact_set_fails
         self.calls = []
 
-    def ppd_listing(self):
-        # The layout of `powerprofilesctl list`: a header per profile, `*`
-        # on the active one, then indented details.
-        return "\n".join(
-            f"{'*' if name == self.power else ' '} {name}:\n"
-            "    CpuDriver:\tintel_pstate\n"
+    def ppd_properties(self):
+        # `busctl --json=short get-property` prints one JSON value per
+        # property, in the order asked: ActiveProfile, then Profiles.
+        profiles = [
+            {
+                "Profile": {"type": "s", "data": name},
+                "Driver": {"type": "s", "data": "intel_pstate"},
+            }
             for name in self.offered
+        ]
+        return (
+            json.dumps({"type": "s", "data": self.power})
+            + "\n"
+            + json.dumps({"type": "aa{sv}", "data": profiles})
+            + "\n"
         )
 
     def __call__(self, arguments, **kwargs):
@@ -62,17 +70,26 @@ class FakeSystem:
                 if active
                 else "LoadState=loaded\nActiveState=inactive\nSubState=dead\n"
             )
-        elif arguments[0] == "powerprofilesctl":
+        elif arguments[0] in ("busctl", "powerprofilesctl"):
             if not self.ppd_active:
-                raise AssertionError("powerprofilesctl would start a stopped daemon")
-            if arguments[1] == "get":
+                raise AssertionError(f"{arguments[0]} would start a stopped daemon")
+            if arguments[0] == "busctl":
+                if arguments[-5:] != [
+                    "org.freedesktop.UPower.PowerProfiles",
+                    "/org/freedesktop/UPower/PowerProfiles",
+                    "org.freedesktop.UPower.PowerProfiles",
+                    "ActiveProfile",
+                    "Profiles",
+                ]:
+                    # net.hadess.PowerProfiles is the legacy name.
+                    raise AssertionError(f"unexpected properties: {arguments}")
                 if self.get_fails:
                     raise subprocess.TimeoutExpired(arguments, 2)
-                output = self.power + "\n"
-            elif arguments[1] == "list":
-                output = self.ppd_listing()
+                output = self.ppd_properties()
             elif arguments[1] == "set":
                 self.power = arguments[2]
+            else:
+                raise AssertionError(f"powerprofilesctl {arguments[1]} is slow")
         elif arguments[0] == "lact":
             if not self.lact:
                 raise FileNotFoundError("lact")
@@ -157,12 +174,42 @@ class PowerProfileStatusTests(unittest.TestCase):
         system = FakeSystem(ppd_active=False)
         result = run("status", system)
 
-        self.assertNotIn("powerprofilesctl", system.programs())
+        self.assertFalse({"busctl", "powerprofilesctl"} & system.programs())
         self.assertEqual(result["text"], GPU_ICONS["Auto"])
         self.assertEqual(result["class"], "unavailable")
         self.assertIn("Power profile: unavailable", result["tooltip"])
         self.assertIn("click: next power mode", result["tooltip"])
         self.assertIn("power-profiles-daemon: inactive (dead)", result["tooltip"])
+
+    def test_status_asks_each_service_and_the_daemon_once(self):
+        # Waybar runs the status on every interval: no duplicate systemctl
+        # call and no powerprofilesctl, which starts a Python interpreter.
+        system = FakeSystem()
+        run("status", system)
+
+        services = [call[2] for call in system.calls if call[0] == "systemctl"]
+        self.assertEqual(
+            sorted(services), ["ananicy-cpp.service", "power-profiles-daemon.service"]
+        )
+        self.assertEqual([call[0] for call in system.calls].count("busctl"), 1)
+        self.assertNotIn("powerprofilesctl", system.programs())
+
+    def test_an_unexpected_daemon_answer_leaves_the_gpu_profile(self):
+        for answer in ("", "not json\n", '{"data": "balanced"}\n{"data": [1]}\n'):
+            with self.subTest(answer=answer):
+                system = FakeSystem()
+
+                def odd(arguments, system=system, answer=answer, **kwargs):
+                    if arguments[0] == "busctl":
+                        return subprocess.CompletedProcess(arguments, 0, answer, "")
+                    return system(arguments, **kwargs)
+
+                with patch("subprocess.run", side_effect=odd):
+                    result = API["status"]()
+                self.assertEqual(result["class"], "unavailable")
+                self.assertEqual(result["text"], GPU_ICONS["Auto"])
+                self.assertIn("Power profile: unavailable", result["tooltip"])
+                self.assertIn("GPU profile (LACT): Auto", result["tooltip"])
 
     def test_without_lact_only_the_power_profile_shows(self):
         result = run("status", FakeSystem(lact=False))

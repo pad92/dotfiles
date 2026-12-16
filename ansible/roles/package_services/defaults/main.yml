@@ -14,11 +14,26 @@ package_services_by_group:
       - fstrim.timer
       - linux-modules-cleanup.service
       - paccache.timer
-    04_printers: [cups.socket]
+    # cups.path starts cupsd only while jobs wait (cupsd then creates
+    # /var/cache/cups/org.cups.cupsd), so queued jobs print after a reboot.
+    04_printers: [cups.path, cups.socket]
     # Reads Caps Lock from libinput so SwayOSD shows the ON/OFF pop-up.
     11_hyprland: [swayosd-libinput-backend.service]
     12_containers_docker: [docker.socket]
+# Units disabled when their package group is selected, by OS family, so that
+# their daemon no longer stays resident from boot. The units of the previous
+# list start cupsd or dockerd when needed, so cups.service and docker.service
+# only kept them loaded. fwupd-refresh.timer kept fwupd resident after each
+# refresh: run `fwupdmgr refresh` by hand instead. The units are disabled, not
+# stopped: a running daemon, and its containers, keep going until the reboot.
+package_services_disabled_by_group:
+  Archlinux:
+    04_printers: [cups.service]
+    12_containers_docker: [docker.service]
     20_apps: [fwupd-refresh.timer]
+# Units of package_services_disabled_by_group to leave alone, such as
+# docker.service on a host whose containers must start at boot.
+package_services_kept_enabled: []
 # Units that only run at boot: they are enabled but not started. A oneshot unit
 # such as linux-modules-cleanup.service is inactive once it has run, so
 # `state: started` would run it again, and report a change, on every deploy.

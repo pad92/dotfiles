@@ -73,6 +73,19 @@ export MOCK_ART_URL="file://$TEST_DIR/source.png"
 first_cover=$(PLAYER_HELPER_ART)
 [[ $first_cover != "$EMPTY_IMAGE" && -s $first_cover ]] || fail "temporary artwork was not cached"
 
+# hyprlock asks every 3 s: a cache hit leaves the cache alone, and only a
+# conversion removes the entries past their retention.
+stale_entry="$XDG_RUNTIME_DIR/hyprlock-mpris/mpris_artUrl_stale.png"
+cp "$EMPTY_IMAGE" "$stale_entry"
+touch -d '2 days ago' "$stale_entry"
+[[ $(PLAYER_HELPER_ART) == "$first_cover" ]] || fail "an unchanged source was converted again"
+[[ -e $stale_entry ]] || fail "a cache hit cleaned the cache"
+# A cache hit still makes the directory private again.
+chmod 755 "$XDG_RUNTIME_DIR/hyprlock-mpris"
+[[ $(PLAYER_HELPER_ART) == "$first_cover" ]] || fail "a cache hit changed the artwork"
+[[ $(stat -c %a "$XDG_RUNTIME_DIR/hyprlock-mpris") == 700 ]] \
+    || fail "a cache hit left the artwork directory readable by others"
+
 rm "$TEST_DIR/source.png"
 second_cover=$(PLAYER_HELPER_ART)
 [[ $second_cover == "$first_cover" ]] \
@@ -85,6 +98,7 @@ export MOCK_ART_URL="file://$TEST_DIR/source%20cover.png"
 spaced_path_cover=$(PLAYER_HELPER_ART)
 [[ $spaced_path_cover != "$EMPTY_IMAGE" && -s $spaced_path_cover ]] \
     || fail "a percent-encoded space in a local artwork URL was not decoded"
+[[ ! -e $stale_entry ]] || fail "a conversion kept an entry past its retention"
 
 export MOCK_ART_URL=""
 no_url_cover=$(PLAYER_HELPER_ART)
@@ -112,5 +126,19 @@ failed_refresh_cover=$(PLAYER_HELPER_ART)
 [[ $failed_refresh_cover == "$first_cover" ]] \
     || fail "a failed refresh replaced the valid same-URL cache"
 [[ -s $first_cover ]] || fail "a failed refresh damaged the cached artwork"
+
+# The bash reading of a plain file URL gives the path Python would.
+eval "$(sed -n '/^file_url_path()$/,/^}$/p' "$PLAYER_HELPER")"
+for url in 'file:///tmp/a b/c.png' 'file://localhost/tmp/c.png' \
+    'file:///tmp/%41.png' 'file:///tmp/c.png?x=1' 'file:///tmp/c.png#f' \
+    'file:///tmp/c.png ' $'file:///tmp/c.png\x01' $'file:///tmp/c\x7f.png'; do
+    fast=$(file_url_path "$url" 2>/dev/null) || fast="<error>"
+    slow=$(python3 -c '
+import sys
+from urllib.parse import unquote, urlsplit
+print(unquote(urlsplit(sys.argv[1]).path, errors="strict"), end="")
+' "$url")
+    [[ $fast == "$slow" ]] || fail "file URL $url read as '$fast', not '$slow'"
+done
 
 printf 'PASS: hyprlock temporary artwork cache\n'

@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import jinja2
 import yaml
 from ansible_host_profiles import configured_hostnames, resolve_host_settings
 from ansible_test_environment import ROOT, ansible_test_environment, run_playbook
@@ -510,10 +511,40 @@ class VpnWaybarTests(unittest.TestCase):
     def test_waybar_refresh_signal_matches_the_module_settings(self):
         settings = json.loads((WAYBAR / "conf/system.json").read_text())["custom/vpn"]
         self.assertEqual(settings["signal"], self.api["WAYBAR_SIGNAL"])
+
+    def test_waybar_shows_the_vpn_module_only_with_the_vpn_group(self):
+        # Without openfortivpn the status starts Python every interval to
+        # print nothing.
         defaults = yaml.safe_load(
             (ROOT / "ansible/roles/dotfiles/defaults/main.yml").read_text()
         )
-        self.assertIn("custom/vpn", defaults["dotfiles_waybar_modules_right"])
+        groups = yaml.safe_load(
+            (ROOT / "ansible/roles/packages/vars/archlinux.yml").read_text()
+        )["packages_family_groups"]["Archlinux"]
+        self.assertIn("openfortivpn", groups[defaults["dotfiles_vpn_group"]])
+        env = jinja2.Environment()
+        # Ansible's bool filter, for the conditions of the defaults.
+        env.filters["bool"] = lambda value: str(value).lower() in ("true", "yes", "1")
+        for selected, expected in (
+            ([defaults["dotfiles_vpn_group"]], True),
+            ([], False),
+        ):
+            with self.subTest(selected=selected):
+                enabled = env.from_string(
+                    defaults["dotfiles_waybar_vpn_enabled"]
+                ).render(
+                    dotfiles_vpn_group=defaults["dotfiles_vpn_group"],
+                    packages_selected_groups=selected,
+                )
+                modules = [
+                    env.from_string(module).render(
+                        dotfiles_waybar_vpn_enabled=enabled == "True",
+                        dotfiles_is_portable=False,
+                        dotfiles_waybar_portable_modules=[],
+                    )
+                    for module in defaults["dotfiles_waybar_modules_right"]
+                ]
+                self.assertEqual("['custom/vpn']" in modules, expected)
 
 
 if __name__ == "__main__":

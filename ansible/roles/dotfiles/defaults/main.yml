@@ -139,6 +139,8 @@ dotfiles_files:
   - .config/zed/keymap.json
   - .config/zed/tasks.json
 dotfiles_templates:
+  - src: home/.config/autostart/blueman.desktop.j2
+    dest: .config/autostart/blueman.desktop
   - src: home/.zshrc.j2
     dest: .zshrc
   - src: home/.config/hypr/hyprlock.conf.j2
@@ -183,6 +185,18 @@ dotfiles_portable_form_factors:
   - Tablet
 dotfiles_is_portable: >-
   {{ ansible_facts.get('form_factor', '') in dotfiles_portable_form_factors }}
+# The kernel lists each Bluetooth controller as <sysfs>/hciN; the directory
+# itself can exist without one. With none, and if no earlier deploy showed the
+# applet, the blueman applet is not started. The deploy sets
+# dotfiles_bluetooth_present from it; templates rendered outside a deploy
+# assume a controller. Keep the entry equal to its dotfiles_templates dest.
+# The deploy overwrites dotfiles_bluetooth_present, so a host cannot set it:
+# dotfiles_bluetooth_autostart_always shows the applet whatever the deploy
+# finds, for a controller that is rarely there.
+dotfiles_bluetooth_sysfs: /sys/class/bluetooth
+dotfiles_bluetooth_autostart: .config/autostart/blueman.desktop
+dotfiles_bluetooth_autostart_always: false
+dotfiles_bluetooth_present: true
 
 # hypridle timeouts in seconds. A suspend timeout of 0 never suspends.
 dotfiles_hypridle_lock_timeout: 300
@@ -229,10 +243,11 @@ dotfiles_hypr_touch_monitor: ''
 
 # Waybar. A temperature#<name> module is shown only when a sensor of that name
 # is listed in dotfiles_waybar_temperature_sensors; the portable modules only
-# on a portable machine.
+# on a portable machine; custom/vpn only with the VPN package group, since its
+# status would otherwise start Python every interval to show nothing.
 dotfiles_waybar_modules_right:
   - custom/recording
-  - custom/vpn
+  - '{{ ["custom/vpn"] if dotfiles_waybar_vpn_enabled | bool else [] }}'
   - bluetooth
   - cpu
   - temperature#cpu
@@ -248,6 +263,10 @@ dotfiles_waybar_modules_right:
 dotfiles_waybar_portable_modules:
   - backlight
   - battery
+# The package group that installs openfortivpn; a test checks the name.
+dotfiles_vpn_group: 23_vpn
+dotfiles_waybar_vpn_enabled: >-
+  {{ dotfiles_vpn_group in (packages_selected_groups | default([])) }}
 # Each sensor: name, label (tooltip), hwmon_path (an absolute /sys path to the
 # hwmon directory), input_filename (tempN_input) and optional
 # critical_threshold. hwmon numbers change between boots, so use the stable
