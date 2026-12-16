@@ -41,13 +41,12 @@ context.modules = [
                 node.passive = true
             }
             # Records the speakers, the echo to remove (monitor.mode).
-            # Passive like the capture: playing a sound alone no longer runs
-            # the echo canceller, RNNoise, the voice effects and the
-            # microphone, nor drives the graph at their quantum, when nothing
-            # records.
+            # Not passive: it would change nothing. A playing sink makes every
+            # node linked to it run, through passive links too (run_nodes in
+            # PipeWire 1.6 context.c), so this stream, the echo canceller and
+            # the microphone run whenever a sound plays.
             sink.props = {
-                node.name    = {{ spa(echo_cancel_name ~ '.monitor') }}
-                node.passive = true
+                node.name = {{ spa(echo_cancel_name ~ '.monitor') }}
             }
             source.props = {
                 node.name                = {{ spa(echo_cancel_name) }}
