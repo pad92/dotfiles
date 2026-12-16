@@ -28,15 +28,17 @@ POWER_ICONS = {
 }
 # Reads the active and the offered profiles of power-profiles-daemon in one
 # call. busctl starts in a few milliseconds, where each powerprofilesctl call
-# starts a Python interpreter: Waybar runs the status on every interval.
+# starts a Python interpreter: Waybar runs the status on every interval. The
+# bus name is the one powerprofilesctl uses; net.hadess.PowerProfiles is only
+# kept for older clients.
 PPD_PROPERTIES = [
     "busctl",
     "--system",
     "--json=short",
     "get-property",
-    "net.hadess.PowerProfiles",
-    "/net/hadess/PowerProfiles",
-    "net.hadess.PowerProfiles",
+    "org.freedesktop.UPower.PowerProfiles",
+    "/org/freedesktop/UPower/PowerProfiles",
+    "org.freedesktop.UPower.PowerProfiles",
     "ActiveProfile",
     "Profiles",
 ]

@@ -62,7 +62,8 @@
   ansible.builtin.set_fact:
     package_services_to_disable: >-
       {{ package_services_disabled_stats.results | selectattr('stat.exists')
-         | map(attribute='item') | list }}
+         | map(attribute='item')
+         | reject('in', package_services_kept_enabled) | list }}
 
 - name: Report services skipped because their device is absent
   ansible.builtin.debug:
@@ -78,8 +79,10 @@
       {{ package_services_missing | join(', ') }}
   when: package_services_missing | length > 0
 
-# Before the enable task: cups.service lists cups.socket in Also=, so
-# disabling it also disables the socket, which the next task enables again.
+# Before the enable task: cups.service lists cups.socket and cups.path in
+# Also=, so disabling it also disables them, and the next task enables them
+# again. systemctl then reports cups.service as indirect, which the module
+# reads as disabled: the next deploy changes nothing.
 - name: Disable the units that keep a daemon resident
   ansible.builtin.systemd_service:
     name: '{{ item }}'

@@ -110,6 +110,11 @@ argument_specs:
       dotfiles_bluetooth_sysfs:
         type: path
         description: Directory where the kernel lists the Bluetooth controllers as hciN.
+      dotfiles_bluetooth_autostart:
+        type: str
+        description: >-
+          Path, under the home directory, of the managed autostart entry of
+          the blueman applet.
       dotfiles_bluetooth_present:
         type: bool
         description: >-

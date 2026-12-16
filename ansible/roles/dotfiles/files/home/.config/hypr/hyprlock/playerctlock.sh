@@ -175,17 +175,20 @@ prepare_art_dir()
     if [[ ! -e $ART_DIR ]]; then
         mkdir -m 700 -- "$ART_DIR" || return 1
     fi
-    [[ -d $ART_DIR && ! -L $ART_DIR && -O $ART_DIR ]]
+    [[ -d $ART_DIR && ! -L $ART_DIR && -O $ART_DIR ]] || return 1
+    # On each call, cache hit or not: an older or hand-made directory may be
+    # readable by others.
+    chmod 700 -- "$ART_DIR"
 }
 
 # Removes old and excess cache files. Only a conversion or a failure adds one,
-# so it runs on that path, not on each label update.
+# so it runs on that path, not on each label update. It runs before the cache
+# lock is taken: it may delete the lock file of an old entry.
 prune_art_dir()
 {
     local cache_file
     local -a excess_cache_files
 
-    chmod 700 -- "$ART_DIR" || return 1
     find "$ART_DIR" -maxdepth 1 -type f -name 'mpris_artUrl_*' \
         -mmin "+$CACHE_RETENTION_MINUTES" -delete 2>/dev/null || true
 
@@ -232,7 +235,9 @@ file_url_path()
 
     # Most players give a plain path: without an escape, a query, a fragment
     # or a character urlsplit strips, bash reads it the way Python would,
-    # without starting an interpreter on each label update.
+    # without starting an interpreter on each label update. urlsplit strips
+    # tab, CR and LF anywhere, but other control characters and spaces only
+    # before the scheme, which the case below already excludes.
     case $1 in
         file://localhost/*) path=${1#file://localhost} ;;
         file:///*) path=${1#file://} ;;
@@ -304,6 +309,7 @@ get_artwork()
                 return
             fi
 
+            start_work || { fallback_artwork "$stale_art_file"; return; }
             if ! lock_cache_file "$art_file.lock"; then
                 fallback_artwork "$stale_art_file"
                 return
@@ -319,7 +325,6 @@ get_artwork()
                 return
             fi
 
-            start_work || { fallback_artwork "$stale_art_file"; return; }
             source_path="$WORK_DIR/download"
             if ! curl -fsS --location \
                 --proto '=https' --proto-redir '=https' \
@@ -353,6 +358,7 @@ get_artwork()
             return
         fi
 
+        start_work || { fallback_artwork "$stale_art_file"; return; }
         if ! lock_cache_file "$art_file.lock"; then
             fallback_artwork "$stale_art_file"
             return
@@ -368,7 +374,6 @@ get_artwork()
             echo "$art_file"
             return
         fi
-        start_work || { fallback_artwork "$stale_art_file"; return; }
     fi
 
     [[ -f $source_path && -r $source_path ]] \

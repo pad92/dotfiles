@@ -186,10 +186,12 @@ dotfiles_portable_form_factors:
 dotfiles_is_portable: >-
   {{ ansible_facts.get('form_factor', '') in dotfiles_portable_form_factors }}
 # The kernel lists each Bluetooth controller as <sysfs>/hciN; the directory
-# itself can exist without one. With none, the blueman applet is not started.
-# The deploy sets dotfiles_bluetooth_present from it; templates rendered
-# outside a deploy assume a controller.
+# itself can exist without one. With none, and if no earlier deploy showed the
+# applet, the blueman applet is not started. The deploy sets
+# dotfiles_bluetooth_present from it; templates rendered outside a deploy
+# assume a controller. Keep the entry equal to its dotfiles_templates dest.
 dotfiles_bluetooth_sysfs: /sys/class/bluetooth
+dotfiles_bluetooth_autostart: .config/autostart/blueman.desktop
 dotfiles_bluetooth_present: true
 
 # hypridle timeouts in seconds. A suspend timeout of 0 never suspends.

@@ -27,19 +27,30 @@ class BluetoothAutostartTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.work = Path(self.temporary.name)
 
-    def render(self, devices):
-        """Run the controller lookup of deploy.yml, then render the entry."""
+    def render(self, devices, deployed=None):
+        """Run the controller lookup of deploy.yml, then render the entry.
+
+        deployed is the content of the entry an earlier deploy left, if any.
+        """
         sysfs = self.work / "bluetooth"
         sysfs.mkdir()
         for device in devices:
             (sysfs / device).symlink_to(self.work)
+        home = self.work / "home"
+        if deployed is not None:
+            (home / ".config/autostart").mkdir(parents=True)
+            (home / ".config/autostart/blueman.desktop").write_text(deployed)
         deploy = yaml.safe_load((ROLE / "tasks/deploy.yml").read_text())
         lookup = deploy[
             : [task["name"] for task in deploy].index("Build managed path lists")
         ]
         entry = self.work / "blueman.desktop"
         play = local_play(
-            vars={"dotfiles_bluetooth_sysfs": str(sysfs)},
+            vars={
+                "dotfiles_bluetooth_sysfs": str(sysfs),
+                "dotfiles_bluetooth_autostart": ".config/autostart/blueman.desktop",
+                "dotfiles_home": str(home),
+            },
             tasks=lookup
             + [
                 {
@@ -67,6 +78,15 @@ class BluetoothAutostartTests(unittest.TestCase):
         entry = self.render(["not-a-controller"])
         self.assertEqual(entry["Hidden"], "true")
 
+    def test_an_entry_once_shown_stays_shown_without_the_controller(self):
+        # An unplugged USB dongle is not proof that the host has none.
+        entry = self.render([], deployed="[Desktop Entry]\nHidden=false\n")
+        self.assertEqual(entry["Hidden"], "false")
+
+    def test_a_hidden_entry_stays_hidden_without_a_controller(self):
+        entry = self.render([], deployed="[Desktop Entry]\nHidden=true\n")
+        self.assertEqual(entry["Hidden"], "true")
+
     def test_with_a_controller_the_applet_starts(self):
         entry = self.render(["hci0"])
         self.assertEqual(entry["Hidden"], "false")
@@ -85,6 +105,10 @@ class BluetoothAutostartTests(unittest.TestCase):
         )
         # Rendered outside a deploy, the entry keeps the applet.
         self.assertTrue(defaults["dotfiles_bluetooth_present"])
+        self.assertEqual(
+            defaults["dotfiles_bluetooth_autostart"],
+            ".config/autostart/blueman.desktop",
+        )
 
 
 if __name__ == "__main__":

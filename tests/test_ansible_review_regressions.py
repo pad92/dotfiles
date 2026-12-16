@@ -946,6 +946,9 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
                         "package_services_disabled_by_group": defaults[
                             "package_services_disabled_by_group"
                         ],
+                        "package_services_kept_enabled": defaults[
+                            "package_services_kept_enabled"
+                        ],
                         "package_services_unit_directory": str(unit_directory),
                         "package_services_device_requirements": {
                             unit: {**requirement, "path": str(device_directory)}
@@ -1051,28 +1054,39 @@ class AnsibleReviewRegressionTests(unittest.TestCase):
             ["12_containers_docker", "04_printers"], ["cups.socket"]
         )
         self.assertIn("ENABLE ['cups.socket']", output)
-        self.assertIn("unit file is missing: docker.socket", output)
+        self.assertRegex(output, r"unit file is missing: .*docker\.socket")
+
+    UNITS_WITH_SOCKETS = [
+        "cups.path",
+        "cups.service",
+        "cups.socket",
+        "docker.service",
+        "docker.socket",
+        "fwupd-refresh.timer",
+    ]
 
     def test_units_replaced_by_a_socket_are_disabled(self):
-        # The socket starts cupsd or dockerd on demand: the service, and the
-        # file watch of cups.path, only kept the daemon loaded from boot.
+        # The socket starts cupsd or dockerd on demand: the service only kept
+        # the daemon loaded from boot. cups.path stays, so jobs that wait
+        # through a reboot still print.
         output = self.run_package_services(
             ["04_printers", "12_containers_docker", "20_apps"],
-            [
-                "cups.path",
-                "cups.service",
-                "cups.socket",
-                "docker.service",
-                "docker.socket",
-                "fwupd-refresh.timer",
-            ],
+            self.UNITS_WITH_SOCKETS,
         )
-        self.assertIn("ENABLE ['cups.socket', 'docker.socket']", output)
+        self.assertIn("ENABLE ['cups.path', 'cups.socket', 'docker.socket']", output)
         self.assertIn(
-            "DISABLE ['cups.path', 'cups.service', 'docker.service',"
-            " 'fwupd-refresh.timer']",
+            "DISABLE ['cups.service', 'docker.service', 'fwupd-refresh.timer']",
             output,
         )
+
+    def test_kept_units_are_not_disabled(self):
+        # A host whose containers must start at boot keeps docker.service.
+        output = self.run_package_services(
+            ["04_printers", "12_containers_docker"],
+            self.UNITS_WITH_SOCKETS,
+            package_services_kept_enabled=["docker.service"],
+        )
+        self.assertIn("DISABLE ['cups.service']", output)
 
     def test_units_to_disable_are_skipped_when_not_installed(self):
         output = self.run_package_services(["04_printers"], ["cups.socket"])

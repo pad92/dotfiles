@@ -10,9 +10,21 @@
     file_type: any
   register: dotfiles_bluetooth_controllers
 
+# A controller missing during one run, such as an unplugged USB dongle, is not
+# proof that the host has none: an entry that a deploy once showed stays shown.
+- name: Read the deployed autostart entry of the blueman applet
+  ansible.builtin.slurp:
+    src: '{{ dotfiles_home }}/{{ dotfiles_bluetooth_autostart }}'
+  register: dotfiles_bluetooth_autostart_entry
+  failed_when: false
+  when: dotfiles_bluetooth_controllers.matched | default(0) == 0
+
 - name: Record whether a Bluetooth controller exists
   ansible.builtin.set_fact:
-    dotfiles_bluetooth_present: '{{ dotfiles_bluetooth_controllers.matched | default(0) > 0 }}'
+    dotfiles_bluetooth_present: >-
+      {{ dotfiles_bluetooth_controllers.matched | default(0) > 0
+         or (dotfiles_bluetooth_autostart_entry.content | default('') | b64decode)
+            is search('(?m)^Hidden=false$') }}
 
 - name: Build managed path lists
   ansible.builtin.set_fact:

@@ -80,6 +80,11 @@ cp "$EMPTY_IMAGE" "$stale_entry"
 touch -d '2 days ago' "$stale_entry"
 [[ $(PLAYER_HELPER_ART) == "$first_cover" ]] || fail "an unchanged source was converted again"
 [[ -e $stale_entry ]] || fail "a cache hit cleaned the cache"
+# A cache hit still makes the directory private again.
+chmod 755 "$XDG_RUNTIME_DIR/hyprlock-mpris"
+[[ $(PLAYER_HELPER_ART) == "$first_cover" ]] || fail "a cache hit changed the artwork"
+[[ $(stat -c %a "$XDG_RUNTIME_DIR/hyprlock-mpris") == 700 ]] \
+    || fail "a cache hit left the artwork directory readable by others"
 
 rm "$TEST_DIR/source.png"
 second_cover=$(PLAYER_HELPER_ART)
@@ -125,7 +130,8 @@ failed_refresh_cover=$(PLAYER_HELPER_ART)
 # The bash reading of a plain file URL gives the path Python would.
 eval "$(sed -n '/^file_url_path()$/,/^}$/p' "$PLAYER_HELPER")"
 for url in 'file:///tmp/a b/c.png' 'file://localhost/tmp/c.png' \
-    'file:///tmp/%41.png' 'file:///tmp/c.png?x=1' 'file:///tmp/c.png#f'; do
+    'file:///tmp/%41.png' 'file:///tmp/c.png?x=1' 'file:///tmp/c.png#f' \
+    'file:///tmp/c.png ' $'file:///tmp/c.png\x01' $'file:///tmp/c\x7f.png'; do
     fast=$(file_url_path "$url" 2>/dev/null) || fast="<error>"
     slow=$(python3 -c '
 import sys

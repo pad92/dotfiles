@@ -323,7 +323,8 @@ Release history and changes planned for the next version.
   - `dotfiles_icon_theme` (default `Papirus-Dark`) sets the icon theme.
   - On a host without a Bluetooth controller, a managed
     `~/.config/autostart/blueman.desktop` keeps the blueman applet from
-    starting.
+    starting. Once a deploy has shown it, it stays shown, even if the
+    controller is missing during a later run.
 - **hypridle and hyprlock**:
   - `hyprlock-carousel-idle.sh dpms|suspend` replaces the two carousel
     scripts, and the media labels share one cached `playerctl` call.
@@ -384,10 +385,12 @@ Release history and changes planned for the next version.
     unchanged (`l`, `c`, `t`, `u`, `r`, `s`).
   - `SUPER + Delete` closes only wlogout (`pkill -x`).
 
-- **Services**: `package_services` disables `cups.service`, `cups.path` and
+- **Services**: `package_services` disables `cups.service` and
   `docker.service`, which their sockets already start on demand, and
   `fwupd-refresh.timer`, which kept `fwupd` resident. Run `fwupdmgr refresh`
-  by hand before an update check.
+  by hand before an update check. `cups.path` stays enabled, so jobs queued
+  before a reboot still print. `package_services_kept_enabled` keeps a unit,
+  such as `docker.service` for containers that must start at boot.
 - **Wallpaper**: `awww.sh` blurs the background on an image reduced to keep a
   3-pixel sigma, then enlarges it: a render costs about five times less CPU
   for the same picture. Earlier renders are made again once.

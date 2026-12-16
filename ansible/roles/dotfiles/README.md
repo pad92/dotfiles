@@ -70,6 +70,7 @@ comments each one.
 | `dotfiles_vpn_group`                   | `23_vpn`                                                                             | Package group that adds the `custom/vpn` module. It installs `openfortivpn`.              |
 | `dotfiles_waybar_vpn_enabled`          | `true` when `23_vpn` is in `packages_selected_groups`                                | Show the `custom/vpn` module.                                                             |
 | `dotfiles_bluetooth_sysfs`             | `/sys/class/bluetooth`                                                               | Where the deploy looks for `hciN` Bluetooth controllers.                                  |
+| `dotfiles_bluetooth_autostart`         | `.config/autostart/blueman.desktop`                                                  | Managed autostart entry of the blueman applet, read to keep it shown.                     |
 | `dotfiles_bluetooth_present`           | Set by the deploy                                                                    | Start the blueman applet. Without a controller its autostart entry is hidden.             |
 | `dotfiles_waybar_temperature_sensors`  | `[]`                                                                                 | Sensors of the `temperature#<name>` modules.                                              |
 | `dotfiles_waybar_temperature_critical` | `90`                                                                                 | Default critical temperature of a sensor.                                                 |
@@ -167,7 +168,8 @@ turns off blur and shadows.
 `blueman.desktop` replaces the entry of `/etc/xdg/autostart`. On a host
 without a Bluetooth controller it is hidden, so uwsm does not start the applet
 (about 95 MB of RAM). A controller plugged in later, a USB dongle say, shows it
-again at the next deploy.
+again at the next deploy. An entry that a deploy once showed stays shown: a
+dongle unplugged during a run is not proof that the host has none.
 
 `hypridle.conf` gets a suspend listener only when
 `dotfiles_hypridle_suspend_timeout` is above 0. PadsTower sets 3600.

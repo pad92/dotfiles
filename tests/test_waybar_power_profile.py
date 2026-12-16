@@ -74,7 +74,14 @@ class FakeSystem:
             if not self.ppd_active:
                 raise AssertionError(f"{arguments[0]} would start a stopped daemon")
             if arguments[0] == "busctl":
-                if arguments[-2:] != ["ActiveProfile", "Profiles"]:
+                if arguments[-5:] != [
+                    "org.freedesktop.UPower.PowerProfiles",
+                    "/org/freedesktop/UPower/PowerProfiles",
+                    "org.freedesktop.UPower.PowerProfiles",
+                    "ActiveProfile",
+                    "Profiles",
+                ]:
+                    # net.hadess.PowerProfiles is the legacy name.
                     raise AssertionError(f"unexpected properties: {arguments}")
                 if self.get_fails:
                     raise subprocess.TimeoutExpired(arguments, 2)
