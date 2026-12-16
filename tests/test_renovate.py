@@ -100,6 +100,23 @@ class RenovateConfigTests(unittest.TestCase):
         ]
         self.assertEqual(validator, [["renovate.json", ".gitlab-ci.yml"]])
 
+    def test_every_update_goes_into_one_pull_request(self):
+        config = json.loads(CONFIG.read_text())
+        self.assertIs(config["separateMajorMinor"], False)
+        self.assertIs(config["separateMultipleMajor"], False)
+        grouped = [r for r in config["packageRules"] if "groupName" in r]
+        self.assertEqual(
+            grouped,
+            [
+                {
+                    "description": grouped[0]["description"],
+                    "matchPackageNames": ["*"],
+                    "groupName": "all dependencies",
+                    "groupSlug": "all",
+                }
+            ],
+        )
+
     def test_rtk_post_upgrade_command_matches_the_runner_allowlist(self):
         # pascal/renovate allows exactly this command with a plain version
         # (RENOVATE_ALLOWED_COMMANDS of its workflow). Any other form is

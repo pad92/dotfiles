@@ -103,6 +103,7 @@ Release history and changes planned for the next version.
     hooks, GitHub Actions, CI images, Vim and Zsh plugin commits, and RTK.
   - The RTK pull request also updates the archive checksum from the
     release's `checksums.txt`.
+  - Every update, major versions included, comes in one pull request.
   - `renovate_config` checks `renovate.json` when it changes.
 - **OBS**: `make install-obs` installs OBS and configures it from the host
   (encoder, canvas, webcam, profiles, three scene collections). The virtual
