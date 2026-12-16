@@ -5,6 +5,8 @@
   "semanticCommits": "enabled",
   "prHourlyLimit": 0,
   "prConcurrentLimit": 10,
+  "separateMajorMinor": false,
+  "separateMultipleMajor": false,
   "pre-commit": {
     "enabled": true
   },
@@ -40,35 +42,15 @@
   ],
   "packageRules": [
     {
+      "description": "One pull request for every update of this repository, majors included.",
+      "matchPackageNames": ["*"],
+      "groupName": "all dependencies",
+      "groupSlug": "all"
+    },
+    {
       "description": "Kept equal to the Arch packages python-markdown and python-pygments (see the file).",
       "matchFileNames": ["scripts/ci/pages-requirements.txt"],
       "enabled": false
-    },
-    {
-      "description": "ansible-lint follows ansible-core.",
-      "matchPackageNames": ["ansible-core", "ansible-lint"],
-      "groupName": "Ansible tooling"
-    },
-    {
-      "matchPackageNames": ["PyYAML", "pyyaml"],
-      "groupName": "PyYAML"
-    },
-    {
-      "matchManagers": ["pre-commit"],
-      "groupName": "pre-commit hooks"
-    },
-    {
-      "matchManagers": ["github-actions"],
-      "groupName": "GitHub Actions"
-    },
-    {
-      "matchDatasources": ["docker"],
-      "matchPackageNames": ["python"],
-      "groupName": "Python CI images"
-    },
-    {
-      "matchDatasources": ["git-refs"],
-      "groupName": "Vim and Zsh plugins"
     },
     {
       "description": "The archive checksum must follow the version, or the role refuses the download.",

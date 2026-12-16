@@ -136,6 +136,11 @@ opens its pull requests there. This job only checks
   the line above it, such as `agent_cli_rtk_version`;
 - the `PyYAML==` installed inline by the package jobs.
 
+Every update, major versions included, goes into one pull request,
+`chore(deps): update all dependencies` on the `renovate/all` branch, which
+Renovate keeps up to date on later runs. Review the major updates in its table
+before merging.
+
 `scripts/ci/pages-requirements.txt` stays out: it has to match the Arch
 packages. So does Neovim's `lazy-lock.json`, which Renovate cannot read;
 update it with `:Lazy update`.
