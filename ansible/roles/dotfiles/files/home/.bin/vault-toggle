@@ -54,8 +54,10 @@ has_configured_vault_secret()
 {
     [[ -n ${ANSIBLE_VAULT_PASSWORD_FILE:-} || -n ${ANSIBLE_VAULT_IDENTITY_LIST:-} ]] \
         && return 0
-    ansible-config dump --only-changed 2>/dev/null \
-        | grep -Eq '^DEFAULT_VAULT_(PASSWORD_FILE|IDENTITY_LIST)\b'
+    # Not a pipe: grep -q stops at the first match, ansible-config can then
+    # die of SIGPIPE, and pipefail would turn the match into a failure.
+    grep -Eq '^DEFAULT_VAULT_(PASSWORD_FILE|IDENTITY_LIST)\b' \
+        < <(ansible-config dump --only-changed 2>/dev/null)
 }
 
 # ansible-vault runs an executable password file and uses its output, so a
