@@ -22,7 +22,8 @@
 - name: Record whether a Bluetooth controller exists
   ansible.builtin.set_fact:
     dotfiles_bluetooth_present: >-
-      {{ dotfiles_bluetooth_controllers.matched | default(0) > 0
+      {{ dotfiles_bluetooth_autostart_always | bool
+         or dotfiles_bluetooth_controllers.matched | default(0) > 0
          or (dotfiles_bluetooth_autostart_entry.content | default('') | b64decode)
             is search('(?m)^Hidden=false$') }}
 

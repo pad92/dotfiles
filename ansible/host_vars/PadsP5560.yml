@@ -7,6 +7,9 @@ hardening_ipv6_enabled: false
 dotfiles_hypridle_battery_only: true
 # power-saver as soon as the laptop leaves the mains, balanced once back.
 cpu_power_ppd_battery_profile: power-saver
+# Containers with a restart policy run on this host: dockerd starts at boot,
+# not at the first docker command.
+package_services_kept_enabled: [docker.service]
 
 # Intel AX201: the driver's balanced power scheme (2) lets the radio sleep
 # between beacons, which saves battery at the cost of up to one DTIM period

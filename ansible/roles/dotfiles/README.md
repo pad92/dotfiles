@@ -71,6 +71,7 @@ comments each one.
 | `dotfiles_waybar_vpn_enabled`          | `true` when `23_vpn` is in `packages_selected_groups`                                | Show the `custom/vpn` module.                                                             |
 | `dotfiles_bluetooth_sysfs`             | `/sys/class/bluetooth`                                                               | Where the deploy looks for `hciN` Bluetooth controllers.                                  |
 | `dotfiles_bluetooth_autostart`         | `.config/autostart/blueman.desktop`                                                  | Managed autostart entry of the blueman applet, read to keep it shown.                     |
+| `dotfiles_bluetooth_autostart_always`  | `false`                                                                              | Start the blueman applet even when the deploy finds no controller.                        |
 | `dotfiles_bluetooth_present`           | Set by the deploy                                                                    | Start the blueman applet. Without a controller its autostart entry is hidden.             |
 | `dotfiles_waybar_temperature_sensors`  | `[]`                                                                                 | Sensors of the `temperature#<name>` modules.                                              |
 | `dotfiles_waybar_temperature_critical` | `90`                                                                                 | Default critical temperature of a sensor.                                                 |

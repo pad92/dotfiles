@@ -115,11 +115,17 @@ argument_specs:
         description: >-
           Path, under the home directory, of the managed autostart entry of
           the blueman applet.
+      dotfiles_bluetooth_autostart_always:
+        type: bool
+        description: >-
+          Whether the blueman applet autostarts even when the deploy finds no
+          Bluetooth controller.
       dotfiles_bluetooth_present:
         type: bool
         description: >-
           Whether a Bluetooth controller exists; without one the blueman
-          applet does not autostart. The deploy sets it from dotfiles_bluetooth_sysfs.
+          applet does not autostart. Not an input: the deploy overwrites it
+          from dotfiles_bluetooth_sysfs and dotfiles_bluetooth_autostart_always.
       dotfiles_vpn_group:
         type: str
         description: Package group whose selection adds the custom/vpn Waybar module.

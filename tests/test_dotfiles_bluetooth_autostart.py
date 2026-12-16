@@ -27,7 +27,7 @@ class BluetoothAutostartTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.work = Path(self.temporary.name)
 
-    def render(self, devices, deployed=None):
+    def render(self, devices, deployed=None, always=False):
         """Run the controller lookup of deploy.yml, then render the entry.
 
         deployed is the content of the entry an earlier deploy left, if any.
@@ -48,6 +48,7 @@ class BluetoothAutostartTests(unittest.TestCase):
         play = local_play(
             vars={
                 "dotfiles_bluetooth_sysfs": str(sysfs),
+                "dotfiles_bluetooth_autostart_always": always,
                 "dotfiles_bluetooth_autostart": ".config/autostart/blueman.desktop",
                 "dotfiles_home": str(home),
             },
@@ -86,6 +87,11 @@ class BluetoothAutostartTests(unittest.TestCase):
     def test_a_hidden_entry_stays_hidden_without_a_controller(self):
         entry = self.render([], deployed="[Desktop Entry]\nHidden=true\n")
         self.assertEqual(entry["Hidden"], "true")
+
+    def test_a_host_can_show_the_applet_without_a_controller(self):
+        # The deploy overwrites dotfiles_bluetooth_present: this is the input.
+        entry = self.render([], deployed="[Desktop Entry]\nHidden=true\n", always=True)
+        self.assertEqual(entry["Hidden"], "false")
 
     def test_with_a_controller_the_applet_starts(self):
         entry = self.render(["hci0"])

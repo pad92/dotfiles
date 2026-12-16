@@ -190,8 +190,12 @@ dotfiles_is_portable: >-
 # applet, the blueman applet is not started. The deploy sets
 # dotfiles_bluetooth_present from it; templates rendered outside a deploy
 # assume a controller. Keep the entry equal to its dotfiles_templates dest.
+# The deploy overwrites dotfiles_bluetooth_present, so a host cannot set it:
+# dotfiles_bluetooth_autostart_always shows the applet whatever the deploy
+# finds, for a controller that is rarely there.
 dotfiles_bluetooth_sysfs: /sys/class/bluetooth
 dotfiles_bluetooth_autostart: .config/autostart/blueman.desktop
+dotfiles_bluetooth_autostart_always: false
 dotfiles_bluetooth_present: true
 
 # hypridle timeouts in seconds. A suspend timeout of 0 never suspends.
