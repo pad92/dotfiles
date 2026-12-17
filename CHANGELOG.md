@@ -4,6 +4,8 @@ Release history and changes planned for the next version.
 
 ## [Unreleased]
 
+## [v7.0.0](https://gitlab.com/pad92/dotfiles/-/releases/v7.0.0)
+
 ### Upgrade notes
 
 - Each target needs an SSH server, an entry in `ansible/inventory.yml` and its
