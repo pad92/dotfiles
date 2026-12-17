@@ -4,565 +4,308 @@ Release history and changes planned for the next version.
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- Each target needs an SSH server, an entry in `ansible/inventory.yml` and its
+  settings in `ansible/host_vars/<hostname>.yml`. `host_vars/localhost.yml`,
+  the maps keyed by hostname, `vault_dotfiles_monitor_outputs` and
+  `vault.yml-example` are gone, and `packages_host_groups` is a list. Once
+  deployed, `~/.dotfiles` can be deleted.
+- Renamed variables (the old name is ignored): `system_dns_manage` to
+  `dns_manage`, `system_ipv6_enabled[_by_hostname]` to
+  `hardening_ipv6_enabled`, `system_power_manager_conflict_action` to
+  `gaming_power_manager_conflict_action`, `dotfiles_claude_statusline` to
+  `agent_cli_claude_statusline`, `dotfiles_hypridle_enabled_by_hostname` to
+  `dotfiles_hypridle_enabled`, `dotfiles_links` to `dotfiles_trees`,
+  `dotfiles_zsh_link_dest` to `dotfiles_zsh_dest`, `dotfiles_vim_plugins` to
+  `dotfiles_vim_pack_plugins` and `dotfiles_hypr_touch_output` to
+  `dotfiles_hypr_touch_monitor`.
+- Removed tags and options: `dotfiles_submodules`, `dotfiles_runtime`, `vim`,
+  `packages_select`, `packages_install`, `packages_reconcile`,
+  `pacman_config`, `makepkg_config`, `gpu_modules`, `amd_cpu_performance`,
+  `mako_reload`, `waybar_reload`, `PLAYBOOK=obs` (use `TAGS=obs`),
+  `ansible/obs.yml`, `ansible/backup.yml`, `dotfiles_update_vim_plugins`,
+  `dotfiles_plugin_managers`, `dotfiles_waybar_host_config`, `copy: false` in
+  `dotfiles_trees`, and Hyprland's `hosts/<hostname>.lua`, `hosts/common.lua`
+  and `is-host.sh`.
+- Replace `Mic_Clean` with `voice.clean` or the default source.
+- With Docker, `docker0` moves to `10.184.1.1/28`: restart `docker.service`.
+- A host that sets its own `packages_protected` must add `nautilus` to it,
+  or a reconcile on a GNOME host skips every removal.
+- Managed kernel drop-ins lose their `zz-` and `00-dotfiles-` prefixes
+  (`nvidia.conf`, `i915.conf`, `v4l2loopback.conf`, `60-hardening.conf`,
+  `70-bpf.conf`). `make clean` removes the old files; reboot afterwards, since
+  the initramfs embeds `/etc/modprobe.d`.
+- Leave `/etc/makepkg.conf` as pacman installs it: the dotfiles drop-in
+  appends its flags to the packaged values.
+- Run `pre-commit install` again for the new pre-push hook.
+
 ### Added
 
-- **Battery**:
-  - `cpu_power_ppd_battery_profile` sets a power-profiles-daemon profile on
-    battery and `cpu_power_ppd_ac_profile` back on external power, through a
-    udev rule and a oneshot unit. The profile changes only when the power
-    source does, so a profile picked by hand survives unrelated USB-C events.
-  - `dotfiles_hypridle_battery_only` runs the hypridle lock, screens-off and
-    suspend actions on battery only.
-  - The Waybar battery module shows the time left on battery (`2h05`).
-  - Its tooltip adds the battery health against its design capacity and
-    the clock time at which it will be empty or full.
-- **AI coding agents**:
-  - The `dotfiles_claude` tag merges token-saving settings into
-    `~/.claude/settings.json` (autocompact at 60 %, tool search, plugins, a
-    `permissions.deny` list) and removes the broken `caveman` MCP server. The
-    status line shows the context tokens (`31% 63k/200k`). The 1M-token
-    context stays available (`CLAUDE_CODE_DISABLE_1M_CONTEXT=0`).
-  - The `dotfiles_codex` tag sets the Codex status line, and `dotfiles_rtk`
-    installs a pinned, checksummed RTK with its Claude Code `PreToolUse` hook.
-  - `10_sre_devops` installs `claude-code`, `claude-desktop` (AUR),
-    `openai-codex` and `agent-browser`.
 - **Ansible**:
-  - `10_sre_devops` installs `mitogen` (AUR) with `ansible-core`, and the
-    `make` targets run with the `mitogen_linear` strategy once the Python of
-    `ansible-playbook` imports it. `MITOGEN=0` turns it off, `MITOGEN=1`
-    requires it. With Mitogen, sudo runs without the `env TERM=dumb` wrapper,
-    which Mitogen cannot execute.
-  - New roles for manual steps of the Arch install guide: `time_sync`,
-    `power_save`, `wireless_regdom` and `gnome_keyring`. `package_services`
-    enables `fstrim.timer` and `paccache.timer`.
-  - `01_base` installs `kernel-modules-hook` and `package_services` enables
-    `linux-modules-cleanup.service`: after a kernel upgrade, modules such as
-    `loop` still load until the reboot. The unit is enabled without being
-    started, so a deploy does not run the boot cleanup again.
+  - New roles, split from `system` or taken from manual steps of the Arch
+    guide: `lact`, `gaming`, `package_services`, `docker`, `hardening`, `dns`,
+    `vpn`, `gpu`, `cpu_power`, `package_manager`, `agent_cli`, `time_sync`,
+    `power_save`, `wireless_regdom`, `gnome_keyring`, `iwlwifi`, `print3d`,
+    `audio`, `speech` and `fan_control`. Each role has one tag named after it,
+    a README and a `meta/argument_specs.yml`: a wrong type, a value outside a
+    closed set or an unknown key stops the run before the role's first task.
+  - `fan_control` lets the motherboard chip (`nct6775`) run the fan curves
+    itself, with no daemon. A udev rule writes them when the chip appears and
+    after each resume.
+  - `power_save` leaves Intel Wi-Fi power saving off, since it crashed some
+    firmwares; `power_save_wifi: true` turns it on.
+  - `package_services` enables `fstrim.timer`, `paccache.timer` and
+    `linux-modules-cleanup.service`. With `kernel-modules-hook` (`01_base`),
+    modules such as `loop` still load after a kernel upgrade until the reboot.
+  - `10_sre_devops` installs `mitogen` (AUR), and the `make` targets use the
+    `mitogen_linear` strategy when `ansible-playbook` can import it.
+    `MITOGEN=0` turns it off, `MITOGEN=1` requires it.
   - `vault-toggle` encrypts or decrypts a Vault file in place and refuses to
     decrypt a tracked file. Zed (now in `10_sre_devops`) runs it with
     `CTRL + ALT + V`.
-  - New roles `iwlwifi` (per-host module options), `print3d` (`24_3dprint`
-    group, F3D thumbnails in Nautilus) and `audio` (PipeWire and WirePlumber
-    files).
-  - New role `fan_control`: the motherboard chip (`nct6775` driver) runs the
-    fan curves itself, with no daemon. The driver loads at boot from
-    `modules-load.d`, a udev rule writes the curves when the chip appears and
-    after each resume (the firmware puts its own back), and a deploy applies
-    them at once. An invalid curve stops the run before
-    anything is written.
-  - Every role has a `meta/argument_specs.yml` that types and describes its
-    defaults. A wrong type, a value outside a closed set or an unknown key in
-    a structured item stops the run before the first task of the role.
-- **AppImage**: `appimage-integrate.path` watches `~/Applications` and adds
-  each AppImage to the application menu (`appimage-<id>.desktop`, with its
-  icon). The desktop entry is read with 7-Zip, so the AppImage never runs,
-  then the AppImage is made executable (no manual `chmod +x`). A
-  new version replaces the old entry, a removed AppImage loses it, and an
-  AppImage that integrated itself is left alone. `7zip` moves from `20_apps`
-  to `11_hyprland`.
+- **AI coding agents**: the `agent_cli` role merges token-saving settings into
+  `~/.claude/settings.json` (autocompact at 60 %, tool search, plugins, a
+  `permissions.deny` list) and sets the Claude Code and Codex status lines
+  (`31% 63k/200k`). Installing a pinned, checksummed RTK with its
+  `PreToolUse` hook and removing MCP servers are opt-in
+  (`agent_cli_rtk_enabled`, `agent_cli_claude_mcp_absent`), turned on for both
+  workstations. The role never prints these files with `-v` or `--diff`.
+  `10_sre_devops` installs `claude-code`, `claude-desktop` (AUR),
+  `openai-codex` and `agent-browser`.
+- **AppImage**: `appimage-integrate.path` watches `~/Applications`, makes each
+  AppImage executable and adds it to the application menu with its icon. The
+  desktop entry is read with 7-Zip, so the AppImage never runs. A new version
+  replaces the old entry and a removed AppImage loses it.
 - **Audio**: RNNoise after the WebRTC echo canceller, a `voice.radio` effect
-  (`audio_voice_effects`, `26_voice_effects` group) and
-  `audio_disable_suspend` (default `true`).
-- **DNS**: the `dns` tag makes systemd-resolved the only resolver;
-  `dns_manage: false` opts out.
+  (`26_voice_effects`) and `audio_disable_suspend` (default `true`).
+- **Battery**: `cpu_power_ppd_battery_profile` and `cpu_power_ppd_ac_profile`
+  set a power-profiles-daemon profile when the power source changes, so a
+  profile picked by hand survives unrelated USB-C events.
+  `dotfiles_hypridle_battery_only` runs the hypridle actions on battery only.
+  The Waybar battery module shows the time left, and its tooltip the battery
+  health and when it will be empty or full.
+- **DNS**: the `dns` role makes systemd-resolved the only resolver, for the
+  host and Docker; `dns_manage: false` opts out.
 - **Hyprland**:
   - Screen recording (`CTRL + Print`, `CTRL + SHIFT + Print`) to
     `~/Videos/Recordings`, with a Waybar `REC` indicator.
   - `bitdepth: 10` in a monitor entry for a 10-bit framebuffer.
-  - `SUPER + F1` lists the keybindings; every bind needs a description.
-  - The clipboard history (`SUPER + SHIFT + V`) opens in Rofi
-    (`~/.bin/cliphist-rofi.sh`, installed by `11_hyprland`). The list stays
-    text only, and the selected image is shown large beside it instead of
-    `[[ binary data ]]`.
-    Thumbnails are cached in `~/.cache/cliphist/thumbs` and removed with
-    their history entry. Hyprlauncher still launches applications.
-- **Hyprlock**:
-  - A faint Winamp-style spectrum follows the audio across the bottom third
-    of the screen, under the clock and the music block, over the whole width
-    of the monitor. `visualizer.py` reads `cava` (installed by `11_hyprland`)
-    while Hyprlock runs and stops with it; without `cava` the strip stays
-    empty. The carousel lock screen has no spectrum.
+  - The application menu (`SUPER + D`), the keybinding list (`SUPER + F1`)
+    and the clipboard history (`SUPER + SHIFT + V`) open in Rofi with a
+    shared theme (`~/.config/rofi/theme.rasi`). The clipboard history shows
+    the selected image beside the list, with thumbnails cached in
+    `~/.cache/cliphist/thumbs`. A second press closes a menu, and opening one
+    closes the others. Applications start through UWSM. Every bind needs a
+    description.
+  - Hyprlock draws a faint audio spectrum across the bottom third of the
+    screen, read from `cava` (`11_hyprland`) at 20 frames a second while it
+    runs. cava stops computing after 2 seconds of silence.
 - **Makefile**:
-  - `make clean` removes backups and migration leftovers (asks for `REMOVE`,
-    `DRY_RUN=1` only lists).
-  - `make clean` also removes `.desktop` launchers in
-    `~/.local/share/applications` and `~/.config/autostart` whose program,
-    Wine prefix or Steam game (native or Flatpak) is gone. It keeps launchers
-    that point to an unmounted fstab filesystem, a removable medium or a
-    missing Steam library, and skips the check under `sudo`.
-  - `make clean` also uninstalls the Arch packages the repository replaced
-    (`RETIRED_PACKAGES` in `scripts/clean_obsolete.py`) after `REMOVE`. It runs `pacman -R` through `sudo`, without
-    the dependencies, and keeps a package that another one requires. The
-    list covers `tlp`, `dunst`, `hyprshot` and `spotify-launcher`, besides
-    `gitea-cli`.
-  - `make pages` builds and opens the site.
-- **Renovate**:
-  - Renovate, run from `pascal/renovate`, opens Forgejo pull requests for the
-    pinned versions: Ansible collections, Python requirements, pre-commit
-    hooks, GitHub Actions, CI images, Vim and Zsh plugin commits, and RTK.
-  - The RTK pull request also updates the archive checksum from the
-    release's `checksums.txt`.
-  - Every update, major versions included, comes in one pull request.
-  - `renovate_config` checks `renovate.json` when it changes.
-- **OBS**: `make install-obs` installs OBS and configures it from the host
-  (encoder, canvas, webcam, profiles, three scene collections). The virtual
-  camera works in Teams and Firefox, and obs-backgroundremoval blurs the
-  webcam background. A Firefox policy makes Firefox read cameras through
-  V4L2 at every start, whatever `prefs.js` says; turning the policy off
-  resets the preference.
-- **Pages**: the menu follows the Markdown tree, and every page gets SEO tags, a
-  canonical URL, a sitemap and a Gruvbox favicon. Settings live in
-  `scripts/ci/pages.json`.
+  - `make clean` removes backups, migration leftovers
+    (`RETIRED_SYSTEM_FILES`, `RETIRED_HOME_PATHS`), `.desktop` launchers whose
+    program, Wine prefix or Steam game is gone, and the Arch packages the
+    repository replaced (`RETIRED_PACKAGES`: `tlp`, `dunst`, `hyprshot`,
+    `hyprlauncher`, `spotify-launcher`, `gitea-cli`), after you type
+    `REMOVE`. `DRY_RUN=1` only lists. Launchers on an unmounted filesystem,
+    a removable medium or a missing Steam library are kept, and a package
+    another one requires stays installed.
+  - `make deploy` and `make check` take `HOST`, `TAGS`, `SKIP_TAGS` and
+    `BECOME_PASS=1`. New `plan`, `tags`, `tasks`, `verify`, `galaxy`,
+    `galaxy-force` and `pages` targets.
+- **OBS**: `make install-obs` (`make deploy TAGS=obs`) installs OBS and
+  configures it from the host: encoder, canvas, webcam, profiles and three
+  scene collections. The virtual camera works in Teams and Firefox, and
+  obs-backgroundremoval blurs the webcam background. A Firefox policy makes
+  Firefox read cameras through V4L2 at every start.
+- **Pages**: the menu follows the Markdown tree, with SEO tags, canonical
+  URLs, a sitemap, a Gruvbox theme menu and favicon (`scripts/ci/pages.json`).
 - **Razer**: a `21_steam` host with a Razer USB device gets OpenRazer
-  (`25_razer`); `packages_razer_detection: false` turns this off.
-- **Speech synthesis**: `20_apps` installs `speech-dispatcher` with the
-  `espeak-ng` voice, so Firefox can read pages aloud (Web Speech API, Reader
-  View narration) instead of reporting that Speech Dispatcher is missing.
-  The new `speech` role (tags `speech`, `dotfiles`) adds Piper neural voices
-  for French (`fr_FR-upmc-medium`, speaker jessica) and English
-  (`en_US-lessac-medium`), from a pinned revision checked with SHA-256;
-  espeak-ng keeps the other languages.
-  `20_apps` installs `piper-tts` (AUR), and the `packages` role adds the CUDA
-  onnxruntime variant when `09_nvidia_modern` is selected, the CPU one
-  otherwise.
-- **Steam**: `21_steam` sets `vm.dirty_ratio = 10` and
-  `vm.dirty_background_ratio = 5`.
-- **VPN**: `23_vpn` (`openfortivpn`) with SAML login, resolved DNS
-  and a Waybar toggle that needs no password. The gateway lives only in the
-  Vault. Once connected, the tooltip shows the tunnel address and uptime, the
-  rate over the last refresh and the total received and sent.
+  (`25_razer`), and `steam-optimize --dpi <N>` sets the mouse DPI per game.
+  `packages_razer_detection: false` turns the detection off.
+- **Renovate**, run from `pascal/renovate`, opens one Forgejo pull request per
+  update of the pinned versions: Ansible collections, Python requirements,
+  pre-commit hooks, GitHub Actions, CI images, Vim and Zsh plugins, and RTK
+  with its checksum.
+- **Screenshots**: `make screenshot` records an anonymised animated WebP demo
+  of the desktop, the menus, a notification and the lock screen, with made-up
+  figures, and saves each menu as a still for the README (`MENUS_DIR`).
+- **Speech synthesis**: `speech-dispatcher` with espeak-ng, so Firefox reads
+  pages aloud, plus Piper neural voices for French and English from a pinned,
+  checksummed revision (`speech` role). `piper-tts` uses the CUDA onnxruntime
+  with `09_nvidia_modern`, the CPU one otherwise. The Zsh `voice` function
+  speaks its arguments or standard input: `make && echo 'c est fini' | voice`.
+- **VPN**: `23_vpn` (`openfortivpn`) with SAML login, resolved DNS and a
+  Waybar toggle that needs no password. The gateway lives only in the Vault.
+  The tooltip shows the tunnel address, uptime, rate and totals.
 - **yay**: each Lua hook can be turned off from the environment
   (`YAY_ORPHAN_CHECK`, `YAY_PKGBUILD_SCAN`, `YAY_POST_INSTALL`,
-  `YAY_RECENT_UPDATE`), for example `YAY_RECENT_UPDATE=0 yay -Syu`.
+  `YAY_RECENT_UPDATE`).
 - **Zsh**: completion for commands that ship only a bash completion or only
   `--help`, fzf's `**<TAB>`, and a `zsh.tar.gz` package published by CI.
-  The `voice` function speaks its arguments or standard input through
-  speech-dispatcher, in French unless `-l` or `VOICE_LANG` says otherwise:
-  `make && echo 'c est fini' | voice`.
 
 ### Changed
 
-- **NVIDIA**: on a host whose installed kernels all have a prebuilt NVIDIA
-  module (`linux`, `linux-lts`), the `packages` role installs `nvidia-open` or
-  `nvidia-open-lts` instead of `nvidia-open-dkms`, which saves about 80 seconds
-  of build per kernel on each update. Any other kernel, such as `linux-zen`,
-  keeps DKMS, and a kernel image no package owns leaves the installed
-  packages alone. The role swaps the conflicting packages itself, in both
-  directions, puts the removed ones back if the install fails, and shows the
-  swap in `make plan`.
-- **Menus**: the application menu (`SUPER + D`) and the keybinding list
-  (`SUPER + F1`) open in Rofi with the look of the clipboard history
-  (`SUPER + SHIFT + V`): `~/.config/rofi/theme.rasi` holds the shared
-  palette, border and rows, and each menu only adds its own layout. A second
-  press closes either menu, and opening any rofi menu, the clipboard history
-  included, closes another one first (`~/.bin/rofi-toggle.sh`). Applications start through UWSM, terminal ones
-  with `uwsm app -T`. The rofi layer has no fade-in, since rofi starts cold at
-  each press.
-- **Screenshots**: `make screenshot` also shows the keybinding list and the
-  clipboard history in the demo, and saves each menu as a still
-  (`dist/menu-launcher.webp`, `menu-keybinds.webp`, `menu-clipboard.webp`,
-  `menu-logout.webp`; `MENUS_DIR` sets where, empty for none), shown in the
-  README. The demo clipboard is a throwaway cliphist database with fixed
-  entries.
-- **AI coding agents**: by default the `agent_cli` role only sets values.
-  Installing RTK with its hook (`agent_cli_rtk_enabled`) and removing MCP
-  servers (`agent_cli_claude_mcp_absent`) are opt-in, turned on for both
-  workstations in `group_vars/all/main.yml`, so a deploy here behaves as
-  before.
-- **File manager**: Luciole replaces Nautilus in Hyprland (`SUPER + E`).
-  `11_hyprland` installs `luciole` and `xdg-terminal-exec` for "Open in
-  terminal", `20_apps` installs `ffmpegthumbnailer` for video thumbnails. Two
-  files read only when `XDG_CURRENT_DESKTOP` is Hyprland,
-  `~/.config/hyprland-mimeapps.list` and
-  `~/.config/hyprland-xdg-terminals.list`, open folders in Luciole and pick
-  Alacritty, so a GNOME session keeps Nautilus for folders. Both ship a
-  D-Bus `org.freedesktop.FileManager1` service, though, and D-Bus keeps only
-  one for every session: "Show in folder" may open either. `20_apps` no
-  longer lists `nautilus`. GNOME's package group installs it and
-  `xdg-desktop-portal-gnome` requires it, so `make clean` does not retire it
-  and `packages_protected` now lists it: a reconcile never removes it.
-- **Dotfiles deployment speed**: `copy-directory.yml` compares all deployed
-  files with their source in one call (`dotfiles_stale_files`) and copies only
-  those whose content, mode or type differ. On an unchanged run, the 64 Zsh
-  files now take 4.1 s instead of 26.6 s (the `copy` module cost about 0.4 s
-  per file, even with nothing to do).
-- **Waybar power profiles**:
-  - One `custom/power-profile` module replaces `custom/lact-profile` and the
-    native `power-profiles-daemon` module. Each mode pairs a
-    power-profiles-daemon profile with a LACT GPU profile: `power-saver` with
-    `Adaptive`, `balanced` with `Auto`, `performance` with
-    `PreferMaximumPerformance`. A click moves to the next mode; scrolling
-    moves up or down and stops at either end.
-  - On AMD GPUs, `lact` now uses the `manual` performance level with the
-    `BOOTUP_DEFAULT` (`Auto`), `POWER_SAVING` (`Adaptive`) and
-    `3D_FULL_SCREEN` (`PreferMaximumPerformance`) power profile modes,
-    instead of the `auto` and `high` levels. `power-saver` really lowers the
-    GPU draw, and games stop holding maximum clocks in menus. Entries still on
-    the earlier defaults switch to the new ones and keep their fan curves.
-  - While a game runs, `steam-optimize` sets LACT to
-    `PreferMaximumPerformance` and holds the `performance` profile with
-    `powerprofilesctl launch` when CachyOS `game-performance` is missing.
-    Afterwards it restores the previous LACT profile, unless you picked
-    another one during the game.
-  - The module reads power-profiles-daemon with one `busctl` call instead of
-    two `powerprofilesctl` interpreters, which divides the CPU of a refresh by
-    three. It refreshes every minute, and at once when `steam-optimize`
-    changes the GPU profile.
+- **Ansible**: the playbooks reach the workstations over SSH and stop when the
+  target reports another hostname. Package groups are selected first,
+  `packages_action=plan` changes nothing, and only the `min` and `hardware`
+  facts are gathered. `site.yml` holds the OBS profile: `--tags obs` installs
+  OBS and nothing else. Only Arch Linux and CachyOS are supported.
+  `10_sre_devops` installs `forgejo-cli` (`fj`) instead of `tea`.
 - **CPU power**: power-profiles-daemon replaces auto-cpufreq on every
-  workstation, Intel and AMD.
-  - The new `27_power_profiles` group (in `packages_workstation_groups`)
-    installs `power-profiles-daemon` and `python-gobject`, which leave
-    `21_steam`.
-  - `cpu_power` enables power-profiles-daemon. Before that it stops,
-    disables and uninstalls any other CPU power manager, after asking
-    (`cpu_power_ppd_conflict_action`: `ask`, `remove` or `fail`). Check mode
-    reports the conflict instead of failing, and a package listed by a
-    selected group is never uninstalled. The gaming role uses the same tasks.
-  - `make clean` reports an `auto-cpufreq.service` still installed, says
-    what removes it, and deletes the `.wants` links it left behind.
-- **NVIDIA runtime D3**: on a detected hybrid laptop with `09_nvidia_modern`,
-  the `gpu` role writes `NVreg_DynamicPowerManagement=0x02` (fine-grained
-  runtime D3) to `/etc/modprobe.d/nvidia.conf` and stops and disables
-  `nvidia-persistenced.service`. The driver default left runtime D3
-  "Disabled by default" on an RTX A2000 Mobile, which idled at about 7 W.
-  `gpu_nvidia_runtime_d3: false` opts out. Reboot to apply; the initramfs is
-  regenerated.
-- **Upgrade notes**:
-  - Each target needs an SSH server, an entry in `ansible/inventory.yml` and
-    its settings in `ansible/host_vars/<hostname>.yml`. `host_vars/localhost.yml`,
-    the maps keyed by hostname, `vault_dotfiles_monitor_outputs` and
-    `vault.yml-example` are gone, and `packages_host_groups` is a list.
-  - Renamed variables (an old name is ignored): `system_dns_manage` to
-    `dns_manage`, `system_ipv6_enabled[_by_hostname]` to
-    `hardening_ipv6_enabled`, `system_power_manager_conflict_action` to
-    `gaming_power_manager_conflict_action`, `dotfiles_claude_statusline` to
-    `agent_cli_claude_statusline`, `dotfiles_hypridle_enabled_by_hostname` to
-    `dotfiles_hypridle_enabled`, `dotfiles_links` to `dotfiles_trees`,
-    `dotfiles_zsh_link_dest` to `dotfiles_zsh_dest`, `dotfiles_vim_plugins`
-    to `dotfiles_vim_pack_plugins` and `dotfiles_hypr_touch_output` to
-    `dotfiles_hypr_touch_monitor`.
-  - Removed: the `dotfiles_submodules`, `dotfiles_runtime`, `vim`,
-    `packages_select`, `packages_install`, `packages_reconcile`,
-    `pacman_config`, `makepkg_config`, `gpu_modules`, `amd_cpu_performance`,
-    `mako_reload` and `waybar_reload` tags, `PLAYBOOK=obs` (use `TAGS=obs`),
-    `ansible/obs.yml`, `dotfiles_update_vim_plugins`,
-    `dotfiles_plugin_managers`, `dotfiles_waybar_host_config`, `copy: false`
-    in `dotfiles_trees`, `ansible/backup.yml`, and Hyprland's
-    `hosts/<hostname>.lua`, `hosts/common.lua` and `is-host.sh`.
-  - Replace `Mic_Clean` with `voice.clean` or the default source.
-  - With Docker, `docker0` moves to `10.184.1.1/28`; restart
-    `docker.service`.
-  - Run `pre-commit install` again for the new pre-push hook.
-  - Once deployed, `~/.dotfiles` can be deleted.
-  - A host that sets its own `packages_protected` adds `nautilus` to it, or
-    a reconcile on a GNOME host skips every removal.
-- **Ansible**:
-  - The playbooks reach the workstations over SSH and stop when the target
-    reports another hostname.
-  - The `system` role is split into `lact`, `gaming`, `package_services`,
-    `docker`, `hardening`, `dns`, `vpn`, `gpu`, `cpu_power`,
-    `package_manager` and `agent_cli`.
-  - `site.yml` now holds the OBS profile that `ansible/obs.yml` used to run.
-    Passing only `--tags obs` installs OBS and nothing else; the profile runs
-    on Arch only, adds to the saved package selection and refuses to
-    reconcile.
-  - Each role has a single tag named after it, and the `system` and
-    `dotfiles` tags group several roles. `dotfiles_deploy` still runs the
-    `dotfiles` role on its own.
-  - Package groups are selected first, `packages_action=plan` changes
-    nothing, and only the `min` and `hardware` facts are gathered.
-  - `10_sre_devops` installs `forgejo-cli` (`fj`) instead of `tea`.
-  - With `21_steam`, `scx_loader.service` is masked so `ananicy-cpp` does not
-    run next to a sched-ext scheduler.
-  - Every role has a `meta/main.yml` and a README.
-- **Audio**:
-  - Nodes are named `voice.<name>`; the echo canceller and RNNoise are
-    WirePlumber smart filters on the default source.
-  - Monster, Helium and Metallic are dropped. Bluetooth enables every codec,
-    with adaptive LDAC.
-  - The echo canceller works in mono with a 1024-sample quantum
-    (`audio_quantum`) and no voice detection, which cuts its CPU use.
-  - The echo canceller reads the speaker monitor passively: with no sound
-    playing and nothing recording, the microphone, WebRTC, RNNoise and the
-    voice effects stay idle. They still run during any playback.
-- **Backup** (`backup.sh`):
-  - Broader exclusions (caches, runtimes, models, `*.qcow2`, sockets), and
-    symlinks are backed up.
-  - `/etc` no longer ends with status 23 on directory times and root-only host
-    keys.
-  - A missing or empty source is refused, and rsync stops at
-    `BACKUP_MAX_DELETIONS` deletions (default 1000; `--force-delete` lifts it).
-  - No dry run before each source, which halves the run time.
-  - `/etc` is read as root, so `shadow`, `sudoers.d`, VPN and libvirt configs
-    are saved too. The sudo password is asked once before any transfer,
-    `/etc` runs first, and the NAS keeps its owners and modes with
-    `--fake-super`. The `backup` alias passes `--force-delete`.
-  - A failed source no longer stops the other one, and the exit status is the
-    worst one. ssh runs in batch mode with keepalives.
-- **CI**:
-  - Python 3.14 with coverage's `sysmon` core. `run_unit_tests.py` spreads the
-    tests over workers from the previous durations, and the pip and Ansible
-    collection caches are kept.
-  - New `shell_tests` and `pages_tests` jobs. Test jobs skip
-    documentation-only changes on branches.
-  - `package_vim.sh` and `package_zsh.sh` are shared by GitLab and GitHub.
-    ansible-core is pinned to 2.22.0.
-  - A new commit on a branch cancels the test and lint jobs of its previous
-    pipeline (`interruptible`, `workflow:auto_cancel`), so they no longer
-    share the runner with the current one.
-- **DNS**: `/etc/resolv.conf` links to the resolved stub unless a VPN client
-  owns it; the old NetworkManager and dnsmasq files are backed up then
-  removed.
-- **Documentation**: one README per role, `ansible/PLAYBOOKS.md`, an Arch guide
-  aligned with the ArchWiki and CachyOS, and a README that opens with the
-  demo and lists every Hyprland shortcut. `QUICKSTART.md` (Quick start in the
-  Pages menu) goes from SSH access to the first deploy, with generic monitor
-  and GPU examples. The role READMEs follow the `ansible-galaxy role init`
-  template.
+  workstation (`27_power_profiles`). `cpu_power` removes any other CPU power
+  manager after asking (`cpu_power_ppd_conflict_action`).
+- **Power modes**: one Waybar module pairs each power-profiles-daemon profile
+  with a LACT GPU profile (`power-saver` with `Adaptive`, `balanced` with
+  `Auto`, `performance` with `PreferMaximumPerformance`). On AMD, LACT uses
+  the `manual` level with those power profile modes, so `power-saver` really
+  lowers the GPU draw. While a game runs, `steam-optimize` holds
+  `performance` and restores the previous profile afterwards. Without a
+  power-profiles-daemon that offers `performance`, the game runs with the
+  current profile.
+- **NVIDIA**:
+  - When every installed kernel has a prebuilt module (`linux`, `linux-lts`),
+    the `packages` role installs `nvidia-open` and `nvidia-open-lts` instead
+    of `nvidia-open-dkms`, which saves about 80 seconds of build per kernel on
+    each update. Another kernel such as `linux-zen` keeps DKMS. The role swaps
+    the conflicting packages in either direction, puts them back if the
+    install fails, and shows the swap in `make plan`.
+  - On a hybrid laptop, the `gpu` role enables fine-grained runtime D3
+    (`NVreg_DynamicPowerManagement=0x02`) and disables
+    `nvidia-persistenced`. An idle RTX A2000 Mobile drew about 7 W without
+    it. `gpu_nvidia_runtime_d3: false` opts out.
+- **makepkg**: builds use every CPU thread, run in the `/tmp` tmpfs, and
+  Fortran and Rust packages are built for the local CPU too.
+- **Audio**: nodes are named `voice.<name>`, and the echo canceller and
+  RNNoise are WirePlumber smart filters on the default source. The echo
+  canceller runs in mono with a 1024-sample quantum and no voice detection,
+  and stays idle while nothing plays or records. Monster, Helium and Metallic
+  are dropped. Bluetooth enables every codec, with adaptive LDAC.
+- **Backup** (`backup.sh`): `/etc` is read as root, first, with the sudo
+  password asked once, and the NAS keeps owners and modes (`--fake-super`).
+  Symlinks are backed up and the exclusions are broader. A missing or empty
+  source is refused, rsync stops at `BACKUP_MAX_DELETIONS` deletions (default
+  1000, `--force-delete` lifts it), and a failed source no longer stops the
+  other one. No dry run before each source, which halves the run time.
+- **CI**: Python 3.14, tests spread over workers from the previous durations,
+  new `shell_tests` and `pages_tests` jobs, and a new commit cancels the test
+  and lint jobs of the previous pipeline. ansible-core is pinned to 2.22.0.
 - **Dotfiles**:
   - `~/.vim`, the Zsh tree and the Hyprlock background are copied instead of
-    linked. A manifest lets the next deployment delete files the repository no
-    longer ships, unless they were edited.
-  - Vundle, tpm and the submodules are gone; Vim and Zsh plugins are cloned
-    at pinned commits.
+    linked. A manifest lets the next deployment delete files the repository
+    no longer ships, unless they were edited. Vim and Zsh plugins are cloned
+    at pinned commits instead of Vundle, tpm and submodules.
+  - Deployment compares all files with their source in one call and copies
+    only those that differ: an unchanged Zsh tree takes 4.1 s instead of
+    26.6 s.
   - Waybar, `hypridle.conf` and Hyprland `hosts/settings.lua` are rendered
     from `host_vars`. Portable machines get backlight and battery modules and
-    no blur.
-  - `dotfiles_icon_theme` (default `Papirus-Dark`) sets the icon theme.
-  - On a host without a Bluetooth controller, a managed
-    `~/.config/autostart/blueman.desktop` keeps the blueman applet from
-    starting. Once a deploy has shown it, it stays shown, even if the
-    controller is missing during a later run.
-    `dotfiles_bluetooth_autostart_always` shows it whatever the deploy finds.
-- **hypridle and hyprlock**:
-  - `hyprlock-carousel-idle.sh dpms|suspend` replaces the two carousel
-    scripts, and the media labels share one cached `playerctl` call.
-  - The lock screen keeps the wallpaper sharp and its center clear, with a
-    larger clock and the date below it at the top. The discreet password field
-    at the bottom turns yellow while checking or with Caps Lock and red on
-    failure, with the attempt count. The carousel lock screen gets the same
-    style.
-  - The audio visualizer computes 20 frames a second, the rate its label
-    shows, and cava stops computing after 2 seconds of silence.
-  - The artwork label cleans its cache only when it converts a cover, and
-    reads a plain `file://` URL without starting Python.
-- **Makefile**: `make deploy` and `make check` take `HOST`, `PLAYBOOK`,
-  `TAGS`, `SKIP_TAGS` and `BECOME_PASS=1`. New `plan`, `tags`, `tasks`,
-  `verify`, `galaxy` and `galaxy-force` targets. `PLAYBOOK` only accepts
-  `site`, and `make install-obs` now runs `make deploy TAGS=obs`.
-- **Pages**: Gruvbox colours with a theme menu, menus on hover, and URLs
-  without the `.md/index.html` suffix (old links no longer resolve).
+    no blur. `dotfiles_icon_theme` sets the icon theme.
+  - Without a Bluetooth controller, the blueman applet does not start
+    (`dotfiles_bluetooth_autostart_always` overrides it).
+- **Documentation**: one README per role, `ansible/PLAYBOOKS.md`,
+  `QUICKSTART.md` from SSH access to the first deploy, and an Arch guide
+  aligned with the ArchWiki and CachyOS.
+- **File manager**: Luciole replaces Nautilus in Hyprland (`SUPER + E`), with
+  `xdg-terminal-exec` for "Open in terminal" and `ffmpegthumbnailer` for video
+  thumbnails. A GNOME session keeps Nautilus for folders, but "Show in folder"
+  may open either, since D-Bus keeps one `FileManager1` service.
+- **Hyprlock**: a sharp wallpaper, a larger clock with the date at the top,
+  and a discreet password field that turns yellow while checking or with Caps
+  Lock and red on failure. The carousel lock screen gets the same style, and
+  `hyprlock-carousel-idle.sh dpms|suspend` replaces its two scripts.
+- **Pages**: URLs drop the `.md/index.html` suffix, so old links no longer
+  resolve.
 - **pre-commit**: the test hook runs before a push, so a coverage drop stops
   the push.
-- **Scripts**: `hypr-screenshot.sh` also records an anonymised animated WebP
-  demo of the desktop, the launcher, a notification, the logout menu and the
-  lock screen, with made-up system figures.
-- **Steam Optimize**:
-  - The mouse DPI is set per game with `--dpi <N>` (`[p]` in
-    `steam-optimize -i`) and ignored without `razer-cli`. GTA V needs `[p]`
-    once to keep 800 DPI.
-  - Gamescope no longer runs with `--force-grab-cursor`, so the pointer stays
-    visible and free in menus. Hyprland confines it to the game window only
-    while that window is fullscreen; `Super+F` frees it. Under Gamescope the
-    window stays fullscreen even in the game's own windowed mode. A game
-    profile can force the grab back with `"force_grab_cursor": True`.
-  - HDR during games only. When Hyprland reports the target monitor as HDR
-    capable, Gamescope gets `--hdr-enabled` (with `ENABLE_GAMESCOPE_WSI`,
-    `DXVK_HDR` and `PROTON_ENABLE_HDR`), and steam-optimize switches the
-    monitor to HDR (10-bit, SDR content at 250 nits) before the game starts.
-    The `hyprctl reload` at the end of the game puts it back in SDR, where the
-    desktop stays. Hyprland's automatic switch came too late: the window was
-    already tearing, and the driver rejects HDR changes in a tearing page
-    flip. `--no-hdr` or the `"no_hdr": True` profile key keeps a game in SDR.
-- **Waybar**:
-  - English only; the calendar weeks now start on Sunday.
-  - Every tooltip follows `Name: state`, details, then one line per click.
-    CPU, memory, battery, backlight and headset get their own tooltips, and
-    Bluetooth no longer shows MAC addresses.
-  - The power mode module polls every minute and the VPN module every
-    30 seconds, instead of every 5 seconds. The VPN module is shown only with
-    `23_vpn`.
-  - The volume and the headset battery move to the right end, just left
-    of the tray. The headset shows `42%` plus the pulseaudio headset icon at the
-    same size, instead of `HS 42%`.
-- **wlogout** (`SUPER + Delete`):
-  - The menu is a centered 3x2 grid (lock, logout, reboot on top; carousel,
-    suspend, shutdown below) instead of filling the screen, in Gruvbox colours
-    imported from Waybar. Hover fills the button in blue, red for reboot and
-    shutdown; keyboard focus gets a blue border.
-  - Logout runs `uwsm stop`, with `hl.dsp.exit()` as fallback. The keys are
-    unchanged (`l`, `c`, `t`, `u`, `r`, `s`).
-  - `SUPER + Delete` closes only wlogout (`pkill -x`).
-
-- **Services**: `package_services` disables `cups.service` and
-  `docker.service`, which their sockets already start on demand, and
-  `fwupd-refresh.timer`, which kept `fwupd` resident. Run `fwupdmgr refresh`
-  by hand before an update check. `cups.path` stays enabled, so jobs queued
-  before a reboot still print. `package_services_kept_enabled` keeps a unit,
-  such as `docker.service` for containers that must start at boot.
-  PadsP5560 keeps `docker.service`.
-- **Wallpaper**: `awww.sh` blurs the background on an image reduced to keep a
-  3-pixel sigma, then enlarges it: a render costs about five times less CPU
-  for the same picture. Earlier renders are made again once.
+- **Services**: `package_services` disables `cups.service`, `docker.service`
+  (their sockets start them on demand) and `fwupd-refresh.timer`; run
+  `fwupdmgr refresh` by hand before an update check.
+  `package_services_kept_enabled` keeps a unit enabled, as PadsP5560 does
+  for `docker.service`.
+- **Steam Optimize**: Gamescope no longer grabs the cursor, so the pointer
+  stays free in menus; Hyprland confines it only while the game window is
+  fullscreen. HDR is on during games only: when the monitor supports it,
+  steam-optimize switches it to HDR before the game and back to SDR after.
+  `--no-hdr` or `"no_hdr": True` keeps a game in SDR.
+- **Steam**: `21_steam` sets `vm.dirty_ratio = 10` and
+  `vm.dirty_background_ratio = 5`, masks `scx_loader.service` so
+  `ananicy-cpp` does not run next to a sched-ext scheduler.
+- **Wallpaper**: `awww.sh` blurs a reduced image and enlarges it, which costs
+  about five times less CPU for the same picture.
+- **Waybar**: English only, weeks start on Sunday, and every tooltip follows
+  `Name: state`, details, then one line per click. The volume and headset
+  battery move next to the tray. Power mode and VPN poll every minute and
+  every 30 seconds instead of every 5 seconds.
+- **wlogout** (`SUPER + Delete`): a centered 3x2 grid in Gruvbox colours,
+  logout through `uwsm stop`, and a second press closes it.
 
 ### Removed
 
-- **Unused packages**: `01_base` no longer installs `exo`, `xarchiver`,
-  `rkhunter`, `plocate` (whose database was never updated), `xclip` and the
-  X11 tools `xorg-server`, `xorg-xinit`, `xorg-xbacklight`, `xorg-xdpyinfo`
-  and `xorg-xwininfo`. `11_hyprland` no longer installs `hyprpwcenter`,
-  `hyprsysteminfo` and `nwg-displays`. A reconcile uninstalls them only where
-  the role installed them. On a host that had them before the role kept its
-  package state, remove them with `pacman -Rs`, after
-  `pacman -D --asexplicit xorg-xrdb`: `xorg-xinit` pulled it in and `01_base`
-  still lists it.
-- **Hyprlauncher**: no longer installed nor started at login, along with
-  `~/.config/hypr/hyprlauncher.conf` and its restart handler. `make clean`
-  uninstalls the package (`RETIRED_PACKAGES`). The running daemon stays until
-  the next login.
-- **Debian, Ubuntu and Fedora**: the playbook stops on any distribution other
-  than Arch Linux and CachyOS. Their package lists, the `apt` and generic
-  package tasks and the removal without a transaction preview are gone, and
-  the roles declare Arch Linux only. `audio_rnnoise_enabled` defaults to
-  `true`.
-- **More compatibility code**: `lact` no longer renames the `Balance`,
-  `Silence`, `Performance` and `Jeux-perf` profiles, no longer recognizes the
-  AMD values of earlier releases, and no longer repairs the case of GPU IDs
-  (LACT writes them as it lists them; settings for a GPU it does not list
-  still stop the run). `obs` clears only the Firefox preference it writes
-  (`user` status). `dotfiles_obsolete_user_unit_links` and the Makefile names
-  `ANSIBLE_BACKUP_ROOT`, `ansible-backup-ls` and `ansible-backup-rm` are gone:
-  use `CLEAN_ROOT` and `make clean`.
-  Two effects on a host not deployed since the matching change: an AMD entry
-  with the fixed mode indexes of an earlier release, on a GPU that has lost
-  the mode, is now kept as a user choice; and a Firefox entry
-  `{"Value": false}` without `Status` stays when the camera policy is turned
-  off.
-- **Leftovers of earlier versions**: the roles no longer remove them.
-  `make clean` does, once you type `REMOVE` (`RETIRED_SYSTEM_FILES` and
-  `RETIRED_HOME_PATHS` in `scripts/clean_obsolete.py`).
-- **Migration code**, now that every host runs the current layout. The roles
-  no longer look for, back up or remove what earlier versions left:
-  - `dns`: the dnsmasq relay, its NetworkManager profiles and the legacy
-    `conf.d` files (`dns_relay_files`, `dns_legacy_files`,
-    `dns_unit_directory`), and `dist/arch/dns-migration.md`. The policy no
-    longer needs `nmcli`.
-  - `dotfiles`: `.vim` and Zsh links into a clone
-    (`dotfiles_legacy_link_root`), the per-host Waybar link, and the Vundle and
-    tpm leftovers (`dotfiles_retired_plugin_paths`, the
-    `dotfiles_retired_plugins` module). A link at a managed path is now backed
-    up to `.bak` like any other conflict.
-  - `hardening`, `gpu`, `obs`, `power_save` and `cpu_power`: sysctl, modprobe
-    and systemd files written under earlier names
-    (`power_save_legacy_modprobe_paths`).
-- **wlogout**: the hibernate button (no host configures a resume device) and
-  the `*-hover.png` icons, which were copies of the normal ones.
-- **Zsh**: unused `spectrum`, `termite`, `archive` and `github` code; the
-  deployment removes it from the home.
+- **Debian, Ubuntu and Fedora** support, with their package lists and tasks.
+- **Hyprlauncher**, replaced by the Rofi menu. `make clean` uninstalls it.
+- **Unused packages**: `exo`, `xarchiver`, `rkhunter`, `plocate`, `xclip`, the
+  X11 tools (`xorg-server`, `xorg-xinit`, `xorg-xbacklight`, `xorg-xdpyinfo`,
+  `xorg-xwininfo`), `hyprpwcenter`, `hyprsysteminfo` and `nwg-displays`. A
+  reconcile removes them only where the role installed them; elsewhere run
+  `pacman -D --asexplicit xorg-xrdb`, then `pacman -Rs`.
+- **Migration and compatibility code**: the roles no longer rename old LACT
+  profiles, repair GPU ID case, or remove files left by earlier versions
+  (dnsmasq relay, Vundle and tpm, links into a clone, old sysctl and modprobe
+  names). `make clean` removes the leftovers. On a host not deployed since
+  the matching change, an AMD LACT entry with old mode indexes is kept as a
+  user choice, and a Firefox entry `{"Value": false}` without `Status` stays.
+  The Makefile names `ANSIBLE_BACKUP_ROOT`, `ansible-backup-ls` and
+  `ansible-backup-rm` are gone: use `CLEAN_ROOT` and `make clean`.
+- **wlogout**: the hibernate button and the duplicate hover icons.
+- **Zsh**: unused `spectrum`, `termite`, `archive` and `github` code.
 
 ### Fixed
 
-- **vault-toggle**: a `vault_password_file` or `vault_identity_list` set in
-  `ansible.cfg` is no longer missed at random. `grep -q` read the
-  `ansible-config` output through a pipe, and under `pipefail` the SIGPIPE
-  that `ansible-config` could get after the match made the check fail, so the
-  script asked for the password or used another file. ShellCheck 0.12 reports
-  this pattern (SC2337).
-- **AI coding agents**:
-  - `agent_cli` no longer prints `~/.claude/settings.json` or `~/.claude.json`
-    with `-v` or `--diff`, so OTEL credentials in `env` stay out of the
-    output.
-  - A string in `permissions.deny` or `hooks.PreToolUse` now stops the play
-    with the type error. Jinja treats a string as a sequence, so the check
-    passed and only the merge failed.
-- **Review findings**:
-  - `docker`: a host without the `docker` group is skipped instead of failing
-    on the `user` task.
-  - `dns`: `resolvectl query` runs before `resolv.conf` is linked to the stub,
-    so a resolved that does not answer leaves the host its resolver.
-  - `vpn`: the role stops before writing when `resolvconf` is not the
-    `systemd-resolvconf` link (`vpn_resolvconf_path`).
-  - `hardening`: a one-run `packages_group_selection` no longer turns off
-    IPv4 forwarding or the Steam settings of the host groups.
-  - `gpu`: the initramfs is regenerated at the end of the role, so a later
-    role that fails cannot leave it with the old module options.
-  - `obs`: `v4l2loopback` is loaded only when the running kernel has it; the
-    run reports that it loads at the next boot otherwise.
-  - `agent_cli`: the Codex configuration is read with the Python of the
-    managed host, not the one that runs `ansible-playbook`.
-  - `dotfiles`: existing parent directories such as `~/.config` keep their
-    mode; `init.zsh` keeps the `ZSH` that `.zshrc` sets; a Hyprlauncher that
-    ignores `SIGTERM` is killed instead of failing the play; the Waybar
-    backlight module names no device.
-  - `11_hyprland` installs `network-manager-applet` for the `nm-applet`
-    autostart entry.
-  - `make clean` finds the backups of `/etc/pam.d/login`.
-  - `make clean` keeps a link whose target is unreadable, on a filesystem
-    that is not mounted or on an unplugged medium; only a link whose target
-    is gone counts as broken.
-  - `packages`: a GPU of PCI class `0380` (display controller) is detected
-    like the `0300` and `0302` ones.
-  - `dns`: `dns_docker_bridge_ip` without a prefix length, or with a netmask,
-    is refused instead of being written to Docker's `bip`.
-  - `obs`: the webcam uses a 16:9 size when the camera offers a larger 4:3
-    one of the same width.
-  - A failed `mkinitcpio`, `dracut` or `makepkg` reports its output.
-  - A tag without a `CHANGELOG.md` section fails the release job instead of
-    publishing a placeholder.
 - **Ansible**:
   - Missing official packages go to pacman again instead of yay.
-  - No more `junk after the JSON data` or `PluginLoader` warnings.
+  - A GPU of PCI class `0380` is detected like `0300` and `0302`.
   - `bluetooth.service` is enabled only with a controller, broken user unit
-    links are removed, and `01_base` installs `libnewt` for `uwsm select`.
+    links are removed, and `01_base` installs `libnewt` for `uwsm select` and
+    `11_hyprland` `network-manager-applet` for `nm-applet`.
+  - A host without the `docker` group is skipped instead of failing.
+  - A one-run `packages_group_selection` no longer turns off IPv4 forwarding
+    or the Steam settings of the host groups.
+  - The initramfs is regenerated at the end of the `gpu` role, so a later
+    failure cannot leave the old module options in it. A failed `mkinitcpio`,
+    `dracut` or `makepkg` reports its output.
+  - Existing parent directories such as `~/.config` keep their mode, and
+    `init.zsh` keeps the `ZSH` that `.zshrc` sets.
+  - No more `junk after the JSON data` or `PluginLoader` warnings.
 - **Audio**: the echo canceller options match PipeWire 1.6, and a missing
   LADSPA plugin or a quote in a description no longer breaks PipeWire.
-- **Backup**: file names with non-ASCII characters, newlines or spaces are
+- **Backup**: `/etc` no longer ends with status 23 on directory times and
+  root-only host keys. File names with non-ASCII characters, newlines or spaces are
   decoded correctly, remote paths are validated and quoted, and temporary
   files are always removed.
-- **CI**: the Pages jobs install Markdown and Pygments from
-  `scripts/ci/pages-requirements.txt`, pinned to the Arch versions, so CI
-  renders the site like the local hooks.
-- **Documentation**: the install guide and the README tag table match the
-  current variables and tags.
-- **Hyprland**:
-  - The volume and brightness keys survive an audio deployment.
-  - Monitors are placed from relations (`right_of`, `above`, ...) and their
-    reported size, again on hotplug, which fixes a misplaced cursor and a
-    wrong resolution on some monitors.
-- **Kernel drop-ins**: managed files drop the `zz-` and `00-dotfiles-`
-  prefixes (`nvidia.conf`, `i915.conf`, `v4l2loopback.conf`,
-  `60-hardening.conf`, `70-bpf.conf`); `make clean` removes the old files.
-  Reboot afterwards, since the initramfs embeds `/etc/modprobe.d`.
-- **make clean**: works again with ansible-core 2.22, whose redacted Vault
-  values broke the inventory JSON.
+- **CI**: the Pages jobs install Markdown and Pygments pinned to the Arch
+  versions, and a tag without a `CHANGELOG.md` section fails the release job
+  instead of publishing a placeholder.
+- **Hyprland**: the volume and brightness keys survive an audio deployment,
+  and monitors are placed from relations and their reported size, again on
+  hotplug, which fixes a misplaced cursor and a wrong resolution.
+- **make clean** works with ansible-core 2.22, whose redacted Vault values
+  broke the inventory JSON.
 - **Pages**: every Markdown file is published, broken links fail the build,
   headings and code follow GitHub and CommonMark, and CDN files carry SRI
   hashes.
-- **Scripts**: `hypr-screenshot.sh` no longer runs the autostart in the live
-  session.
-- **Steam Optimize**:
-  - `workspace:N` finds the right monitor, `python-vdf` and `razer-cli` are
-    installed, and BattlEye profiles only set `PROTON_BATTLEYE_RUNTIME`.
-  - Without a power-profiles-daemon that offers `performance`, the launch no
-    longer goes through `game-performance` nor reports a `performance` hold it
-    does not get; the summary says the game runs with the current profile.
+- **Steam Optimize**: `workspace:N` finds the right monitor, and BattlEye
+  profiles only set `PROTON_BATTLEYE_RUNTIME`.
 - **SwayOSD**: the libinput backend is enabled, so the Caps Lock pop-up
   appears.
-- **Teams audio under load**: Electron apps no longer starve a Teams call.
-  `rtkit` replaces `realtime-privileges`, and
+- **Teams audio under load**: `rtkit` replaces `realtime-privileges`, and
   `/etc/security/limits.d/90-no-negative-nice.conf` caps the user's nice value
-  at 0 (the role creates `limits.d` if needed). Log out of every session or
-  reboot to apply it. A reconcile offers to remove `realtime-privileges`, or
-  run `sudo pacman -Rs realtime-privileges`.
+  at 0, so Electron apps no longer starve a call. Log out or reboot to apply
+  it; a reconcile offers to remove `realtime-privileges`.
 - **tmux**: true colour works again.
-- **Waybar**: clicking a workspace switches to it again (`ext/workspaces`),
-  and the recording, LACT and Bluetooth tooltips handle special characters,
-  missing profiles and a blocked adapter.
-- **Wi-Fi power saving**: `power_save` no longer forces `iwlwifi` power saving,
-  which crashed some Intel firmwares and broke DNS over Wi-Fi.
-  `power_save_wifi: true` restores it, and a module configured by another
-  `/etc/modprobe.d` file is left alone. Reboot to drop the stale options.
+- **Waybar**: clicking a workspace switches to it again, and the Bluetooth
+  tooltip handles special characters and a blocked adapter without showing
+  MAC addresses.
 - **Zsh**: plugin completions are registered, host completion follows ssh
   `Include`s, and `.zcompdump` is rebuilt once a day or when `fpath` changes.
 
