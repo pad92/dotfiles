@@ -8,6 +8,50 @@
     - packages_upgrade_system | bool
     - packages_arch_repository | default([]) | length > 0
 
+# install.yml plans the NVIDIA swap in either direction (see the comment
+# there). The new packages are downloaded first so that the window without a
+# module stays short, and the removed ones are put back if the install fails.
+- name: Swap the NVIDIA kernel module packages
+  when: packages_nvidia_swap | default({}) | length > 0
+  block:
+    - name: Download the NVIDIA module packages to install
+      ansible.builtin.command:
+        argv: "{{ ['pacman', '-Sw', '--noconfirm', '--']
+          + packages_nvidia_swap.install }}"
+      changed_when: false
+
+    - name: Remove the conflicting NVIDIA module packages
+      ansible.builtin.command:
+        argv: "{{ ['pacman', '-R', '--noconfirm', '--']
+          + packages_nvidia_swap.remove }}"
+      changed_when: true
+
+    - name: Install the NVIDIA module packages
+      ansible.builtin.command:
+        argv: "{{ ['pacman', '-S', '--noconfirm', '--needed', '--']
+          + packages_nvidia_swap.install }}"
+      changed_when: true
+  rescue:
+    # An AUR package (nvidia-open-dkms-git) cannot come back from the
+    # repositories: the message then says so.
+    - name: Put the removed NVIDIA module packages back
+      ansible.builtin.command:
+        argv: "{{ ['pacman', '-S', '--noconfirm', '--needed', '--']
+          + packages_nvidia_swap.remove }}"
+      register: packages_nvidia_restore
+      changed_when: packages_nvidia_restore.rc == 0
+      failed_when: false
+
+    - name: Report the failed NVIDIA module swap
+      ansible.builtin.fail:
+        msg: >-
+          Replacing {{ packages_nvidia_swap.remove | join(', ') }} with {{
+          packages_nvidia_swap.install | join(', ') }} failed. {{
+          'The removed packages are installed again.'
+          if packages_nvidia_restore.rc == 0 else
+          'Reinstalling the removed packages failed too: install them by hand
+          before rebooting.' }} Check the pacman output above.
+
 - name: Install selected packages from Arch repositories
   community.general.pacman:
     name: '{{ packages_arch_repository }}'

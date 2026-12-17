@@ -35,6 +35,14 @@ packages_onnxruntime_cuda_group: 09_nvidia_modern
 packages_onnxruntime_variants:
   cuda: [onnxruntime-opt-cuda, python-onnxruntime-opt-cuda]
   cpu: [onnxruntime-cpu, python-onnxruntime-cpu]
+# NVIDIA kernel module. The DKMS package builds for every installed kernel,
+# which takes minutes per kernel on each update. When every installed kernel
+# package has a prebuilt module here, those replace the DKMS package; they
+# conflict with it, so one unmapped kernel (linux-zen, linux-cachyos) keeps DKMS.
+packages_nvidia_dkms_package: nvidia-open-dkms
+packages_nvidia_prebuilt_modules:
+  linux: nvidia-open
+  linux-lts: nvidia-open-lts
 packages_gaming_required_packages:
   - ananicy-cpp
   - power-profiles-daemon

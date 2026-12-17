@@ -132,6 +132,83 @@ def dkms_kernel_headers(desired: Any, kernel_package: Any) -> list[str]:
     return [f"{kernel_package}-headers"]
 
 
+def _prebuilt_names(names: Any, prebuilt: Mapping[str, Any]) -> list[str]:
+    """Return the valid names of names that are prebuilt NVIDIA module packages."""
+    if not isinstance(names, list):
+        return []
+    modules = {module for module in prebuilt.values() if valid_package_name(module)}
+    return sorted({name for name in names if name in modules})
+
+
+def nvidia_prebuilt_packages(
+    desired: Any,
+    dkms_package: Any,
+    kernel_packages: Any,
+    prebuilt: Any,
+    installed: Any = None,
+) -> list[str]:
+    """Return the desired list with the NVIDIA DKMS package swapped for prebuilt ones.
+
+    A prebuilt module package (nvidia-open for linux, nvidia-open-lts for
+    linux-lts) conflicts with the DKMS package, so the two cannot be mixed: the
+    swap happens only when every installed kernel package has a prebuilt module.
+    A kernel list that names an unmapped kernel (linux-zen) or holds an invalid
+    name keeps the DKMS package, which builds for every kernel.
+
+    kernel_packages is None (or empty) when the kernels could not be identified,
+    for example a kernel image that no package owns. The NVIDIA packages already
+    installed then stay: installed lists the prebuilt modules found on the host,
+    and only positive evidence moves a host from one kind to the other.
+    """
+    if not isinstance(desired, list):
+        return []
+    if not valid_package_name(dkms_package) or dkms_package not in desired:
+        return desired
+    if not isinstance(prebuilt, Mapping):
+        return desired
+    kept = [name for name in desired if name != dkms_package]
+    if not isinstance(kernel_packages, list) or not kernel_packages:
+        current = _prebuilt_names(installed, prebuilt)
+        return sorted(set(kept) | set(current)) if current else desired
+    modules = []
+    for kernel in kernel_packages:
+        module = prebuilt.get(kernel) if valid_package_name(kernel) else None
+        if not valid_package_name(module):
+            return desired
+        modules.append(module)
+    return sorted(set(kept) | set(modules))
+
+
+def nvidia_module_swap(
+    desired: Any,
+    dkms_package: Any,
+    prebuilt: Any,
+    dkms_provider: Any,
+    installed: Any,
+) -> dict[str, list[str]]:
+    """Return the NVIDIA packages to remove and install, or {} when none conflict.
+
+    pacman refuses the conflict between the DKMS package and the prebuilt
+    modules under --noconfirm, so the role swaps them itself, in both
+    directions. dkms_provider is the installed package that satisfies the DKMS
+    name (nvidia-open-dkms or an AUR variant such as nvidia-open-dkms-git);
+    installed lists the prebuilt modules on the host.
+    """
+    if not isinstance(desired, list) or not isinstance(prebuilt, Mapping):
+        return {}
+    if not valid_package_name(dkms_package):
+        return {}
+    wanted = _prebuilt_names(desired, prebuilt)
+    current = _prebuilt_names(installed, prebuilt)
+    if dkms_package in desired:
+        if current:
+            return {"remove": current, "install": [dkms_package]}
+        return {}
+    if wanted and valid_package_name(dkms_provider) and dkms_provider not in wanted:
+        return {"remove": [dkms_provider], "install": wanted}
+    return {}
+
+
 def onnxruntime_variant_packages(
     desired: Any,
     selected: Any,
@@ -561,6 +638,8 @@ class FilterModule:
             "usb_vendor_present": usb_vendor_present,
             "add_detected_group": add_detected_group,
             "dkms_kernel_headers": dkms_kernel_headers,
+            "nvidia_prebuilt_packages": nvidia_prebuilt_packages,
+            "nvidia_module_swap": nvidia_module_swap,
             "onnxruntime_variant_packages": onnxruntime_variant_packages,
             "recorded_package_groups": recorded_package_groups,
             "parse_package_state_json": parse_package_state_json,

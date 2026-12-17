@@ -299,6 +299,21 @@ class ArchPackageGroupTests(unittest.TestCase):
         self.assertEqual(len(cpu), 2)
         self.assertFalse(set(cuda) & set(cpu))
 
+    def test_nvidia_dkms_package_is_listed_and_distinct_from_prebuilt_modules(self):
+        defaults = yaml.safe_load(
+            (PACKAGE_VARS.parents[1] / "defaults/main.yml").read_text(encoding="utf-8")
+        )
+        dkms = defaults["packages_nvidia_dkms_package"]
+        modules = defaults["packages_nvidia_prebuilt_modules"]
+        # The swap only acts on a package that a group actually selects.
+        self.assertIn(dkms, self.groups["09_nvidia_modern"])
+        self.assertNotIn(dkms, modules.values())
+        for module in modules.values():
+            with self.subTest(module=module):
+                self.assertFalse(
+                    any(module in packages for packages in self.groups.values())
+                )
+
     def test_default_groups_install_the_notification_font(self):
         font = next(
             line.split("=", 1)[1]

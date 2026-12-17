@@ -29,6 +29,8 @@ packages are built with `yay`.
 | `packages_onnxruntime_consumers`    | `[piper-tts]`                                                                                                 | Packages that need onnxruntime. When one is desired, the role adds an onnxruntime variant.                         |
 | `packages_onnxruntime_cuda_group`   | `09_nvidia_modern`                                                                                            | Group whose selection picks the CUDA variant; every other host gets the CPU one.                                   |
 | `packages_onnxruntime_variants`     | `{cuda: [onnxruntime-opt-cuda, python-onnxruntime-opt-cuda], cpu: [onnxruntime-cpu, python-onnxruntime-cpu]}` | Packages of each variant. They conflict with each other: a host that has the other variant gets a pacman conflict. |
+| `packages_nvidia_dkms_package`      | `nvidia-open-dkms`                                                                                            | NVIDIA DKMS package that prebuilt modules replace. See [NVIDIA kernel module](#nvidia-kernel-module).              |
+| `packages_nvidia_prebuilt_modules`  | `{linux: nvidia-open, linux-lts: nvidia-open-lts}`                                                            | Prebuilt module of each kernel package. One installed kernel without an entry keeps the DKMS package.              |
 | `packages_gaming_required_packages` | `[ananicy-cpp, power-profiles-daemon, python-gobject]`                                                        | Packages the `gaming` role checks before configuring services. `vars/cachyos.yml` adds two more.                   |
 | `packages_protected`                | `[nautilus]`                                                                                                  | Extra packages that removals never touch.                                                                          |
 
@@ -62,6 +64,37 @@ make deploy BECOME_PASS=1 ANSIBLE_ARGS="-e '{\"packages_group_selection\":[\"01_
 When a selected group installs a DKMS driver, the role adds the headers package
 that matches the running kernel. It finds it by asking pacman which package
 owns `/usr/lib/modules/<kernel>/vmlinuz`.
+
+### NVIDIA kernel module
+
+`09_nvidia_modern` lists `nvidia-open-dkms`, which builds the module for every
+installed kernel on each update: about 80 seconds per kernel on an
+i7-11850H. When every installed kernel package has an entry in
+`packages_nvidia_prebuilt_modules` (`linux` maps to `nvidia-open`, `linux-lts`
+to `nvidia-open-lts`), the role installs those prebuilt modules instead. They
+conflict with the DKMS package, so a single kernel without an entry, such as
+`linux-zen` or `linux-cachyos`, keeps DKMS for all of them. A kernel image
+that no package owns leaves the installed NVIDIA packages as they are: the
+copy that `kernel-modules-hook` keeps until the next boot is one.
+
+pacman refuses that conflict under `--noconfirm`, so the role swaps the
+packages itself before the main install, in both directions: installing
+`linux-zen` on a host with the prebuilt modules brings DKMS back on the next
+run. It downloads the new packages, removes the conflicting ones (whatever
+package provides `nvidia-open-dkms`, such as an AUR variant), then installs
+the new ones. If that last step fails, it reinstalls the removed packages and
+stops the run; an AUR package cannot come back that way and must be
+reinstalled by hand. `make plan` shows the swap under `nvidia_module_swap`.
+
+A prebuilt module targets one kernel version. Run the swap on an up-to-date
+system (`packages_upgrade_system: true`, or `pacman -Syu` first): after a
+partial upgrade, the module can target a kernel that is not installed, and
+the NVIDIA GPU is missing after the reboot. DKMS does not have that limit.
+
+The role never installs or removes kernels. To move from `linux-zen` to
+`linux`, install `linux` and `linux-headers` (other DKMS drivers such as
+`v4l2loopback-dkms` still need headers), remove `linux-zen` and
+`linux-zen-headers`, regenerate the boot loader menu, then run the role.
 
 ### Gaming packages
 

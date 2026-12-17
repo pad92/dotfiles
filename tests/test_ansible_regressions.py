@@ -306,6 +306,237 @@ if 'is-enabled' in args:
         defaults = yaml.safe_load((ROLES / "packages/defaults/main.yml").read_text())
         self.assertEqual(defaults["packages_razer_usb_vendor_id"], "1532")
 
+    def fake_pacman_play(self, script, tasks, variables):
+        """Run tasks against a fake pacman that logs its arguments."""
+        bin_dir = self.directory / "bin"
+        bin_dir.mkdir()
+        log = self.directory / "pacman.log"
+        log.touch()
+        pacman = bin_dir / "pacman"
+        pacman.write_text(f'#!/bin/sh\necho "$*" >> "{log}"\n{script}')
+        pacman.chmod(0o755)
+        defaults = yaml.safe_load((ROLES / "packages/defaults/main.yml").read_text())
+        play = [
+            {
+                "hosts": "localhost",
+                "connection": "local",
+                "gather_facts": False,
+                "vars": {
+                    "ansible_facts": {"os_family": "Archlinux"},
+                    "packages_selected_groups": ["09_nvidia_modern"],
+                    "packages_nvidia_dkms_package": defaults[
+                        "packages_nvidia_dkms_package"
+                    ],
+                    "packages_nvidia_prebuilt_modules": defaults[
+                        "packages_nvidia_prebuilt_modules"
+                    ],
+                    **variables,
+                },
+                "environment": {"PATH": f"{bin_dir}:{os.environ['PATH']}"},
+                "tasks": tasks,
+            }
+        ]
+        playbook = self.directory / "play.yml"
+        playbook.write_text(yaml.safe_dump(play))
+        result = run_playbook(
+            playbook,
+            cwd=ROOT,
+            env={
+                **os.environ,
+                "ANSIBLE_LOCAL_TEMP": str(self.directory / "ansible"),
+                "ANSIBLE_FILTER_PLUGINS": str(ROOT / "ansible/filter_plugins"),
+            },
+        )
+        return result, log.read_text().splitlines()
+
+    @staticmethod
+    def tasks_from(name, first, count):
+        tasks = yaml.safe_load((ROLES / f"packages/tasks/{name}").read_text())
+        start = [task["name"] for task in tasks].index(first)
+        return tasks[start : start + count]
+
+    def run_swap(self, swap, script="exit 0\n"):
+        return self.fake_pacman_play(
+            script,
+            self.tasks_from("apply.yml", "Swap the NVIDIA kernel module packages", 1),
+            {"packages_nvidia_swap": swap},
+        )
+
+    def test_nvidia_swap_downloads_then_removes_then_installs(self):
+        result, calls = self.run_swap(
+            {
+                "remove": ["nvidia-open-dkms"],
+                "install": ["nvidia-open", "nvidia-open-lts"],
+            }
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(
+            calls,
+            [
+                "-Sw --noconfirm -- nvidia-open nvidia-open-lts",
+                "-R --noconfirm -- nvidia-open-dkms",
+                "-S --noconfirm --needed -- nvidia-open nvidia-open-lts",
+            ],
+        )
+
+    def test_failed_nvidia_swap_puts_the_removed_packages_back(self):
+        # The install of nvidia-open-dkms fails; the prebuilt modules return.
+        script = '[ "$1 $5" = "-S nvidia-open-dkms" ] && exit 1\nexit 0\n'
+        result, calls = self.run_swap(
+            {
+                "remove": ["nvidia-open", "nvidia-open-lts"],
+                "install": ["nvidia-open-dkms"],
+            },
+            script,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(
+            calls[-1], "-S --noconfirm --needed -- nvidia-open nvidia-open-lts"
+        )
+        self.assertIn("The removed packages are installed again", result.stdout)
+
+    def test_unrecoverable_nvidia_swap_says_to_reinstall_by_hand(self):
+        # An AUR provider cannot come back from the repositories.
+        script = '[ "$1" = -S ] && exit 1\nexit 0\n'
+        result, calls = self.run_swap(
+            {"remove": ["nvidia-open-dkms-git"], "install": ["nvidia-open-lts"]}, script
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls[-1], "-S --noconfirm --needed -- nvidia-open-dkms-git")
+        self.assertIn("install them by hand", result.stdout)
+
+    def test_nvidia_swap_plan_reads_what_pacman_reports(self):
+        tasks = self.tasks_from(
+            "install.yml",
+            "Find the installed package that provides the NVIDIA DKMS module",
+            3,
+        )
+        # pacman -Qq resolves provides, as the real pacman does.
+        dkms_installed = (
+            'case "$3" in nvidia-open-dkms|nvidia-open) echo nvidia-open-dkms; exit 0;; esac\n'
+            "exit 1\n"
+        )
+        prebuilt_installed = (
+            '[ "$3" = nvidia-open-dkms ] && exit 1\n'
+            "echo nvidia-open; echo nvidia-open-lts; exit 0\n"
+        )
+        aur_installed = (
+            'case "$3" in nvidia-open-dkms|nvidia-open) echo nvidia-open-dkms-git; exit 0;; esac\n'
+            "exit 1\n"
+        )
+        cases = [
+            (
+                dkms_installed,
+                ["nvidia-open", "nvidia-open-lts"],
+                {
+                    "remove": ["nvidia-open-dkms"],
+                    "install": ["nvidia-open", "nvidia-open-lts"],
+                },
+            ),
+            (
+                prebuilt_installed,
+                ["nvidia-open-dkms"],
+                {
+                    "remove": ["nvidia-open", "nvidia-open-lts"],
+                    "install": ["nvidia-open-dkms"],
+                },
+            ),
+            (
+                aur_installed,
+                ["nvidia-open-lts"],
+                {"remove": ["nvidia-open-dkms-git"], "install": ["nvidia-open-lts"]},
+            ),
+            (dkms_installed, ["nvidia-open-dkms"], {}),
+        ]
+        for script, desired, expected in cases:
+            with self.subTest(desired=desired, expected=expected):
+                self.setUp()
+                result, _ = self.fake_pacman_play(
+                    script,
+                    tasks
+                    + [
+                        {
+                            "ansible.builtin.assert": {
+                                "that": ["packages_nvidia_swap == expected"]
+                            }
+                        }
+                    ],
+                    {"packages_desired": desired, "expected": expected},
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_nvidia_swap_runs_before_the_generic_install(self):
+        # The generic install would hit the pacman conflict under --noconfirm.
+        names = [
+            task["name"]
+            for task in yaml.safe_load((ROLES / "packages/tasks/apply.yml").read_text())
+        ]
+        self.assertLess(
+            names.index("Swap the NVIDIA kernel module packages"),
+            names.index("Install selected packages from Arch repositories"),
+        )
+
+    def test_prebuilt_nvidia_modules_need_every_kernel_mapped(self):
+        task = self.tasks_from(
+            "select.yml",
+            "Use prebuilt NVIDIA modules when every installed kernel has one",
+            1,
+        )[0]
+        defaults = yaml.safe_load((ROLES / "packages/defaults/main.yml").read_text())
+        desired = ["nvidia-open-dkms", "nvidia-utils", "v4l2loopback-dkms"]
+        prebuilt = [
+            "nvidia-open",
+            "nvidia-open-lts",
+            "nvidia-utils",
+            "v4l2loopback-dkms",
+        ]
+        # (owner lookup rc, owners, installed prebuilt modules, expected)
+        cases = [
+            (0, ["linux-lts", "linux", "linux"], [], prebuilt),
+            (
+                0,
+                ["linux-lts", "linux-zen"],
+                ["nvidia-open", "nvidia-open-lts"],
+                desired,
+            ),
+            (1, ["linux-lts"], [], desired),
+            # An unowned kernel image leaves the installed modules alone.
+            (1, ["linux-lts"], ["nvidia-open", "nvidia-open-lts"], prebuilt),
+        ]
+        plays = []
+        for index, (rc, owners, installed, expected) in enumerate(cases):
+            plays.append(
+                {
+                    "hosts": f"case{index}",
+                    "connection": "local",
+                    "gather_facts": False,
+                    "vars": {
+                        "ansible_facts": {"os_family": "Archlinux"},
+                        "packages_nvidia_dkms_package": defaults[
+                            "packages_nvidia_dkms_package"
+                        ],
+                        "packages_nvidia_prebuilt_modules": defaults[
+                            "packages_nvidia_prebuilt_modules"
+                        ],
+                        "packages_desired": desired,
+                        "packages_kernel_packages": {"rc": rc, "stdout_lines": owners},
+                        "packages_nvidia_prebuilt_installed": {
+                            "stdout_lines": installed
+                        },
+                        "expected": expected,
+                    },
+                    "tasks": [
+                        task,
+                        {
+                            "ansible.builtin.assert": {
+                                "that": ["packages_desired == expected"]
+                            }
+                        },
+                    ],
+                }
+            )
+        self.run_play(plays, ",".join(f"case{i}" for i in range(len(cases))) + ",")
+
     def test_swayosd_libinput_backend_is_enabled_with_hyprland(self):
         services = yaml.safe_load(
             (ROLES / "package_services/defaults/main.yml").read_text()

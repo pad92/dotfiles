@@ -59,6 +59,16 @@ argument_specs:
         type: dict
         description: >-
           onnxruntime packages of each variant, under the keys cuda and cpu.
+      packages_nvidia_dkms_package:
+        type: str
+        description: >-
+          NVIDIA DKMS package that prebuilt modules replace when every installed
+          kernel has one.
+      packages_nvidia_prebuilt_modules:
+        type: dict
+        description: >-
+          Prebuilt NVIDIA module package of each kernel package. The DKMS
+          package stays when an installed kernel has no entry.
       packages_gaming_required_packages:
         type: list
         elements: str

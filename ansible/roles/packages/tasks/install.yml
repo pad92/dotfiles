@@ -79,6 +79,47 @@
     - packages_missing | default([]) | length > 0
   tags: [yay]
 
+# The NVIDIA DKMS package and the prebuilt modules conflict, and pacman refuses
+# the conflict under --noconfirm: apply.yml swaps them before the main install.
+# pacman -T cannot see the swap, since nvidia-open-dkms provides nvidia-open.
+- name: Find the installed package that provides the NVIDIA DKMS module
+  ansible.builtin.command:
+    argv: [pacman, -Qq, --, '{{ packages_nvidia_dkms_package }}']
+  register: packages_nvidia_dkms_query
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when:
+    - ansible_facts['os_family'] == 'Archlinux'
+    - packages_selected_groups | length > 0
+    - packages_desired | intersect(packages_nvidia_prebuilt_modules.values() | list
+      + [packages_nvidia_dkms_package]) | length > 0
+  tags: [yay]
+
+- name: Find the installed prebuilt NVIDIA modules
+  ansible.builtin.command:
+    argv: "{{ ['pacman', '-Qq', '--']
+      + (packages_nvidia_prebuilt_modules.values() | list | unique | sort) }}"
+  register: packages_nvidia_prebuilt_query
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: packages_nvidia_dkms_query is not skipped
+  tags: [yay]
+
+- name: Plan the NVIDIA module swap
+  ansible.builtin.set_fact:
+    packages_nvidia_swap: >-
+      {{ packages_desired | nvidia_module_swap(
+          packages_nvidia_dkms_package, packages_nvidia_prebuilt_modules,
+          (packages_nvidia_dkms_query.stdout_lines | first)
+          if packages_nvidia_dkms_query.rc | default(1) == 0
+          and packages_nvidia_dkms_query.stdout_lines | default([]) | length > 0
+          else none,
+          packages_nvidia_prebuilt_query.stdout_lines | default([])) }}
+  when: packages_nvidia_dkms_query is not skipped
+  tags: [yay]
+
 - name: Require CachyOS gaming packages in configured repositories
   ansible.builtin.assert:
     that:
@@ -134,6 +175,7 @@
         '{{ packages_plan_graphics_removals | default([])
         }}'
       packages_requiring_multilib: '{{ packages_arch_missing_multilib | default([]) }}'
+      nvidia_module_swap: '{{ packages_nvidia_swap | default({}) }}'
       saved_state_valid: '{{ packages_state_valid }}'
   when: ansible_check_mode or packages_action == 'plan'
   tags: [yay]
