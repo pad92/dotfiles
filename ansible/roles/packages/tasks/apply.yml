@@ -8,68 +8,49 @@
     - packages_upgrade_system | bool
     - packages_arch_repository | default([]) | length > 0
 
-# pacman refuses the conflict between the NVIDIA DKMS package and the prebuilt
-# modules under --noconfirm, and resolves provides: pacman -T reports
-# nvidia-open as installed while nvidia-open-dkms provides it. The swap is then
-# done here, downloaded first so that the window without a module stays short,
-# and the DKMS package is put back if the prebuilt modules fail to install.
-- name: Find the NVIDIA DKMS package that prebuilt modules replace
-  ansible.builtin.command:
-    argv: [pacman, -Qq, --, '{{ packages_nvidia_dkms_package }}']
-  register: packages_nvidia_dkms_installed
-  changed_when: false
-  failed_when: false
-  when:
-    - ansible_facts['os_family'] == 'Archlinux'
-    - packages_nvidia_dkms_package not in packages_desired
-    - packages_desired | intersect(packages_nvidia_prebuilt_modules.values() | list)
-      | length > 0
-
-- name: Replace the NVIDIA DKMS package with prebuilt modules
-  when:
-    - packages_nvidia_dkms_package in
-      packages_nvidia_dkms_installed.stdout_lines | default([])
-  vars:
-    packages_nvidia_modules: >-
-      {{ packages_desired | intersect(packages_nvidia_prebuilt_modules.values()
-         | list) | sort }}
+# install.yml plans the NVIDIA swap in either direction (see the comment
+# there). The new packages are downloaded first so that the window without a
+# module stays short, and the removed ones are put back if the install fails.
+- name: Swap the NVIDIA kernel module packages
+  when: packages_nvidia_swap | default({}) | length > 0
   block:
-    - name: Download the prebuilt NVIDIA modules
+    - name: Download the NVIDIA module packages to install
       ansible.builtin.command:
-        argv: "{{ ['pacman', '-Sw', '--noconfirm', '--'] + packages_nvidia_modules }}"
+        argv: "{{ ['pacman', '-Sw', '--noconfirm', '--']
+          + packages_nvidia_swap.install }}"
       changed_when: false
 
-    - name: Remove the NVIDIA DKMS package
+    - name: Remove the conflicting NVIDIA module packages
       ansible.builtin.command:
-        argv:
-          [pacman, -R, --noconfirm, --, '{{ packages_nvidia_dkms_package }}']
+        argv: "{{ ['pacman', '-R', '--noconfirm', '--']
+          + packages_nvidia_swap.remove }}"
       changed_when: true
 
-    - name: Install the prebuilt NVIDIA modules
+    - name: Install the NVIDIA module packages
       ansible.builtin.command:
         argv: "{{ ['pacman', '-S', '--noconfirm', '--needed', '--']
-          + packages_nvidia_modules }}"
+          + packages_nvidia_swap.install }}"
       changed_when: true
   rescue:
-    - name: Put the NVIDIA DKMS package back
+    # An AUR package (nvidia-open-dkms-git) cannot come back from the
+    # repositories: the message then says so.
+    - name: Put the removed NVIDIA module packages back
       ansible.builtin.command:
-        argv:
-          [
-            pacman,
-            -S,
-            --noconfirm,
-            --needed,
-            --,
-            '{{ packages_nvidia_dkms_package }}',
-          ]
-      changed_when: true
+        argv: "{{ ['pacman', '-S', '--noconfirm', '--needed', '--']
+          + packages_nvidia_swap.remove }}"
+      register: packages_nvidia_restore
+      changed_when: packages_nvidia_restore.rc == 0
+      failed_when: false
 
     - name: Report the failed NVIDIA module swap
       ansible.builtin.fail:
         msg: >-
-          Installing {{ packages_nvidia_modules | join(', ') }} failed; {{
-          packages_nvidia_dkms_package }} is installed again. Check the pacman
-          output above and the installed kernels.
+          Replacing {{ packages_nvidia_swap.remove | join(', ') }} with {{
+          packages_nvidia_swap.install | join(', ') }} failed. {{
+          'The removed packages are installed again.'
+          if packages_nvidia_restore.rc == 0 else
+          'Reinstalling the removed packages failed too: install them by hand
+          before rebooting.' }} Check the pacman output above.
 
 - name: Install selected packages from Arch repositories
   community.general.pacman:

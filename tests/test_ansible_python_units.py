@@ -354,6 +354,55 @@ class PackageFilterTests(unittest.TestCase):
         legacy = ["nvidia-580xx-dkms"]
         self.assertEqual(swap(legacy, "nvidia-open-dkms", ["linux"], prebuilt), legacy)
         self.assertEqual(swap("bad", "nvidia-open-dkms", ["linux"], prebuilt), [])
+        # Unidentified kernels keep what is installed; known kernels decide.
+        installed = ["nvidia-open", "nvidia-open-lts", "nvidia-open-dkms", "bad name"]
+        for kernels in (None, []):
+            with self.subTest(kernels=kernels):
+                self.assertEqual(
+                    swap(desired, "nvidia-open-dkms", kernels, prebuilt, installed),
+                    ["nvidia-open", "nvidia-open-lts", "nvidia-utils"],
+                )
+                self.assertEqual(
+                    swap(desired, "nvidia-open-dkms", kernels, prebuilt, ["x"]), desired
+                )
+        self.assertEqual(
+            swap(
+                desired, "nvidia-open-dkms", ["linux", "linux-zen"], prebuilt, installed
+            ),
+            desired,
+        )
+
+    def test_nvidia_module_swap_goes_both_ways_and_only_on_conflict(self):
+        prebuilt = {"linux": "nvidia-open", "linux-lts": "nvidia-open-lts"}
+        plan = filters.nvidia_module_swap
+        both = ["nvidia-open", "nvidia-open-lts"]
+        self.assertEqual(
+            plan(both + ["jq"], "nvidia-open-dkms", prebuilt, "nvidia-open-dkms", []),
+            {"remove": ["nvidia-open-dkms"], "install": both},
+        )
+        self.assertEqual(
+            plan(both, "nvidia-open-dkms", prebuilt, "nvidia-open-dkms-git", []),
+            {"remove": ["nvidia-open-dkms-git"], "install": both},
+        )
+        self.assertEqual(
+            plan(["nvidia-open-dkms"], "nvidia-open-dkms", prebuilt, None, both),
+            {"remove": both, "install": ["nvidia-open-dkms"]},
+        )
+        for desired, provider, installed in [
+            (both, None, both),  # already prebuilt
+            (["nvidia-open-dkms"], "nvidia-open-dkms", []),  # already DKMS
+            (["nvidia-open-dkms"], None, ["nvidia-open-dkms"]),  # not a module name
+            (both, "bad name", []),
+            (["jq"], "nvidia-open-dkms", []),  # NVIDIA not selected
+        ]:
+            with self.subTest(desired=desired, provider=provider, installed=installed):
+                self.assertEqual(
+                    plan(desired, "nvidia-open-dkms", prebuilt, provider, installed), {}
+                )
+        self.assertEqual(plan("bad", "nvidia-open-dkms", prebuilt, None, []), {})
+        self.assertEqual(
+            plan(both, "nvidia-open-dkms", None, "nvidia-open-dkms", []), {}
+        )
 
     def test_filter_module_exports_every_filter(self):
         exported = filters.FilterModule().filters()
@@ -364,6 +413,7 @@ class PackageFilterTests(unittest.TestCase):
         self.assertIs(
             exported["nvidia_prebuilt_packages"], filters.nvidia_prebuilt_packages
         )
+        self.assertIs(exported["nvidia_module_swap"], filters.nvidia_module_swap)
         self.assertIs(
             exported["recorded_package_groups"], filters.recorded_package_groups
         )
@@ -376,7 +426,7 @@ class PackageFilterTests(unittest.TestCase):
         )
         # valid_package_name is a helper: no task or template calls it.
         self.assertNotIn("valid_package_name", exported)
-        self.assertEqual(len(exported), 16)
+        self.assertEqual(len(exported), 17)
         # Python helpers, called by other filters but never by a template.
         self.assertNotIn("parse_package_state", exported)
         self.assertNotIn("protected_package", exported)

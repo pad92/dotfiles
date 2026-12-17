@@ -74,12 +74,22 @@ i7-11850H. When every installed kernel package has an entry in
 to `nvidia-open-lts`), the role installs those prebuilt modules instead. They
 conflict with the DKMS package, so a single kernel without an entry, such as
 `linux-zen` or `linux-cachyos`, keeps DKMS for all of them. A kernel image
-that no package owns keeps DKMS too.
+that no package owns leaves the installed NVIDIA packages as they are: the
+copy that `kernel-modules-hook` keeps until the next boot is one.
 
 pacman refuses that conflict under `--noconfirm`, so the role swaps the
-packages itself before the main install: it downloads the prebuilt modules,
-removes `nvidia-open-dkms`, then installs them. If that last step fails, it
-installs `nvidia-open-dkms` again and stops the run.
+packages itself before the main install, in both directions: installing
+`linux-zen` on a host with the prebuilt modules brings DKMS back on the next
+run. It downloads the new packages, removes the conflicting ones (whatever
+package provides `nvidia-open-dkms`, such as an AUR variant), then installs
+the new ones. If that last step fails, it reinstalls the removed packages and
+stops the run; an AUR package cannot come back that way and must be
+reinstalled by hand. `make plan` shows the swap under `nvidia_module_swap`.
+
+A prebuilt module targets one kernel version. Run the swap on an up-to-date
+system (`packages_upgrade_system: true`, or `pacman -Syu` first): after a
+partial upgrade, the module can target a kernel that is not installed, and
+the NVIDIA GPU is missing after the reboot. DKMS does not have that limit.
 
 The role never installs or removes kernels. To move from `linux-zen` to
 `linux`, install `linux` and `linux-headers` (other DKMS drivers such as
