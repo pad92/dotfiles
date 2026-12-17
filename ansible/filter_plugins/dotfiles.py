@@ -132,6 +132,35 @@ def dkms_kernel_headers(desired: Any, kernel_package: Any) -> list[str]:
     return [f"{kernel_package}-headers"]
 
 
+def nvidia_prebuilt_packages(
+    desired: Any, dkms_package: Any, kernel_packages: Any, prebuilt: Any
+) -> list[str]:
+    """Return the desired list with the NVIDIA DKMS package swapped for prebuilt ones.
+
+    A prebuilt module package (nvidia-open for linux, nvidia-open-lts for
+    linux-lts) conflicts with the DKMS package, so the two cannot be mixed: the
+    swap happens only when every installed kernel package has a prebuilt module.
+    Any other case (an unknown kernel such as linux-zen, no kernel found, a
+    malformed argument) keeps the DKMS package, which builds for every kernel.
+    """
+    if not isinstance(desired, list):
+        return []
+    if not valid_package_name(dkms_package) or dkms_package not in desired:
+        return desired
+    if not isinstance(kernel_packages, list) or not kernel_packages:
+        return desired
+    if not isinstance(prebuilt, Mapping):
+        return desired
+    modules = []
+    for kernel in kernel_packages:
+        module = prebuilt.get(kernel) if valid_package_name(kernel) else None
+        if not valid_package_name(module):
+            return desired
+        modules.append(module)
+    kept = [name for name in desired if name != dkms_package]
+    return sorted(set(kept) | set(modules))
+
+
 def onnxruntime_variant_packages(
     desired: Any,
     selected: Any,
@@ -561,6 +590,7 @@ class FilterModule:
             "usb_vendor_present": usb_vendor_present,
             "add_detected_group": add_detected_group,
             "dkms_kernel_headers": dkms_kernel_headers,
+            "nvidia_prebuilt_packages": nvidia_prebuilt_packages,
             "onnxruntime_variant_packages": onnxruntime_variant_packages,
             "recorded_package_groups": recorded_package_groups,
             "parse_package_state_json": parse_package_state_json,

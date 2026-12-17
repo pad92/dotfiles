@@ -306,6 +306,142 @@ if 'is-enabled' in args:
         defaults = yaml.safe_load((ROLES / "packages/defaults/main.yml").read_text())
         self.assertEqual(defaults["packages_razer_usb_vendor_id"], "1532")
 
+    def nvidia_swap_play(self, fail_install):
+        """Run the real NVIDIA swap tasks of apply.yml against a fake pacman."""
+        tasks = yaml.safe_load((ROLES / "packages/tasks/apply.yml").read_text())
+        names = [task["name"] for task in tasks]
+        start = names.index(
+            "Find the NVIDIA DKMS package that prebuilt modules replace"
+        )
+        bin_dir = self.directory / "bin"
+        bin_dir.mkdir()
+        log = self.directory / "pacman.log"
+        pacman = bin_dir / "pacman"
+        pacman.write_text(
+            "#!/bin/sh\n"
+            f'echo "$*" >> "{log}"\n'
+            'if [ "$1" = -Qq ]; then echo nvidia-open-dkms; exit 0; fi\n'
+            f'if [ "$1" = -S ] && [ "$5" = nvidia-open ] && [ {int(fail_install)} = 1 ];'
+            " then exit 1; fi\n"
+            "exit 0\n"
+        )
+        pacman.chmod(0o755)
+        defaults = yaml.safe_load((ROLES / "packages/defaults/main.yml").read_text())
+        play = [
+            {
+                "hosts": "localhost",
+                "connection": "local",
+                "gather_facts": False,
+                "vars": {
+                    "ansible_facts": {"os_family": "Archlinux"},
+                    "packages_nvidia_dkms_package": defaults[
+                        "packages_nvidia_dkms_package"
+                    ],
+                    "packages_nvidia_prebuilt_modules": defaults[
+                        "packages_nvidia_prebuilt_modules"
+                    ],
+                    "packages_desired": [
+                        "nvidia-open",
+                        "nvidia-open-lts",
+                        "nvidia-utils",
+                    ],
+                },
+                "environment": {"PATH": f"{bin_dir}:{os.environ['PATH']}"},
+                "tasks": tasks[start : start + 2],
+            }
+        ]
+        playbook = self.directory / "play.yml"
+        playbook.write_text(yaml.safe_dump(play))
+        result = run_playbook(
+            playbook,
+            cwd=ROOT,
+            env={
+                **os.environ,
+                "ANSIBLE_LOCAL_TEMP": str(self.directory / "ansible"),
+                "ANSIBLE_FILTER_PLUGINS": str(ROOT / "ansible/filter_plugins"),
+            },
+        )
+        return result, log.read_text().splitlines()
+
+    def test_nvidia_swap_downloads_then_removes_dkms_then_installs_modules(self):
+        result, calls = self.nvidia_swap_play(fail_install=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(
+            calls,
+            [
+                "-Qq -- nvidia-open-dkms",
+                "-Sw --noconfirm -- nvidia-open nvidia-open-lts",
+                "-R --noconfirm -- nvidia-open-dkms",
+                "-S --noconfirm --needed -- nvidia-open nvidia-open-lts",
+            ],
+        )
+
+    def test_failed_nvidia_swap_reinstalls_the_dkms_package(self):
+        result, calls = self.nvidia_swap_play(fail_install=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls[-1], "-S --noconfirm --needed -- nvidia-open-dkms")
+        self.assertIn("nvidia-open-dkms is installed again", result.stdout)
+
+    def test_nvidia_swap_runs_before_the_generic_install(self):
+        # The generic install would hit the pacman conflict under --noconfirm.
+        names = [
+            task["name"]
+            for task in yaml.safe_load((ROLES / "packages/tasks/apply.yml").read_text())
+        ]
+        self.assertLess(
+            names.index("Replace the NVIDIA DKMS package with prebuilt modules"),
+            names.index("Install selected packages from Arch repositories"),
+        )
+
+    def test_prebuilt_nvidia_modules_need_every_kernel_mapped(self):
+        selection = yaml.safe_load((ROLES / "packages/tasks/select.yml").read_text())
+        task = next(
+            task
+            for task in selection
+            if task["name"]
+            == "Use prebuilt NVIDIA modules when every installed kernel has one"
+        )
+        defaults = yaml.safe_load((ROLES / "packages/defaults/main.yml").read_text())
+        desired = ["nvidia-open-dkms", "nvidia-utils", "v4l2loopback-dkms"]
+        cases = [
+            (
+                0,
+                ["linux-lts", "linux", "linux"],
+                ["nvidia-open", "nvidia-open-lts", "nvidia-utils", "v4l2loopback-dkms"],
+            ),
+            (0, ["linux-lts", "linux-zen"], desired),
+            (1, ["linux-lts"], desired),
+        ]
+        plays = []
+        for index, (rc, owners, expected) in enumerate(cases):
+            plays.append(
+                {
+                    "hosts": f"case{index}",
+                    "connection": "local",
+                    "gather_facts": False,
+                    "vars": {
+                        "packages_nvidia_dkms_package": defaults[
+                            "packages_nvidia_dkms_package"
+                        ],
+                        "packages_nvidia_prebuilt_modules": defaults[
+                            "packages_nvidia_prebuilt_modules"
+                        ],
+                        "packages_desired": desired,
+                        "packages_kernel_packages": {"rc": rc, "stdout_lines": owners},
+                        "expected": expected,
+                    },
+                    "tasks": [
+                        task,
+                        {
+                            "ansible.builtin.assert": {
+                                "that": ["packages_desired == expected"]
+                            }
+                        },
+                    ],
+                }
+            )
+        self.run_play(plays, ",".join(f"case{i}" for i in range(len(cases))) + ",")
+
     def test_swayosd_libinput_backend_is_enabled_with_hyprland(self):
         services = yaml.safe_load(
             (ROLES / "package_services/defaults/main.yml").read_text()

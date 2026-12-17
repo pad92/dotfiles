@@ -259,6 +259,42 @@
           packages_onnxruntime_cuda_group, packages_onnxruntime_variants)))
          | unique | sort }}
 
+# Prebuilt NVIDIA modules replace the DKMS package only when every installed
+# kernel has one: the packages conflict, so they cannot be mixed. A kernel
+# image pacman does not own keeps the DKMS package.
+- name: Find installed Arch kernel images for the NVIDIA module
+  ansible.builtin.find:
+    paths: /usr/lib/modules
+    patterns: vmlinuz
+    file_type: file
+    recurse: true
+    depth: 2
+  register: packages_kernel_images
+  when:
+    - ansible_facts['os_family'] == 'Archlinux'
+    - packages_nvidia_dkms_package in packages_desired
+
+- name: Find the packages that own the installed Arch kernels
+  ansible.builtin.command:
+    argv: "{{ ['pacman', '-Qqo', '--'] + (packages_kernel_images.files
+      | map(attribute='path') | sort) }}"
+  register: packages_kernel_packages
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when:
+    - packages_kernel_images.matched | default(0) > 0
+
+- name: Use prebuilt NVIDIA modules when every installed kernel has one
+  ansible.builtin.set_fact:
+    packages_desired: >-
+      {{ packages_desired | nvidia_prebuilt_packages(
+          packages_nvidia_dkms_package,
+          packages_kernel_packages.stdout_lines | unique | list,
+          packages_nvidia_prebuilt_modules) }}
+  when:
+    - packages_kernel_packages.rc | default(1) == 0
+
 # DKMS modules (NVIDIA, v4l2loopback) build only against installed headers of
 # the running kernel, which pacman reports as the owner of its vmlinuz.
 - name: Find the package that owns the running Arch kernel

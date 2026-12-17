@@ -8,6 +8,69 @@
     - packages_upgrade_system | bool
     - packages_arch_repository | default([]) | length > 0
 
+# pacman refuses the conflict between the NVIDIA DKMS package and the prebuilt
+# modules under --noconfirm, and resolves provides: pacman -T reports
+# nvidia-open as installed while nvidia-open-dkms provides it. The swap is then
+# done here, downloaded first so that the window without a module stays short,
+# and the DKMS package is put back if the prebuilt modules fail to install.
+- name: Find the NVIDIA DKMS package that prebuilt modules replace
+  ansible.builtin.command:
+    argv: [pacman, -Qq, --, '{{ packages_nvidia_dkms_package }}']
+  register: packages_nvidia_dkms_installed
+  changed_when: false
+  failed_when: false
+  when:
+    - ansible_facts['os_family'] == 'Archlinux'
+    - packages_nvidia_dkms_package not in packages_desired
+    - packages_desired | intersect(packages_nvidia_prebuilt_modules.values() | list)
+      | length > 0
+
+- name: Replace the NVIDIA DKMS package with prebuilt modules
+  when:
+    - packages_nvidia_dkms_package in
+      packages_nvidia_dkms_installed.stdout_lines | default([])
+  vars:
+    packages_nvidia_modules: >-
+      {{ packages_desired | intersect(packages_nvidia_prebuilt_modules.values()
+         | list) | sort }}
+  block:
+    - name: Download the prebuilt NVIDIA modules
+      ansible.builtin.command:
+        argv: "{{ ['pacman', '-Sw', '--noconfirm', '--'] + packages_nvidia_modules }}"
+      changed_when: false
+
+    - name: Remove the NVIDIA DKMS package
+      ansible.builtin.command:
+        argv:
+          [pacman, -R, --noconfirm, --, '{{ packages_nvidia_dkms_package }}']
+      changed_when: true
+
+    - name: Install the prebuilt NVIDIA modules
+      ansible.builtin.command:
+        argv: "{{ ['pacman', '-S', '--noconfirm', '--needed', '--']
+          + packages_nvidia_modules }}"
+      changed_when: true
+  rescue:
+    - name: Put the NVIDIA DKMS package back
+      ansible.builtin.command:
+        argv:
+          [
+            pacman,
+            -S,
+            --noconfirm,
+            --needed,
+            --,
+            '{{ packages_nvidia_dkms_package }}',
+          ]
+      changed_when: true
+
+    - name: Report the failed NVIDIA module swap
+      ansible.builtin.fail:
+        msg: >-
+          Installing {{ packages_nvidia_modules | join(', ') }} failed; {{
+          packages_nvidia_dkms_package }} is installed again. Check the pacman
+          output above and the installed kernels.
+
 - name: Install selected packages from Arch repositories
   community.general.pacman:
     name: '{{ packages_arch_repository }}'

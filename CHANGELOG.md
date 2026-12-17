@@ -143,6 +143,12 @@ Release history and changes planned for the next version.
 
 ### Changed
 
+- **NVIDIA**: on a host whose installed kernels all have a prebuilt NVIDIA
+  module (`linux`, `linux-lts`), the `packages` role installs `nvidia-open` or
+  `nvidia-open-lts` instead of `nvidia-open-dkms`, which saves about 80 seconds
+  of build per kernel on each update. Any other kernel, such as `linux-zen`,
+  keeps DKMS. The role swaps the conflicting packages itself and installs
+  `nvidia-open-dkms` again if the prebuilt modules fail to install.
 - **Menus**: the application menu (`SUPER + D`) and the keybinding list
   (`SUPER + F1`) open in Rofi with the look of the clipboard history
   (`SUPER + SHIFT + V`): `~/.config/rofi/theme.rasi` holds the shared

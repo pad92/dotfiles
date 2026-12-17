@@ -326,12 +326,44 @@ class PackageFilterTests(unittest.TestCase):
         )
         self.assertEqual(filters.changed_packages(None, after), [])
 
+    def test_nvidia_prebuilt_packages_replace_dkms_only_for_mapped_kernels(self):
+        prebuilt = {"linux": "nvidia-open", "linux-lts": "nvidia-open-lts"}
+        desired = ["nvidia-open-dkms", "nvidia-utils"]
+        swap = filters.nvidia_prebuilt_packages
+        self.assertEqual(
+            swap(desired, "nvidia-open-dkms", ["linux-lts", "linux"], prebuilt),
+            ["nvidia-open", "nvidia-open-lts", "nvidia-utils"],
+        )
+        self.assertEqual(
+            swap(desired, "nvidia-open-dkms", ["linux-lts"], prebuilt),
+            ["nvidia-open-lts", "nvidia-utils"],
+        )
+        # The prebuilt modules conflict with DKMS: one unmapped kernel keeps it.
+        for kernels, mapping in [
+            (["linux-lts", "linux-zen"], prebuilt),
+            ([], prebuilt),
+            (None, prebuilt),
+            (["bad name"], {"bad name": "nvidia-open"}),
+            (["linux"], {"linux": "bad name"}),
+            (["linux"], None),
+        ]:
+            with self.subTest(kernels=kernels, mapping=mapping):
+                self.assertEqual(
+                    swap(desired, "nvidia-open-dkms", kernels, mapping), desired
+                )
+        legacy = ["nvidia-580xx-dkms"]
+        self.assertEqual(swap(legacy, "nvidia-open-dkms", ["linux"], prebuilt), legacy)
+        self.assertEqual(swap("bad", "nvidia-open-dkms", ["linux"], prebuilt), [])
+
     def test_filter_module_exports_every_filter(self):
         exported = filters.FilterModule().filters()
         self.assertIs(
             exported["package_removal_candidates"], filters.package_removal_candidates
         )
         self.assertIs(exported["dkms_kernel_headers"], filters.dkms_kernel_headers)
+        self.assertIs(
+            exported["nvidia_prebuilt_packages"], filters.nvidia_prebuilt_packages
+        )
         self.assertIs(
             exported["recorded_package_groups"], filters.recorded_package_groups
         )
@@ -344,7 +376,7 @@ class PackageFilterTests(unittest.TestCase):
         )
         # valid_package_name is a helper: no task or template calls it.
         self.assertNotIn("valid_package_name", exported)
-        self.assertEqual(len(exported), 15)
+        self.assertEqual(len(exported), 16)
         # Python helpers, called by other filters but never by a template.
         self.assertNotIn("parse_package_state", exported)
         self.assertNotIn("protected_package", exported)
