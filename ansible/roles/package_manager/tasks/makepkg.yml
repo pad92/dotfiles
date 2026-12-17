@@ -26,9 +26,16 @@
     mode: '0644'
     content: |
       # Dotfiles makepkg overrides: tune local builds for this machine.
+      # The packaged makepkg.conf sets -mtune=generic, which a later
+      # -march=native does not override: -mtune=native is needed too.
       CFLAGS+=" -march=native -mtune=native"
       CXXFLAGS+=" -march=native -mtune=native"
-      MAKEFLAGS="-j$(( ($(nproc) + 1) / 2 ))"
+      FFLAGS+=" -march=native -mtune=native"
+      FCFLAGS+=" -march=native -mtune=native"
+      RUSTFLAGS+=" -C target-cpu=native"
+      MAKEFLAGS="-j$(nproc)"
+      # Build in the /tmp tmpfs (half of the RAM by default).
+      BUILDDIR=/tmp/makepkg
       OPTIONS+=( '!debug' )
   when:
     - ansible_facts['os_family'] == 'Archlinux'

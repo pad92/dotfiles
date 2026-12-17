@@ -35,12 +35,21 @@ When `/usr/bin/makepkg` exists, the role writes
 ```sh
 CFLAGS+=" -march=native -mtune=native"
 CXXFLAGS+=" -march=native -mtune=native"
-MAKEFLAGS="-j$(( ($(nproc) + 1) / 2 ))"
+FFLAGS+=" -march=native -mtune=native"
+FCFLAGS+=" -march=native -mtune=native"
+RUSTFLAGS+=" -C target-cpu=native"
+MAKEFLAGS="-j$(nproc)"
+BUILDDIR=/tmp/makepkg
 OPTIONS+=( '!debug' )
 ```
 
-Packages are built for the local CPU with half of the CPU threads and without
-separate debug packages. A package built this way may fail on a different CPU,
+C, C++, Fortran and Rust packages are built for the local CPU with every CPU
+thread, in the `/tmp` tmpfs, and without separate debug packages.
+`-mtune=native` is not redundant: the packaged `/etc/makepkg.conf` sets
+`-mtune=generic`, which a later `-march=native` keeps. The drop-in only appends
+to the packaged file, so leave `/etc/makepkg.conf` as pacman installs it. A
+build larger than the tmpfs (half of the RAM by default) fails; build such a
+package with `BUILDDIR=/var/tmp/makepkg makepkg`. A package built this way may fail on a different CPU,
 so do not copy it to another machine.
 
 ## Tags
