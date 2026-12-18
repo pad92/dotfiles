@@ -26,13 +26,39 @@
     mode: '0644'
     content: |
       # Dotfiles makepkg overrides: tune local builds for this machine.
-      # The packaged makepkg.conf sets -mtune=generic, which a later
-      # -march=native does not override: -mtune=native is needed too.
-      CFLAGS+=" -march=native -mtune=native"
-      CXXFLAGS+=" -march=native -mtune=native"
-      FFLAGS+=" -march=native -mtune=native"
-      FCFLAGS+=" -march=native -mtune=native"
-      RUSTFLAGS+=" -C target-cpu=native"
+      # Arch's makepkg.conf sets -mtune=generic, which a later -march=native
+      # does not override: -mtune=native is needed too. CachyOS already sets
+      # -march=native, so a flag is appended only when the last option of its
+      # kind (the one the compiler keeps) is not already native.
+      # CachyOS's fortran.conf leaves the Fortran flags unset: without a base,
+      # gfortran would build without optimisation.
+      : "${FFLAGS:=-O2 -pipe -fno-plt}"
+      : "${FCFLAGS:=$FFLAGS}"
+      for _var in CFLAGS CXXFLAGS FFLAGS FCFLAGS; do
+        for _opt in -march= -mtune=; do
+          # Tabs and newlines separate options too.
+          _last=" ${!_var-}"
+          _last=${_last//[[:space:]]/ }
+          if [[ $_last == *" $_opt"* ]]; then
+            _last=${_last##*" $_opt"}
+            _last=${_last%% *}
+          else
+            _last=
+          fi
+          [[ $_last == native ]] ||
+            printf -v "$_var" '%s %snative' "${!_var-}" "$_opt"
+        done
+      done
+      _last=" ${RUSTFLAGS-}"
+      _last=${_last//[[:space:]]/ }
+      if [[ $_last == *target-cpu=* ]]; then
+        _last=${_last##*target-cpu=}
+        _last=${_last%% *}
+      else
+        _last=
+      fi
+      [[ $_last == native ]] || RUSTFLAGS+=" -C target-cpu=native"
+      unset _var _opt _last
       MAKEFLAGS="-j$(nproc)"
       # Build in the /tmp tmpfs (half of the RAM by default).
       BUILDDIR=/tmp/makepkg
