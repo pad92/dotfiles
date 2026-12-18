@@ -128,7 +128,7 @@ renovate_config:
   stage: validate
   interruptible: true
   image:
-    name: ghcr.io/renovatebot/renovate:45.41.2
+    name: ghcr.io/renovatebot/renovate:45.43.2
     entrypoint: ['']
   rules:
     - if: $CI_COMMIT_TAG
