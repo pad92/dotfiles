@@ -4,6 +4,12 @@ Release history and changes planned for the next version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **makepkg**: Fortran packages are built with `-O2` again when the packaged
+  `fortran.conf` leaves `FFLAGS` unset, as on CachyOS. The native CPU flags are
+  no longer added twice when the packaged configuration already sets them.
+
 ## [v7.0.0](https://gitlab.com/pad92/dotfiles/-/releases/v7.0.0)
 
 ### Upgrade notes
