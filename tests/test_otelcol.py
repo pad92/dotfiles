@@ -222,6 +222,26 @@ class OtelcolConfigurationTests(unittest.TestCase):
         self.assertIn("Invalid collector settings", result.stdout)
         self.assertNotIn("secret", result.stdout + result.stderr)
 
+    def test_old_releases_are_removed(self):
+        # A version bump must not leave the binary of the previous release.
+        variables = self.enabled_variables()
+        current = self.work / "opt" / defaults()["otelcol_version"]
+        old = self.work / "opt" / "0.1.0"
+        for release in (current, old):
+            release.mkdir(parents=True)
+            (release / "otelcol-contrib").touch()
+        result = self.run_play(
+            [{"ansible.builtin.include_role": {"name": str(ROLE)}}],
+            variables,
+            "--check",
+            gather_facts=True,
+        )
+        self.assertRegex(result.stdout, r"failed=0\b")
+        removals = result.stdout.split("Remove the releases of other versions", 1)[1]
+        removals = removals.split("TASK [", 1)[0]
+        self.assertIn(f"(item={old})", removals)
+        self.assertNotIn(f"(item={current})", removals)
+
 
 if __name__ == "__main__":
     unittest.main()

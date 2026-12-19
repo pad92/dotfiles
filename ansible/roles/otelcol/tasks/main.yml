@@ -137,6 +137,23 @@
         force: '{{ ansible_check_mode }}'
       notify: Restart the OpenTelemetry Collector
 
+    # A version bump leaves the previous release behind, a binary of a few
+    # hundred MB.
+    - name: Find the releases of other versions
+      ansible.builtin.find:
+        paths: '{{ otelcol_install_dir }}'
+        file_type: directory
+        excludes: ['{{ otelcol_version }}']
+      register: otelcol_old_releases
+
+    - name: Remove the releases of other versions
+      ansible.builtin.file:
+        path: '{{ item.path }}'
+        state: absent
+      loop: '{{ otelcol_old_releases.files }}'
+      loop_control:
+        label: '{{ item.path }}'
+
     - name: Create the collector state directory
       ansible.builtin.file:
         path: '{{ otelcol_state_dir }}'

@@ -10,8 +10,9 @@ workstation shows up in the same dashboards (`host_name`, `system_*` metrics,
 
 - `otelcol_enabled: true` in the host's `host_vars`. The role is off by
   default.
-- The two endpoints and the HTTP Basic password of the host's account. Without
-  them the role reports what is missing and changes nothing.
+- The two endpoints and the ingest credentials in `vault_otelcol_auth` (see
+  [Credentials](#credentials)). Without them the role reports what is missing
+  and changes nothing.
 - Network access to GitHub for the first run of a release, to download it.
 - Privilege escalation (`become: true`).
 
@@ -68,13 +69,14 @@ the configuration or the task output.
 
 ## Behavior
 
-On an enabled host with endpoints and a password, the role:
+On an enabled host with endpoints and credentials, the role:
 
 1. Checks the settings: a supported architecture with a sha256 checksum,
    `https` endpoints, a DNS name for `otelcol_host_name`.
 2. Creates the system user, downloads the release archive once, checks its
    checksum, unpacks `otelcol-contrib` under
-   `<install dir>/<version>` and links it to `otelcol_binary_link`.
+   `<install dir>/<version>` and links it to `otelcol_binary_link`. The
+   directories of the other releases are removed.
 3. Writes `ingest.auth`, then `config.yaml`, which `otelcol-contrib validate`
    checks before it replaces the file.
 4. Writes `/etc/systemd/system/otelcol.service`, then enables and starts it.
