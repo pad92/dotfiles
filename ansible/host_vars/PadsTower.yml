@@ -4,6 +4,10 @@ packages_host_groups: "{{ packages_workstation_groups + ['21_steam'] }}"
 # Suspend after 1 h without input. The laptop leaves suspend to logind.
 dotfiles_hypridle_suspend_timeout: 3600
 
+# Ships the journal, /var/log and the host metrics to logs.home.lan and
+# metrics.home.lan, like the home.lan servers.
+otelcol_enabled: true
+
 # Highest refresh rate, for the ASUS gaming monitor.
 dotfiles_hypr_monitor_mode: highrr
 # Steam and games open on the ASUS gaming monitor.

@@ -130,6 +130,10 @@
     - role: time_sync
       when: packages_action | default('install') != 'plan'
       tags: [system, time_sync]
+    # Off unless the host sets otelcol_enabled; off, it stops the collector.
+    - role: otelcol
+      when: packages_action | default('install') != 'plan'
+      tags: [system, otelcol]
     - role: power_save
       when: packages_action | default('install') != 'plan'
       tags: [system, power_save]

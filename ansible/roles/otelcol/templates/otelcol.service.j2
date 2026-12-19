@@ -1,0 +1,22 @@
+# {{ ansible_managed }}
+[Unit]
+Description=OpenTelemetry Collector (host logs and metrics)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User={{ otelcol_user }}
+Group={{ otelcol_user }}
+ExecStart={{ otelcol_binary_link }} --config={{ otelcol_config_dir }}/config.yaml
+Restart=always
+RestartSec=10
+# Read every log file (Docker, /var/log owned by root) without running as
+# root.
+AmbientCapabilities=CAP_DAC_READ_SEARCH
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+NoNewPrivileges=true
+Environment=GOMEMLIMIT={{ otelcol_memory_limit_mib }}MiB
+MemoryMax={{ (otelcol_memory_limit_mib * 2.5) | int }}M
+
+[Install]
+WantedBy=multi-user.target

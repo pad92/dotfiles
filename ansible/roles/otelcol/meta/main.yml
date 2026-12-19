@@ -1,0 +1,14 @@
+---
+galaxy_info:
+  role_name: otelcol
+  author: pad
+  description: >-
+    Installs the OpenTelemetry Collector Contrib and ships the journal, the
+    log files and the host metrics over OTLP/HTTP.
+  license: Unlicense
+  min_ansible_version: '2.21'
+  platforms:
+    - name: ArchLinux
+      versions: [all]
+  galaxy_tags: [opentelemetry, observability, logs, metrics, systemd]
+dependencies: []
