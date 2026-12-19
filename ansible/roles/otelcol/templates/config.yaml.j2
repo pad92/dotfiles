@@ -1,0 +1,482 @@
+# {{ ansible_managed }}
+{% set otelcol_metrics_receivers = (['host_metrics'] if otelcol_host_metrics_enabled else [])
+     + (['host_metrics/process'] if otelcol_process_metrics_enabled else [])
+     + (['systemd'] if otelcol_systemd_metrics_enabled else []) %}
+{% set otelcol_metrics_processors = ['memory_limiter']
+     + (['filter/systemd'] if otelcol_systemd_metrics_enabled else [])
+     + (['filter/process', 'metrics_transform/process'] if otelcol_process_metrics_enabled else [])
+     + ['resource/host', 'batch'] %}
+{% set otelcol_metrics_wanted = otelcol_metrics_receivers | length > 0 %}
+# From the collector configuration of ns01.home.lan: each source of the
+# otelcol role switches its receiver, processors, exporter and pipeline.
+extensions:
+  # Read positions and export queue: nothing is resent or lost on a restart
+  # or while the endpoint is down.
+  file_storage:
+    directory: {{ otelcol_state_dir }}
+
+receivers:
+{% if otelcol_journald_enabled %}
+  # No directory: journalctl then reads the persistent (/var/log/journal) or
+  # volatile (/run/log/journal) journal, whichever the host keeps.
+  journald:
+    start_at: end
+    storage: file_storage
+{% endif %}
+{% if otelcol_file_logs_enabled %}
+  file_log/files:
+    include: ["/var/log/**/*.log", "/var/log/syslog", "/var/log/messages"]
+    exclude: ["/var/log/journal/**", "/var/log/otelcol/**"]
+    start_at: end
+    include_file_path: true
+    storage: file_storage
+    operators:
+      # Syslog lines (BusyBox syslogd, rsyslog) get the attributes Vector
+      # gives the syslog stream; routing/files sends them there.
+      - type: regex_parser
+        id: syslog_line
+        if: "body matches \"^[A-Z][a-z]{2} [ 0-9][0-9] [0-9]{2}:[0-9]{2}:[0-9]{2}\""
+        parse_from: body
+        parse_to: attributes.__syslog
+        regex: "^[A-Z][a-z]{2} [ 0-9][0-9] [0-9]{2}:[0-9]{2}:[0-9]{2} (?P<hostname>[^ ]+) (?:(?P<facility>[a-z0-9]+)\\.(?P<severity>[a-z]+) )?(?P<appname>[^\\[: ]+)(?:\\[(?P<procid>[0-9]+)\\])?: (?P<message>.*)$"
+        on_error: send_quiet
+      - type: move
+        if: "attributes.__syslog?.hostname != nil and attributes.__syslog.hostname != \"\""
+        from: attributes.__syslog.hostname
+        to: attributes.hostname
+      - type: move
+        if: "attributes.__syslog?.facility != nil and attributes.__syslog.facility != \"\""
+        from: attributes.__syslog.facility
+        to: attributes.facility
+      - type: move
+        if: "attributes.__syslog?.appname != nil and attributes.__syslog.appname != \"\""
+        from: attributes.__syslog.appname
+        to: attributes.appname
+      - type: move
+        if: "attributes.__syslog?.message != nil and attributes.__syslog.message != \"\""
+        from: attributes.__syslog.message
+        to: attributes.message
+      - type: add
+        if: 'attributes.__syslog?.procid != nil and attributes.__syslog.procid != ""'
+        field: attributes.procid
+        value: 'EXPR(int(attributes.__syslog.procid))'
+      - type: add
+        if: "attributes.__syslog?.severity == \"warn\""
+        field: attributes.__syslog.severity
+        value: "warning"
+      - type: add
+        if: "attributes.__syslog?.severity == \"error\""
+        field: attributes.__syslog.severity
+        value: "err"
+      - type: add
+        if: "attributes.__syslog?.severity == \"panic\""
+        field: attributes.__syslog.severity
+        value: "emerg"
+      # The text stays the syslog level ("info", "err"): it becomes the
+      # severity field, like Vector's. The number follows the level.
+      - type: severity_parser
+        if: 'attributes.__syslog?.severity != nil and attributes.__syslog.severity != ""'
+        parse_from: attributes.__syslog.severity
+        overwrite_text: false
+        on_error: send_quiet
+        mapping: {"debug": ["debug"], "info": ["info"], "info2": ["notice"], "warn": ["warning"], "error": ["err"], "error2": ["crit"], "error3": ["alert"], "fatal": ["emerg"]}
+      - type: remove
+        if: 'attributes.__syslog != nil'
+        field: attributes.__syslog
+{% endif %}
+{% if otelcol_docker_logs_enabled %}
+  # Each line: {"log": "...\n", "stream": "stdout", "time": "...", "attrs":
+  # {"tag": <name>, "com.docker.compose.project": ..., ...}}. attrs comes from
+  # the tag and labels log options of the Docker daemon; without them it is missing.
+  file_log/docker:
+    include: ["/var/lib/docker/containers/*/*-json.log"]
+    start_at: end
+    include_file_path: true
+    storage: file_storage
+    operators:
+      - type: json_parser
+        id: docker_record
+        timestamp:
+          parse_from: attributes.time
+          layout_type: gotime
+          layout: "2006-01-02T15:04:05.999999999Z07:00"
+      # Docker splits a line every 16 KiB; only the last piece ends in \n.
+      - type: recombine
+        id: docker_lines
+        combine_field: attributes.log
+        combine_with: ""
+        is_last_entry: 'attributes.log matches "\\n$"'
+        source_identifier: attributes["log.file.path"]
+        max_log_size: "1MiB"
+      - type: regex_parser
+        id: docker_container_id
+        parse_from: attributes["log.file.path"]
+        parse_to: attributes.__docker
+        regex: '/(?P<id>[0-9a-f]{64})/[^/]+-json\.log$'
+        on_error: send_quiet
+      - type: move
+        if: 'attributes.__docker?.id != nil'
+        from: attributes.__docker.id
+        to: resource["container.id"]
+      - type: move
+        if: 'attributes.attrs?.tag != nil'
+        from: attributes.attrs.tag
+        to: resource["container.name"]
+      - type: move
+        if: 'attributes.attrs?.["com.docker.compose.project"] != nil'
+        from: attributes.attrs["com.docker.compose.project"]
+        to: resource["compose.project"]
+      - type: move
+        if: 'attributes.attrs?.["com.docker.compose.service"] != nil'
+        from: attributes.attrs["com.docker.compose.service"]
+        to: resource["compose.service"]
+      - type: move
+        if: 'attributes.stream != nil'
+        from: attributes.stream
+        to: attributes["log.iostream"]
+      - type: add
+        field: body
+        value: 'EXPR(trimSuffix(trimSuffix(attributes.log, "\n"), "\r"))'
+      - type: remove
+        field: attributes.log
+      - type: remove
+        if: 'attributes.__docker != nil'
+        field: attributes.__docker
+      - type: remove
+        if: 'attributes.attrs != nil'
+        field: attributes.attrs
+      - type: remove
+        if: 'attributes.time != nil'
+        field: attributes.time
+      # Application JSON (Traefik access log...) under attributes.app.
+      - type: copy
+        id: app_json_source
+        if: 'body matches "^\\s*\\{"'
+        from: body
+        to: attributes.__app_json
+      - type: json_parser
+        id: app_json
+        if: 'attributes.__app_json != nil'
+        parse_from: attributes.__app_json
+        parse_to: attributes.app
+        on_error: send_quiet
+      - type: remove
+        if: 'attributes.__app_json != nil'
+        field: attributes.__app_json
+      # Severity: app.level, app.severity, a level word near the start of
+      # the body, then the stderr default; the first one found wins.
+      - type: copy
+        if: 'attributes.app?.level != nil'
+        from: attributes.app.level
+        to: attributes.__severity
+      - type: copy
+        if: 'attributes.__severity == nil and attributes.app?.severity != nil'
+        from: attributes.app.severity
+        to: attributes.__severity
+      - type: regex_parser
+        id: severity_word
+        if: 'attributes.__severity == nil'
+        parse_from: body
+        parse_to: attributes.__severity_word
+        regex: '^(?is).{0,200}?\b(?P<level>TRACE|DEBUG|INFO|WARN(?:ING)?|ERROR|FATAL|PANIC|CRIT(?:ICAL)?)\b'
+        on_error: send_quiet
+      - type: move
+        if: 'attributes.__severity_word?.level != nil'
+        from: attributes.__severity_word.level
+        to: attributes.__severity
+      - type: remove
+        if: 'attributes.__severity_word != nil'
+        field: attributes.__severity_word
+      - type: add
+        if: 'attributes.__severity == nil and attributes["log.iostream"] == "stderr"'
+        field: attributes.__severity
+        value: "WARN"
+      - type: severity_parser
+        if: 'attributes.__severity != nil'
+        parse_from: attributes.__severity
+        overwrite_text: true
+        on_error: send_quiet
+        mapping:
+          trace: [trace, 10]
+          debug: [debug, 20]
+          info: [info, information, notice, 30]
+          warn: [warn, warning, 40]
+          error: [error, err, 50]
+          fatal: [fatal, panic, crit, critical, alert, emerg, 60]
+      - type: remove
+        if: 'attributes.__severity != nil'
+        field: attributes.__severity
+{% endif %}
+{% if otelcol_host_metrics_enabled %}
+  host_metrics:
+    root_path: /
+    collection_interval: 30s
+    scrapers:
+      cpu:
+        metrics:
+          system.cpu.utilization:
+            enabled: true
+      disk:
+      filesystem:
+        exclude_mount_points:
+          match_type: regexp
+          mount_points: ["^/var/lib/docker/.+", "^/run/.*", "^/proc/.*", "^/sys/.*", "^/dev/.*", "^/snap/.*"]
+        exclude_fs_types:
+          match_type: strict
+          fs_types: ["autofs", "binfmt_misc", "bpf", "cgroup", "cgroup2", "configfs", "debugfs", "devpts", "devtmpfs", "efivarfs", "fusectl", "fuse.lxcfs", "hugetlbfs", "mqueue", "nsfs", "overlay", "proc", "pstore", "ramfs", "rpc_pipefs", "securityfs", "squashfs", "sysfs", "tmpfs", "tracefs"]
+        metrics:
+          system.filesystem.utilization:
+            enabled: true
+      load:
+      memory:
+        metrics:
+          system.memory.utilization:
+            enabled: true
+      network:
+      paging:
+      processes:
+{% endif %}
+{% if otelcol_process_metrics_enabled %}
+  # CPU time of each process, for the per-process graph of the Hôtes
+  # dashboard. Its own receiver for its own interval. The collector user
+  # cannot read the executable path nor the I/O of another user's process,
+  # and a process may exit between the listing and the reading: these errors
+  # would come back at each scrape, so they are muted (a scrape that fails
+  # as a whole is still reported). The name is the kernel's (15
+  # characters), completed from the command line when it starts with it.
+  host_metrics/process:
+    root_path: /
+    collection_interval: 60s
+    scrapers:
+      process:
+        mute_process_all_errors: true
+        scrape_process_delay: 1m
+        metrics:
+          process.cpu.time:
+            enabled: true
+          process.memory.usage:
+            enabled: false
+          process.memory.virtual:
+            enabled: false
+          process.disk.io:
+            enabled: false
+        resource_attributes:
+          process.pid:
+            enabled: true
+          process.executable.name:
+            enabled: true
+          process.executable.path:
+            enabled: false
+          process.command:
+            enabled: false
+          process.command_line:
+            enabled: false
+          process.owner:
+            enabled: false
+          process.parent_pid:
+            enabled: false
+{% endif %}
+{% if otelcol_systemd_metrics_enabled %}
+  # Unit states over the system D-Bus. The per-service CPU and memory
+  # metrics are off: they need cgroup v2, missing in some containers.
+  systemd:
+    scope: system
+    units: ["*.service", "*.socket", "*.mount", "*.timer"]
+    collection_interval: 60s
+    metrics:
+      systemd.service.cpu.time:
+        enabled: false
+      systemd.service.memory.usage:
+        enabled: false
+      systemd.service.memory.usage.max:
+        enabled: false
+{% endif %}
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: {{ otelcol_memory_limit_mib }}
+    spike_limit_mib: {{ (otelcol_memory_limit_mib / 5) | int }}
+  # The inventory name, the same on every source.
+  resource/host:
+    attributes:
+      - key: host.name
+        value: {{ otelcol_host_name | to_json }}
+        action: upsert
+{% if otelcol_journald_enabled %}
+  # The collector's own messages would come back with each failed export.
+  filter/self:
+    error_mode: ignore
+    logs:
+      log_record:
+        - 'log.body["_SYSTEMD_UNIT"] == "otelcol.service"'
+{% endif %}
+{% if otelcol_docker_logs_enabled %}
+  # Container records not worth keeping: the OTLP requests Traefik proxies.
+  filter/docker_noise:
+    error_mode: ignore
+    logs:
+      log_record:
+        - "resource.attributes[\"container.name\"] == \"traefik\" and (IsMatch(log.attributes[\"app\"][\"RequestPath\"],\n        \"^(/opentelemetry)?/v1/(logs|metrics|traces)\")\nand log.attributes[\"app\"][\"DownstreamStatus\"] < 400)"
+{% endif %}
+{% if otelcol_systemd_metrics_enabled %}
+  # systemd.unit.state has a point per possible state for each unit: keep
+  # the "failed" one, a 0/1 series per unit.
+  filter/systemd:
+    error_mode: ignore
+    metrics:
+      datapoint:
+        - 'metric.name == "systemd.unit.state" and attributes["systemd.unit.active_state"] != "failed"'
+{% endif %}
+{% if otelcol_process_metrics_enabled %}
+  # One series per process: the "wait" point of process.cpu.time is the time
+  # spent waiting for block I/O, not CPU time, so it is dropped, and the user
+  # and system points are summed (same process, same start time).
+  filter/process:
+    error_mode: ignore
+    metrics:
+      datapoint:
+        - 'metric.name == "process.cpu.time" and attributes["state"] == "wait"'
+{% endif %}
+{% if otelcol_process_metrics_enabled %}
+  metrics_transform/process:
+    transforms:
+      - include: process.cpu.time
+        action: update
+        operations:
+          - action: aggregate_labels
+            label_set: []
+            aggregation_type: sum
+{% endif %}
+  batch:
+    send_batch_size: 2048
+    timeout: 5s
+
+{% if otelcol_file_logs_enabled or otelcol_docker_logs_enabled %}
+connectors:
+{% if otelcol_file_logs_enabled %}
+  # The parsed syslog lines (they have an appname) go to the syslog stream,
+  # the other lines to files.
+  routing/files:
+    error_mode: ignore
+    default_pipelines: [logs/files_default]
+    table:
+      - context: log
+        condition: 'attributes["appname"] != nil'
+        pipelines: [logs/files_syslog]
+{% endif %}
+{% if otelcol_docker_logs_enabled %}
+  # The Traefik records go to their own stream, the others to docker.
+  routing/docker:
+    error_mode: ignore
+    default_pipelines: [logs/docker_default]
+    table:
+      - context: resource
+        condition: "attributes[\"container.name\"] == \"traefik\""
+        pipelines: [logs/traefik]
+{% endif %}
+{% endif %}
+
+exporters:
+{% if otelcol_journald_enabled %}
+  otlp_http/journald:
+    endpoint: {{ otelcol_logs_endpoint | to_json }}
+    headers:
+      Authorization: ${file:{{ otelcol_config_dir }}/ingest.auth}
+      stream-name: "journald"
+    sending_queue:
+      storage: file_storage
+{% endif %}
+{% if otelcol_file_logs_enabled %}
+  otlp_http/files:
+    endpoint: {{ otelcol_logs_endpoint | to_json }}
+    headers:
+      Authorization: ${file:{{ otelcol_config_dir }}/ingest.auth}
+      stream-name: "files"
+    sending_queue:
+      storage: file_storage
+{% endif %}
+{% if otelcol_docker_logs_enabled %}
+  otlp_http/docker:
+    endpoint: {{ otelcol_logs_endpoint | to_json }}
+    headers:
+      Authorization: ${file:{{ otelcol_config_dir }}/ingest.auth}
+      stream-name: "docker"
+    sending_queue:
+      storage: file_storage
+{% endif %}
+{% if otelcol_file_logs_enabled %}
+  otlp_http/syslog:
+    endpoint: {{ otelcol_logs_endpoint | to_json }}
+    headers:
+      Authorization: ${file:{{ otelcol_config_dir }}/ingest.auth}
+      stream-name: "syslog"
+    sending_queue:
+      storage: file_storage
+{% endif %}
+{% if otelcol_docker_logs_enabled %}
+  otlp_http/traefik:
+    endpoint: {{ otelcol_logs_endpoint | to_json }}
+    headers:
+      Authorization: ${file:{{ otelcol_config_dir }}/ingest.auth}
+      stream-name: "traefik"
+    sending_queue:
+      storage: file_storage
+{% endif %}
+{% if otelcol_metrics_wanted %}
+  otlp_http/metrics:
+    endpoint: {{ otelcol_metrics_endpoint | to_json }}
+    headers:
+      Authorization: ${file:{{ otelcol_config_dir }}/ingest.auth}
+    sending_queue:
+      storage: file_storage
+{% endif %}
+
+service:
+  extensions: [file_storage]
+  telemetry:
+    logs:
+      level: warn
+  pipelines:
+{% if otelcol_journald_enabled %}
+    logs/journald:
+      receivers: [journald]
+      processors: [memory_limiter, filter/self, resource/host, batch]
+      exporters: [otlp_http/journald]
+{% endif %}
+{% if otelcol_file_logs_enabled %}
+    # No batch before the routing connector: it splits the batches again.
+    logs/files:
+      receivers: [file_log/files]
+      processors: [memory_limiter, resource/host]
+      exporters: [routing/files]
+    logs/files_default:
+      receivers: [routing/files]
+      processors: [memory_limiter, batch]
+      exporters: [otlp_http/files]
+    logs/files_syslog:
+      receivers: [routing/files]
+      processors: [memory_limiter, batch]
+      exporters: [otlp_http/syslog]
+{% endif %}
+{% if otelcol_docker_logs_enabled %}
+    # No batch before the routing connector: it splits the batches again.
+    logs/docker:
+      receivers: [file_log/docker]
+      processors: [memory_limiter, filter/docker_noise, resource/host]
+      exporters: [routing/docker]
+    logs/docker_default:
+      receivers: [routing/docker]
+      processors: [memory_limiter, batch]
+      exporters: [otlp_http/docker]
+    logs/traefik:
+      receivers: [routing/docker]
+      processors: [memory_limiter, batch]
+      exporters: [otlp_http/traefik]
+{% endif %}
+{% if otelcol_metrics_wanted %}
+    metrics:
+      receivers: {{ otelcol_metrics_receivers | to_json }}
+      processors: {{ otelcol_metrics_processors | to_json }}
+      exporters: [otlp_http/metrics]
+{% endif %}

@@ -4,6 +4,15 @@ Release history and changes planned for the next version.
 
 ## [Unreleased]
 
+### Added
+
+- **otelcol**: new opt-in role that installs the OpenTelemetry Collector
+  Contrib and ships the journal, `/var/log` and the host metrics to OTLP/HTTP
+  endpoints, like the home.lan servers. A host turns it on with
+  `otelcol_enabled: true`; the ingest credentials go in `vault_otelcol_auth`
+  (`group_vars/all/vault_otelcol.yml`).
+  `otelcol_enabled: false` stops and disables the service again.
+
 ### Fixed
 
 - **release**: The release workflow keeps the whole CHANGELOG section. A line

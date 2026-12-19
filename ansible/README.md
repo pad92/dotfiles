@@ -199,8 +199,8 @@ inventory entry to match `uname -n | cut -d. -f1` on the managed node.
 The Vault is optional. When `.vault` (ignored by Git) exists at the repository
 root, the `make` targets export it as `ANSIBLE_VAULT_PASSWORD_FILE`. Set
 `DOTFILES_VAULT_PASSWORD_FILE=/path` to use another file. A clone without
-`.vault` runs without the Vault. Only the `vpn` role reads from it, for its
-gateway.
+`.vault` runs without the Vault. The `vpn` role reads its gateway from it,
+and the `otelcol` role its ingest credentials.
 
 ## Role conventions
 
@@ -349,6 +349,7 @@ their tags, `when` conditions and `become` setting.
 | [`cpu_power`](roles/cpu_power/README.md)               | Make power-profiles-daemon the only CPU power manager, apply the AMD EPP and X3D settings.  |
 | [`fan_control`](roles/fan_control/README.md)           | Write the fan curves that an `nct6775` motherboard chip runs itself.                        |
 | [`time_sync`](roles/time_sync/README.md)               | Enable systemd-timesyncd when no other NTP client is enabled or running.                    |
+| [`otelcol`](roles/otelcol/README.md)                   | Ship the journal, `/var/log` and the host metrics with OpenTelemetry (opt-in).              |
 | [`power_save`](roles/power_save/README.md)             | Write audio (and opt-in Wi-Fi) power-saving module options on a portable machine.           |
 | [`iwlwifi`](roles/iwlwifi/README.md)                   | Write the Intel Wi-Fi module options a host lists in `/etc/modprobe.d/iwlwifi.conf`.        |
 | [`wireless_regdom`](roles/wireless_regdom/README.md)   | Set the Wi-Fi regulatory domain in `/etc/conf.d/wireless-regdom`.                           |

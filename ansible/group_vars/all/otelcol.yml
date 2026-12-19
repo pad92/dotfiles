@@ -1,0 +1,8 @@
+---
+# The home.lan observability stack: VictoriaLogs and VictoriaMetrics. Traefik
+# guards their OTLP ingest paths with the HTTP Basic auth victoria-ingest-auth,
+# whose collector entry sits in vault_otelcol_auth (vault_otelcol.yml). Each
+# host turns the collector on with otelcol_enabled in its host_vars.
+otelcol_logs_endpoint: https://logs.home.lan
+otelcol_metrics_endpoint: https://metrics.home.lan/opentelemetry
+otelcol_host_name: '{{ inventory_hostname | lower }}.home.lan'

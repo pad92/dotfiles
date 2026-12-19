@@ -11,6 +11,10 @@ cpu_power_ppd_battery_profile: power-saver
 # not at the first docker command.
 package_services_kept_enabled: [docker.service]
 
+# Ships the journal, /var/log and the host metrics to logs.home.lan and
+# metrics.home.lan, like the home.lan servers.
+otelcol_enabled: true
+
 # Intel AX201: the driver's balanced power scheme (2) lets the radio sleep
 # between beacons, which saves battery at the cost of up to one DTIM period
 # (about 300 ms) on the first packet after an idle spell. The empty list

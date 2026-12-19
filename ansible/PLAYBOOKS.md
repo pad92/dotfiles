@@ -46,16 +46,17 @@ The play runs with `become: true`. The four home roles (`dotfiles`, `audio`,
 |    11 | `cpu_power`        | `system`, `cpu_power`        | not `plan`                                          |
 |    12 | `fan_control`      | `system`, `fan_control`      | not `plan`                                          |
 |    13 | `time_sync`        | `system`, `time_sync`        | not `plan`                                          |
-|    14 | `power_save`       | `system`, `power_save`       | not `plan`                                          |
-|    15 | `iwlwifi`          | `system`, `iwlwifi`          | not `plan`                                          |
-|    16 | `wireless_regdom`  | `system`, `wireless_regdom`  | not `plan`, Arch Linux                              |
-|    17 | `gnome_keyring`    | `system`, `gnome_keyring`    | not `plan`, Arch Linux, `gnome_keyring_pam_enabled` |
-|    18 | `dotfiles`         | `dotfiles`                   | not `plan`                                          |
-|    19 | `audio`            | `dotfiles`, `audio`          | not `plan`                                          |
-|    20 | `agent_cli`        | `dotfiles`, `agent_cli`      | not `plan`                                          |
-|    21 | `speech`           | `dotfiles`, `speech`         | not `plan`, `20_apps` selected                      |
-|    22 | `obs`              | `obs`                        | not `plan`, `22_obs` selected                       |
-|    23 | `print3d`          | `3dprint`                    | not `plan`, Arch Linux, `24_3dprint` selected       |
+|    14 | `otelcol`          | `system`, `otelcol`          | not `plan`                                          |
+|    15 | `power_save`       | `system`, `power_save`       | not `plan`                                          |
+|    16 | `iwlwifi`          | `system`, `iwlwifi`          | not `plan`                                          |
+|    17 | `wireless_regdom`  | `system`, `wireless_regdom`  | not `plan`, Arch Linux                              |
+|    18 | `gnome_keyring`    | `system`, `gnome_keyring`    | not `plan`, Arch Linux, `gnome_keyring_pam_enabled` |
+|    19 | `dotfiles`         | `dotfiles`                   | not `plan`                                          |
+|    20 | `audio`            | `dotfiles`, `audio`          | not `plan`                                          |
+|    21 | `agent_cli`        | `dotfiles`, `agent_cli`      | not `plan`                                          |
+|    22 | `speech`           | `dotfiles`, `speech`         | not `plan`, `20_apps` selected                      |
+|    23 | `obs`              | `obs`                        | not `plan`, `22_obs` selected                       |
+|    24 | `print3d`          | `3dprint`                    | not `plan`, Arch Linux, `24_3dprint` selected       |
 
 "not `plan`" means `packages_action` is not `plan`. `make plan` sets it. The
 `packages` role then prints the package plan and ends the play with

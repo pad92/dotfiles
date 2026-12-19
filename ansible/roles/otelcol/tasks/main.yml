@@ -1,0 +1,212 @@
+---
+# Off: a collector set up by an earlier run stops, its files stay.
+- name: Read the service states
+  ansible.builtin.service_facts:
+  when: not otelcol_enabled | bool
+
+- name: Stop and disable the OpenTelemetry Collector
+  ansible.builtin.systemd_service:
+    name: otelcol.service
+    enabled: false
+    state: stopped
+  when:
+    - not otelcol_enabled | bool
+    - "'otelcol.service' in ansible_facts.services"
+
+- name: Report that the collector has no endpoint or credentials
+  ansible.builtin.debug:
+    msg: >-
+      OpenTelemetry Collector skipped: set otelcol_logs_endpoint,
+      otelcol_metrics_endpoint and vault_otelcol_auth
+      (ansible/group_vars/all/vault_otelcol.yml).
+  when:
+    - otelcol_enabled | bool
+    - >-
+      otelcol_logs_endpoint | length == 0
+      or otelcol_metrics_endpoint | length == 0
+      or otelcol_auth | length == 0
+
+- name: Install and run the OpenTelemetry Collector
+  when:
+    - otelcol_enabled | bool
+    - otelcol_logs_endpoint | length > 0
+    - otelcol_metrics_endpoint | length > 0
+    - otelcol_auth | length > 0
+  vars:
+    otelcol_architecture: >-
+      {{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_facts['architecture']]
+         | default('') }}
+    otelcol_release_dir: '{{ otelcol_install_dir }}/{{ otelcol_version }}'
+    otelcol_archive: >-
+      otelcol-contrib_{{ otelcol_version }}_linux_{{ otelcol_architecture }}.tar.gz
+  block:
+    # The values land in a YAML file, a systemd unit and an HTTP header, so
+    # only plain URLs, names and numbers pass.
+    - name: Validate the collector settings
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - otelcol_architecture | length > 0
+          - ansible_facts['architecture'] in otelcol_archive_checksums
+          - otelcol_archive_checksums[ansible_facts['architecture']]
+            is match('^sha256:[0-9a-f]{64}$')
+          - otelcol_version is match('^[0-9]+[.][0-9]+[.][0-9]+$')
+          - otelcol_logs_endpoint is match('^https://[^\s"]+$')
+          - otelcol_metrics_endpoint is match('^https://[^\s"]+$')
+          - otelcol_host_name is match('^' ~ label ~ '([.]' ~ label ~ ')*$')
+          - otelcol_auth is match('^[A-Za-z0-9+/]+={0,2}$')
+          - otelcol_user is match('^[a-z_][a-z0-9_-]*$')
+          - otelcol_memory_limit_mib | int >= 64
+        fail_msg: >-
+          Invalid collector settings: the architecture must be one of
+          {{ otelcol_archive_checksums | list | join(', ') }} with a sha256
+          checksum, the endpoints https URLs, otelcol_host_name a DNS name,
+          otelcol_auth a base64 value, otelcol_user a user name and
+          otelcol_memory_limit_mib at least 64.
+      vars:
+        label: '[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?'
+
+    # systemd-journal: journalctl reads the whole journal. The unit adds
+    # CAP_DAC_READ_SEARCH for the files of /var/log and Docker.
+    - name: Create the collector user
+      ansible.builtin.user:
+        name: '{{ otelcol_user }}'
+        system: true
+        groups: [systemd-journal]
+        append: true
+        home: '{{ otelcol_state_dir }}'
+        create_home: false
+        shell: /usr/bin/nologin
+        comment: OpenTelemetry Collector
+
+    - name: Create the release directory
+      ansible.builtin.file:
+        path: '{{ otelcol_release_dir }}'
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+      register: otelcol_release_directory
+
+    - name: Check for the collector binary
+      ansible.builtin.stat:
+        path: '{{ otelcol_release_dir }}/otelcol-contrib'
+        get_checksum: false
+      register: otelcol_binary
+
+    - name: Download the collector release
+      ansible.builtin.get_url:
+        url: >-
+          https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v{{
+          otelcol_version }}/{{ otelcol_archive }}
+        dest: '{{ otelcol_release_dir }}/{{ otelcol_archive }}'
+        checksum: '{{ otelcol_archive_checksums[ansible_facts["architecture"]] }}'
+        owner: root
+        group: root
+        mode: '0644'
+      # In check mode a new release directory exists only on paper, and
+      # get_url refuses a destination folder that is missing.
+      when:
+        - not otelcol_binary.stat.exists
+        - not (ansible_check_mode and otelcol_release_directory is changed)
+
+    # In check mode the archive was not downloaded: nothing to unpack.
+    - name: Unpack the collector binary
+      ansible.builtin.unarchive:
+        src: '{{ otelcol_release_dir }}/{{ otelcol_archive }}'
+        dest: '{{ otelcol_release_dir }}'
+        remote_src: true
+        include: [otelcol-contrib]
+        owner: root
+        group: root
+      when:
+        - not otelcol_binary.stat.exists
+        - not ansible_check_mode
+      notify: Restart the OpenTelemetry Collector
+
+    - name: Remove the release archive
+      ansible.builtin.file:
+        path: '{{ otelcol_release_dir }}/{{ otelcol_archive }}'
+        state: absent
+
+    - name: Link the collector binary of this release
+      ansible.builtin.file:
+        src: '{{ otelcol_release_dir }}/otelcol-contrib'
+        dest: '{{ otelcol_binary_link }}'
+        state: link
+        force: '{{ ansible_check_mode }}'
+      notify: Restart the OpenTelemetry Collector
+
+    # A version bump leaves the previous release behind, a binary of a few
+    # hundred MB.
+    - name: Find the releases of other versions
+      ansible.builtin.find:
+        paths: '{{ otelcol_install_dir }}'
+        file_type: directory
+        excludes: ['{{ otelcol_version }}']
+      register: otelcol_old_releases
+
+    - name: Remove the releases of other versions
+      ansible.builtin.file:
+        path: '{{ item.path }}'
+        state: absent
+      loop: '{{ otelcol_old_releases.files }}'
+      loop_control:
+        label: '{{ item.path }}'
+
+    - name: Create the collector state directory
+      ansible.builtin.file:
+        path: '{{ otelcol_state_dir }}'
+        state: directory
+        owner: '{{ otelcol_user }}'
+        group: '{{ otelcol_user }}'
+        mode: '0750'
+
+    - name: Create the collector configuration directory
+      ansible.builtin.file:
+        path: '{{ otelcol_config_dir }}'
+        state: directory
+        owner: root
+        group: '{{ otelcol_user }}'
+        mode: '0750'
+
+    # The value of the Authorization header, read by config.yaml.
+    - name: Write the collector credentials
+      ansible.builtin.copy:
+        content: 'Basic {{ otelcol_auth }}'
+        dest: '{{ otelcol_config_dir }}/ingest.auth'
+        owner: root
+        group: '{{ otelcol_user }}'
+        mode: '0640'
+      no_log: true
+      notify: Restart the OpenTelemetry Collector
+
+    # The collector checks the configuration, but the binary is missing in
+    # check mode before the first run.
+    - name: Write the collector configuration
+      ansible.builtin.template:
+        src: config.yaml.j2
+        dest: '{{ otelcol_config_dir }}/config.yaml'
+        owner: root
+        group: '{{ otelcol_user }}'
+        mode: '0640'
+        validate: '{{ otelcol_binary_link }} validate --config=%s'
+      notify: Restart the OpenTelemetry Collector
+
+    - name: Write the collector unit
+      ansible.builtin.template:
+        src: otelcol.service.j2
+        dest: /etc/systemd/system/otelcol.service
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Restart the OpenTelemetry Collector
+
+    - name: Enable and start the OpenTelemetry Collector
+      ansible.builtin.systemd_service:
+        name: otelcol.service
+        enabled: true
+        state: started
+        daemon_reload: true
+      # The unit file is not written in check mode before the first run.
+      ignore_errors: '{{ ansible_check_mode }}'

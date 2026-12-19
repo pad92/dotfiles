@@ -1,0 +1,65 @@
+---
+argument_specs:
+  main:
+    short_description: Install the OpenTelemetry Collector and ship the host logs and metrics.
+    options:
+      otelcol_enabled:
+        type: bool
+        description: Install and run the collector. False stops and disables otelcol.service.
+      otelcol_version:
+        type: str
+        description: OpenTelemetry Collector Contrib release installed from GitHub.
+      otelcol_archive_checksums:
+        type: dict
+        description: Checksum (sha256:<hex>) of the release archive, by architecture fact.
+      otelcol_install_dir:
+        type: str
+        description: Directory holding one subdirectory per installed release.
+      otelcol_binary_link:
+        type: path
+        description: Link to the binary of otelcol_version, run by the unit.
+      otelcol_config_dir:
+        type: path
+        description: Directory of config.yaml and the ingest.auth credentials.
+      otelcol_state_dir:
+        type: path
+        description: Read positions and export queue of the collector.
+      otelcol_user:
+        type: str
+        description: System user that runs the collector.
+      otelcol_logs_endpoint:
+        type: str
+        description: OTLP/HTTP endpoint of the logs (https). Empty skips the role.
+      otelcol_metrics_endpoint:
+        type: str
+        description: OTLP/HTTP endpoint of the metrics (https). Empty skips the role.
+      otelcol_host_name:
+        type: str
+        description: Value of the host.name resource attribute.
+      otelcol_auth:
+        type: str
+        no_log: true
+        description: >-
+          HTTP Basic credentials as base64(user:password), without "Basic ".
+          Empty skips the role.
+      otelcol_journald_enabled:
+        type: bool
+        description: Ship the systemd journal (stream journald).
+      otelcol_file_logs_enabled:
+        type: bool
+        description: Ship the files of /var/log (streams files and syslog).
+      otelcol_docker_logs_enabled:
+        type: bool
+        description: Ship the json-file logs of the Docker containers (streams docker and traefik).
+      otelcol_host_metrics_enabled:
+        type: bool
+        description: Ship the CPU, memory, disk, filesystem, network, paging and process metrics.
+      otelcol_process_metrics_enabled:
+        type: bool
+        description: Ship the CPU time of each process.
+      otelcol_systemd_metrics_enabled:
+        type: bool
+        description: Ship the failed state of each systemd unit.
+      otelcol_memory_limit_mib:
+        type: int
+        description: Memory limit of the collector in MiB, at least 64.

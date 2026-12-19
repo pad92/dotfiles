@@ -1,0 +1,39 @@
+---
+# Off by default: a host turns the collector on in its host_vars. Off again,
+# the role stops and disables otelcol.service and leaves its files in place.
+otelcol_enabled: false
+
+# OpenTelemetry Collector Contrib release, from GitHub. Each architecture has
+# the sha256 of its release archive; a version bump updates both.
+otelcol_version: 0.163.1
+otelcol_archive_checksums:
+  x86_64: sha256:e93e6fd2b59427420a9e8eba5b9e78260df6d21e95283a7298084d2aa07f9df7
+  aarch64: sha256:5ac4fb93e9858f6c7b5d5b2e81991dded61ca14b1a29bb01c3364e69567c76e3
+otelcol_install_dir: /opt/otelcol-contrib
+otelcol_binary_link: /usr/local/bin/otelcol-contrib
+otelcol_config_dir: /etc/otelcol
+otelcol_state_dir: /var/lib/otelcol
+otelcol_user: otelcol
+
+# OTLP/HTTP endpoints. Empty skips the role.
+otelcol_logs_endpoint: ''
+otelcol_metrics_endpoint: ''
+# The host.name resource attribute, the host_name label of every record.
+otelcol_host_name: '{{ inventory_hostname | lower }}'
+# HTTP Basic credentials sent to both endpoints, as base64(user:password),
+# "Basic " excluded. They come from vault_otelcol_auth (vault_otelcol.yml):
+# without them the role changes nothing.
+otelcol_auth: "{{ vault_otelcol_auth | default('') | trim }}"
+
+# Sources. Docker logs carry the container name only when the container logs
+# with the json-file driver and a tag log option.
+otelcol_journald_enabled: true
+otelcol_file_logs_enabled: true
+otelcol_docker_logs_enabled: false
+otelcol_host_metrics_enabled: true
+otelcol_process_metrics_enabled: true
+otelcol_systemd_metrics_enabled: true
+
+# The memory_limiter processor limit; the unit sets GOMEMLIMIT and MemoryMax
+# from it.
+otelcol_memory_limit_mib: 200
