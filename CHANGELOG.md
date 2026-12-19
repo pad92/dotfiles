@@ -6,6 +6,10 @@ Release history and changes planned for the next version.
 
 ### Fixed
 
+- **release**: The release workflow keeps the whole CHANGELOG section. A line
+  reading `EOF` in the notes used to end the step output early and cut the
+  rest of the release notes.
+
 - **makepkg**: Fortran packages are built with `-O2` again when the packaged
   `fortran.conf` leaves `FFLAGS` unset, as on CachyOS. The native CPU flags are
   no longer added twice when the packaged configuration already sets them.

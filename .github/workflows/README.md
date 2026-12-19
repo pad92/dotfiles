@@ -56,9 +56,11 @@ changes.
 When a `v*` tag is pushed, the workflow:
 
 1. runs [`scripts/ci/extract_release_notes.sh`](../../scripts/ci/extract_release_notes.sh)
-   to pull that version's section out of `CHANGELOG.md`;
+   to pull that version's section out of `CHANGELOG.md`, into a shell
+   variable rather than a step output, so no line of the notes can end them;
 2. creates the release with `jq` and `curl` through the REST API
-   (`POST $GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases`).
+   (`POST $GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases`), in the same
+   step.
 
 GitHub and Forgejo accept the same request, and both runners provide
 `GITHUB_API_URL`, `GITHUB_REPOSITORY` and `secrets.GITHUB_TOKEN`, so the

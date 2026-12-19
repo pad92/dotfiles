@@ -15,17 +15,6 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      - name: Extract release notes
-        id: notes
-        run: |
-          # Stash the multi-line notes in a step output using a delimiter so
-          # newlines survive.
-          {
-            echo "body<<EOF"
-            sh scripts/ci/extract_release_notes.sh "$GITHUB_REF_NAME"
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-
       - name: Create release
         env:
           # Token, API URL and repo are provided by both the GitHub and Forgejo
@@ -33,8 +22,10 @@ jobs:
           # so this single workflow works on either forge.
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
-          NOTES: ${{ steps.notes.outputs.body }}
         run: |
+          # The notes stay in a shell variable: a step output needs a heredoc
+          # delimiter, and a CHANGELOG line equal to it cut the notes short.
+          NOTES="$(sh scripts/ci/extract_release_notes.sh "$TAG")"
           # Build the JSON payload with jq so arbitrary Markdown is escaped safely.
           jq -n --arg tag "$TAG" --arg body "$NOTES" \
             '{tag_name: $tag, name: $tag, body: $body}' \
