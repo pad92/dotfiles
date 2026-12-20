@@ -41,6 +41,8 @@ TRUE_VALUES = {"1", "true"}
 # Mako draws one surface per (output, layer, anchor); see criteria.c in 1.11.
 SURFACE_OPTIONS = ("output", "layer", "anchor")
 DEFAULT_MODE = "default"
+# Dismisses notifications oldest first; see the script header.
+DISMISS_ALL_SCRIPT = "~/.bin/mako-dismiss-all.sh"
 
 
 def parse_sections(text):
@@ -174,24 +176,39 @@ class MakoConfigTests(unittest.TestCase):
             self.skipTest("notifications are not grouped")
         self.assertIn("urgency", group_by.split(","))
 
+    def hypr_util(self, name):
+        match = re.search(
+            rf'^\s*{name}\s*=\s*"([^"]+)"',
+            HYPR_CONFIG.read_text(encoding="utf-8"),
+            re.MULTILINE,
+        )
+        if match is None:
+            self.fail(f"config.lua defines no {name}")
+        self.assertIn(
+            f"config.utils.{name}", HYPR_KEYBINDINGS.read_text(encoding="utf-8")
+        )
+        return match.group(1)
+
     def test_notifications_without_timeout_are_all_dismissed_from_the_keyboard(self):
-        # Without an id, makoctl dismiss closes the first listed notification:
-        # with sort=+time the oldest, possibly one hidden by do-not-disturb.
+        # Without an id, makoctl dismiss closes only the first listed
+        # notification.
         never_expire = any(
             options.get("default-timeout") == "0" for _, options in self.sections
         )
         if not never_expire:
             self.skipTest("every notification expires on its own")
-        dismiss_utils = re.findall(
-            r'^\s*(\w+)\s*=\s*"makoctl dismiss (?:--all|-a)"',
-            HYPR_CONFIG.read_text(encoding="utf-8"),
-            re.MULTILINE,
+        self.assertIn(
+            self.hypr_util("notification_dismiss"),
+            {"makoctl dismiss --all", "makoctl dismiss -a", DISMISS_ALL_SCRIPT},
         )
-        self.assertTrue(dismiss_utils, "config.lua defines no makoctl dismiss --all")
-        keybindings = HYPR_KEYBINDINGS.read_text(encoding="utf-8")
-        self.assertTrue(
-            any(f"config.utils.{name}" in keybindings for name in dismiss_utils)
-        )
+
+    def test_restore_after_dismissing_all_brings_back_the_newest(self):
+        # makoctl restore returns the notification dismissed last, and
+        # dismiss --all closes them in display order: with sort=-time the
+        # oldest would come back. tests/mako-dismiss-all.sh checks the script.
+        self.assertEqual(self.hypr_util("notification_restore"), "makoctl restore")
+        if self.global_options.get("sort", "-time").startswith("-time"):
+            self.assertEqual(self.hypr_util("notification_dismiss"), DISMISS_ALL_SCRIPT)
 
     def test_icon_theme_is_declared_consistently(self):
         # Mako needs both Papirus-Dark and its Papirus parent explicitly.
