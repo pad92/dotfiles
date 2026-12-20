@@ -190,7 +190,7 @@ startup, GNOME Keyring PAM, UWSM, and the systemd session.
 | `SUPER + L` / `SUPER + Delete`                      | Lock / logout menu                                              |
 | `SUPER + SHIFT + V`                                 | Clipboard history in Rofi, with a preview of the selected image |
 | `SUPER + ALT + Right`                               | Change wallpaper                                                |
-| `SUPER + N`                                         | Dismiss notifications; `Shift` restores the last                |
+| `SUPER + N`                                         | Dismiss notifications; `Shift` restores the newest              |
 | `Print` / `SUPER + P`                               | Screenshot of a region, then edit it in Swappy                  |
 | `CTRL + Print` / `SUPER + CTRL + P`                 | Record a window (click) or a region (drag); press again to stop |
 | `CTRL + SHIFT + Print` / `SUPER + CTRL + SHIFT + P` | Record the focused screen; press again to stop                  |

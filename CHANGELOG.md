@@ -15,6 +15,11 @@ Release history and changes planned for the next version.
 
 ### Fixed
 
+- **Hyprland**: `SUPER+SHIFT+N` brings back the newest notification after
+  `SUPER+N`. `makoctl dismiss --all` closed the newest first, so a restore
+  returned the oldest one; `~/.bin/mako-dismiss-all.sh` now dismisses them
+  oldest first.
+
 - **release**: The release workflow keeps the whole CHANGELOG section. A line
   reading `EOF` in the notes used to end the step output early and cut the
   rest of the release notes.

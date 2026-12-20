@@ -126,7 +126,8 @@ local config = {
     wallpaper = "~/.bin/awww.sh",
     keybinds = "~/.bin/hypr-keybinds.sh",
     -- Critical notifications never expire, so they need a keyboard dismissal.
-    notification_dismiss = "makoctl dismiss --all",
+    -- The script dismisses the newest last, so a restore brings it back.
+    notification_dismiss = "~/.bin/mako-dismiss-all.sh",
     notification_restore = "makoctl restore",
     -- Rofi's dmenu mode shows images as thumbnails.
     clipboard = "~/.bin/cliphist-rofi.sh",
