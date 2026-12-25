@@ -42,7 +42,7 @@ dotfiles_zsh_plugins:
     version: 85919cd1ffa7d2d5412f6d3fe437ebdbeeec4fc5 # pragma: allowlist secret
   - repo: https://github.com/zsh-users/zsh-completions.git
     dest: '{{ dotfiles_zsh_dest }}/plugins/zsh-completions'
-    version: 496e684ffa1bc6bb7f89aada79943a40f10b2a00 # pragma: allowlist secret
+    version: 8052f273b09baf70d9049f829d93b646e31b3c40 # pragma: allowlist secret
 # Vim plugins, cloned on the target at a pinned commit into a Vim package,
 # which Vim loads at startup (:help packages). Like the Zsh plugins, a
 # deployment moves an existing clone to its pinned commit. The package jobs
