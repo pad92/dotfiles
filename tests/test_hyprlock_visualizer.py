@@ -154,6 +154,24 @@ class ConfigTests(unittest.TestCase):
         self.assertGreater(timer, 0)
         self.assertEqual(visualizer.render([0] * 10), "")
 
+    def test_every_launcher_of_this_config_silences_the_skipped_updates(self):
+        # While the label waits in silence, hyprlock logs a warning for each
+        # update it skips, up to 20 a second, unless it runs with --quiet.
+        home = ROOT / "ansible/roles/dotfiles/files/home"
+        templates = ROOT / "ansible/roles/dotfiles/templates/home"
+        for path in (
+            home / ".bin/hyprlock-carousel.sh",
+            home / ".config/hypr/config.lua",
+            home / ".config/wlogout/layout",
+            templates / ".config/hypr/hypridle.conf.j2",
+        ):
+            launches = re.findall(
+                r"hyprlock( [^\n]*)?-c \S*\.config/hypr/hyprlock\.conf",
+                path.read_text(),
+            )
+            self.assertEqual(len(launches), 1, path)
+            self.assertIn("--quiet", launches[0], path)
+
     def test_music_block_is_opaque_and_above_the_visualizer(self):
         text = CONFIG.read_text()
         colors = dict(re.findall(r"^(\$\w+) = rgba\((\w{8})\)$", text, re.MULTILINE))
@@ -268,6 +286,22 @@ class ProcessTests(unittest.TestCase):
         )
         self.assertTrue(wait_for(marker.exists))
 
+    def test_sourced_label_finds_the_daemon_in_the_home(self):
+        # Sourced by the label, $0 is the shell, not the script.
+        fake_daemon, marker = self.fake_daemon_with_marker()
+        home = self.root / "home"
+        directory = home / ".config/hypr/hyprlock"
+        directory.mkdir(parents=True)
+        fake_daemon.rename(directory / "visualizer.py")
+        shutil.copy(LABEL, directory)
+        command = re.search(r"cmd\[update:\d+\] (.*visualizer\.sh)", CONFIG.read_text())
+        subprocess.run(
+            ["sh", "-c", command.group(1)],
+            env={**self.env, "HOME": str(home)},
+            check=True,
+        )
+        self.assertTrue(wait_for(marker.exists))
+
     def test_label_prints_the_frame_of_a_live_daemon(self):
         self.state.mkdir()
         (self.state / "pid").write_text(
@@ -278,6 +312,72 @@ class ProcessTests(unittest.TestCase):
             ["sh", str(LABEL)], env=self.env, capture_output=True, text=True, check=True
         )
         self.assertEqual(result.stdout, "<span>top\nmiddle\nbottom</span>\n")
+
+    def live_label(self, frame):
+        """Prepares the state of a live daemon and returns the label command,
+        run by bash since only its read has a timeout."""
+        self.state.mkdir()
+        (self.state / "pid").write_text(
+            f"{os.getpid()}\n{visualizer.start_time(os.getpid())}\n"
+        )
+        (self.state / "frame").write_text(frame)
+        os.mkfifo(self.state / "wake")
+        return ["bash", "-c", f". {LABEL}"]
+
+    def test_label_does_not_wait_while_bars_are_shown(self):
+        command = self.live_label("<span>bars</span>\n")
+        start = time.monotonic()
+        result = subprocess.run(
+            command, env=self.env, capture_output=True, text=True, check=True
+        )
+        self.assertEqual(result.stdout, "<span>bars</span>\n")
+        self.assertLess(time.monotonic() - start, 0.2)
+
+    def test_label_wait_in_silence_is_bounded(self):
+        # hyprlock runs every label command on one thread: no sound must not
+        # hold back the other labels for long.
+        command = self.live_label("\n")
+        start = time.monotonic()
+        result = subprocess.run(
+            command, env=self.env, capture_output=True, text=True, check=True, timeout=5
+        )
+        self.assertEqual(result.stdout.strip(), "")
+        self.assertEqual(result.stderr, "")
+        self.assertGreaterEqual(time.monotonic() - start, 0.2)
+
+    def test_a_sound_wakes_the_label(self):
+        # A wait long enough to tell a wake-up from a timeout.
+        command = self.live_label("\n")
+        script = self.root / "visualizer.sh"
+        text = LABEL.read_text()
+        self.assertIn("\nSILENCE_WAIT=0.25\n", text)
+        script.write_text(text.replace("SILENCE_WAIT=0.25", "SILENCE_WAIT=30"))
+        command[-1] = f". {script}"
+        daemon = visualizer.Daemon(self.state)
+        daemon.last_frame = ""
+        label = subprocess.Popen(
+            command, env=self.env, stdout=subprocess.PIPE, text=True
+        )
+        self.addCleanup(label.wait)
+        self.addCleanup(label.kill)
+        time.sleep(0.5)
+        self.assertIsNone(label.poll())
+        daemon.write_frame("<span>bars</span>")
+        output, _ = label.communicate(timeout=5)
+        self.assertEqual(output, "<span>bars</span>\n")
+
+    def test_waking_without_a_waiting_label_does_not_block(self):
+        self.live_label("\n")
+        daemon = visualizer.Daemon(self.state)
+        daemon.wake_label()
+        (self.state / "wake").unlink()
+        daemon.wake_label()
+
+    def test_daemon_replaces_a_wake_path_that_is_not_a_pipe(self):
+        self.state.mkdir()
+        (self.state / "wake").write_text("not a pipe")
+        visualizer.Daemon(self.state).create_wake_pipe()
+        self.assertTrue((self.state / "wake").is_fifo())
 
     def test_daemon_renders_cava_frames_and_exits_with_hyprlock(self):
         self.write_tool("cava", 'printf "0;24;3;\\n"; exec sleep 30')
@@ -309,6 +409,7 @@ class ProcessTests(unittest.TestCase):
         self.assertEqual(daemon.wait(timeout=5), 0)
         self.assertFalse(frame.exists())
         self.assertFalse((self.state / "pid").exists())
+        self.assertFalse((self.state / "wake").exists())
 
     def test_daemon_releases_pipes_inherited_from_hyprlock(self):
         # hyprlock leaves the write end of its label pipe open past stderr and

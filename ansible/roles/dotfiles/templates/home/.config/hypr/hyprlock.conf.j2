@@ -43,10 +43,14 @@ background {
 # the bottom third, drawn first so the text and the music block stay on top
 # of it. font_size must match FONT_SIZE_PT in hyprlock/visualizer.py, which
 # sizes the bars to the widest monitor, and the update interval its
-# FRAMERATE.
+# FRAMERATE. The script is sourced: running it would start a second shell for
+# each frame. In silence it waits for a sound, and hyprlock logs a warning for
+# every update it skips meanwhile, so hyprlock is started with --quiet.
+# SIGUSR2 is no way to refresh this label: the handler of hyprlock is not
+# async-signal-safe, and a signal per frame could freeze the lock screen.
 label {
     monitor =
-    text = cmd[update:50] ~/.config/hypr/hyprlock/visualizer.sh
+    text = cmd[update:50] . ~/.config/hypr/hyprlock/visualizer.sh
     color = $accent_secondary_color
     font_size = 48
     font_family = $font_family
