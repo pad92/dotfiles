@@ -14,7 +14,7 @@ HYPRIDLE_WAS_ACTIVE=false
 MAIN_BASHPID="${BASHPID}"
 
 lock_with_default_config() {
-    exec hyprlock -c "${HOME}/.config/hypr/hyprlock.conf" "$@"
+    exec hyprlock --quiet -c "${HOME}/.config/hypr/hyprlock.conf" "$@"
 }
 
 start_regular_lock() {

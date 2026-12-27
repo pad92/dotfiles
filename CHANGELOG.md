@@ -13,6 +13,14 @@ Release history and changes planned for the next version.
   (`group_vars/all/vault_otelcol.yml`).
   `otelcol_enabled: false` stops and disables the service again.
 
+### Changed
+
+- **hyprlock**: The audio visualizer refreshes about 3 times a second in
+  silence instead of 20, and still picks up the first sound at once. Each
+  refresh starts one shell instead of two. The bars look and move as before.
+  Hyprlock now runs with `--quiet`, since it would log a warning for every
+  refresh it skips; run it by hand without that option to see its messages.
+
 ### Fixed
 
 - **Hyprland**: `SUPER+SHIFT+N` brings back the newest notification after

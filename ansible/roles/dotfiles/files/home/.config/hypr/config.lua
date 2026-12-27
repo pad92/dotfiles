@@ -109,7 +109,7 @@ local config = {
     -- Toggles: the same binding starts and stops the recording.
     record_screen = "~/.bin/hypr-record.sh screen",
     record_window = "~/.bin/hypr-record.sh window",
-    lock = "~/.bin/hyprlock-guard.sh hyprlock -c ~/.config/hypr/hyprlock.conf",
+    lock = "~/.bin/hyprlock-guard.sh hyprlock --quiet -c ~/.config/hypr/hyprlock.conf",
     -- wlogout fills its 3x2 grid column by column: lock, logout and reboot on
     -- the top row. The margins keep it centered instead of full screen.
     logout = "pkill -x wlogout || wlogout -p layer-shell -b 3 -T 280 -B 280 -L 360 -R 360",

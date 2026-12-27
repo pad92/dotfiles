@@ -1,6 +1,6 @@
 {
     "label": "lock",
-    "action": "~/.bin/hyprlock-guard.sh hyprlock -c ~/.config/hypr/hyprlock.conf",
+    "action": "~/.bin/hyprlock-guard.sh hyprlock --quiet -c ~/.config/hypr/hyprlock.conf",
     "text": "Ḻock",
     "keybind": "l"
 }

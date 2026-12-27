@@ -3,8 +3,10 @@
 
 visualizer.sh starts this daemon from the label. It runs cava, turns each
 frame into ROWS lines of Pango markup (stacked block characters colored by
-height, like a Winamp spectrum) and writes it to $XDG_RUNTIME_DIR/hyprlock-visualizer/frame. It stops
-cava and exits once no hyprlock process of the user is left.
+height, like a Winamp spectrum) and writes it to
+$XDG_RUNTIME_DIR/hyprlock-visualizer/frame. When a sound follows a silence it
+also writes to the wake pipe, on which visualizer.sh waits. It stops cava and
+exits once no hyprlock process of the user is left.
 """
 
 import fcntl
@@ -14,6 +16,7 @@ import os
 import selectors
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -85,7 +88,7 @@ def cell(level, row):
 
 
 # The glyph and the color of every cell, by row then level, worked out once:
-# a frame is rendered 25 times a second.
+# a frame is rendered 20 times a second.
 GLYPH_TABLE = tuple(
     tuple(cell(level, row)[0] for level in range(MAX_LEVEL + 1)) for row in range(ROWS)
 )
@@ -183,22 +186,25 @@ frame_delimiter = 10
 """
 
 
-def hyprlock_running(proc=None):
+def is_hyprlock(entry):
+    """Tells whether a /proc entry is a hyprlock process of the user."""
+    try:
+        return (
+            entry.stat().st_uid == os.getuid()
+            and (entry / "comm").read_text().strip() == "hyprlock"
+        )
+    except OSError:
+        return False
+
+
+def find_hyprlock():
+    """Returns the /proc entry of a hyprlock process of the user, or None."""
     # Tests point HYPRLOCK_VISUALIZER_PROC at a fake process table.
-    proc = Path(proc or os.environ.get("HYPRLOCK_VISUALIZER_PROC") or "/proc")
-    uid = os.getuid()
+    proc = Path(os.environ.get("HYPRLOCK_VISUALIZER_PROC") or "/proc")
     for entry in proc.iterdir():
-        if not entry.name.isdigit():
-            continue
-        try:
-            if (
-                entry.stat().st_uid == uid
-                and (entry / "comm").read_text().strip() == "hyprlock"
-            ):
-                return True
-        except OSError:
-            continue
-    return False
+        if entry.name.isdigit() and is_hyprlock(entry):
+            return entry
+    return None
 
 
 def runtime_dir():
@@ -224,9 +230,9 @@ def start_time(pid="self"):
     visualizer.sh compares it with the pid file, so a reused pid does not
     pass for a live daemon.
     """
-    stat = Path(f"/proc/{pid}/stat").read_text(encoding="ascii")
+    fields = Path(f"/proc/{pid}/stat").read_text(encoding="ascii")
     # The command name in parentheses may hold spaces: split after it.
-    return stat.rsplit(")", 1)[1].split()[19]
+    return fields.rsplit(")", 1)[1].split()[19]
 
 
 def write_atomic(path, text):
@@ -240,13 +246,54 @@ class Daemon:
         self.state_dir = state_dir
         self.frame_path = state_dir / "frame"
         self.pid_path = state_dir / "pid"
+        self.wake_path = state_dir / "wake"
+        self.hyprlock = None
         self.cava = None
         self.last_frame = None
 
     def write_frame(self, markup):
         if markup != self.last_frame:
             write_atomic(self.frame_path, markup + "\n")
+            # Only when a silence ends: with bars on screen the label does not
+            # wait. The frame is written first, so a woken label finds it.
+            if markup and not self.last_frame:
+                self.wake_label()
             self.last_frame = markup
+
+    def create_wake_pipe(self):
+        """Without the pipe the label still works, it just never waits."""
+        try:
+            if not stat.S_ISFIFO(self.wake_path.lstat().st_mode):
+                self.wake_path.unlink()
+        except FileNotFoundError:
+            pass
+        try:
+            os.mkfifo(self.wake_path, 0o600)
+        except FileExistsError:
+            pass
+        except OSError as error:
+            print(f"hyprlock-visualizer: no wake pipe: {error}", file=sys.stderr)
+
+    def wake_label(self):
+        """Ends the wait of a label, if one is waiting. Nothing stays in the
+        pipe otherwise: opening it fails while nobody holds it open."""
+        try:
+            fd = os.open(self.wake_path, os.O_WRONLY | os.O_NONBLOCK)
+        except OSError:
+            return
+        try:
+            os.write(fd, b"\n")
+        except OSError:
+            pass
+        finally:
+            os.close(fd)
+
+    def hyprlock_running(self):
+        """Looks at the known hyprlock first: the whole process table is only
+        searched at the start and once that process is gone."""
+        if self.hyprlock is None or not is_hyprlock(self.hyprlock):
+            self.hyprlock = find_hyprlock()
+        return self.hyprlock is not None
 
     def cleanup(self, *_args):
         if self.cava and self.cava.poll() is None:
@@ -255,13 +302,13 @@ class Daemon:
                 self.cava.wait(timeout=2)
             except subprocess.TimeoutExpired:
                 self.cava.kill()
-        for path in (self.frame_path, self.pid_path):
+        for path in (self.frame_path, self.pid_path, self.wake_path):
             path.unlink(missing_ok=True)
         sys.exit(0)
 
     def idle(self):
         """Without cava, keeps the pid alive so the label does not respawn us."""
-        while hyprlock_running():
+        while self.hyprlock_running():
             time.sleep(CHECK_INTERVAL_SECONDS)
 
     def start_cava(self):
@@ -288,6 +335,7 @@ class Daemon:
     def run(self):
         signal.signal(signal.SIGTERM, self.cleanup)
         signal.signal(signal.SIGINT, self.cleanup)
+        self.create_wake_pipe()
         write_atomic(self.pid_path, f"{os.getpid()}\n{start_time()}\n")
         self.write_frame("")
 
@@ -317,7 +365,7 @@ class Daemon:
                     if levels is not None:
                         self.write_frame(render(levels))
             if time.monotonic() >= next_check:
-                if not hyprlock_running():
+                if not self.hyprlock_running():
                     break
                 next_check = time.monotonic() + CHECK_INTERVAL_SECONDS
         self.cleanup()
